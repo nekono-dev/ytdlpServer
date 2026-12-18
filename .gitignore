@@ -186,3 +186,4 @@ playwright-report/
 !/.openspec-bootstrap/settings.json
 !/.openspec-bootstrap/install.mjs
 !/.openspec-bootstrap/require-openspec-agent.mjs
+.worktree/
