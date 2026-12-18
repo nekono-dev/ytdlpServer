@@ -1,0 +1,72 @@
+# Design
+
+## Context
+
+現在のシステムは Docker Compose で動く 5 つのアプリ（API・dispatcher・worker・browser・Redis）から成る。仕様の根拠は、コード・`tests/`・README だけである。旧 `DEVELOP.md` と `specs/`（spec-driven-development）は削除済みで、Ubuntu インストーラ・LXD・プロセス起動方式（ProcessBackend）も撤去済みのため、仕様には含めない。動作の根拠は現在のツリーのコードとし、旧文書は参考にしない（記述が古い可能性があるため）。
+
+構成の要点（仕様の背景として）:
+
+- `apiServer`（Flask + waitress、5000 番）: 受け付け時に yt-dlp で URL を解析し、動画ごとのジョブを Redis のキュー `ytdlp:queue` へ積む。
+- `workerServer`: `dispatcher.py` が常駐し、ジョブがあるときだけ docker-socket-proxy 経由で同じイメージの worker コンテナ（`main.py`）を起動する。worker は 1 件処理して終了する。`updater.py` は dispatcher の別スレッドで yt-dlp を更新する。
+- `browserServer`（aiohttp、8080 番）: Xvfb 上の Chromium を CDP で遠隔操作し、cookie を保存する。
+- 3 つのアプリは Redis と `./cookies` ボリュームを共有する。
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 現行の挙動を、外から観察できる単位（HTTP の入出力、Redis のキーと記録、ファイルの置き場、環境変数）で仕様にする。
+- 各要件に、テストにできる WHEN / THEN の場面を付ける。
+- 既存テストで確かめられている範囲と、そうでない範囲を区別して、改修の前に守るべき部分を明らかにする。
+
+**Non-Goals:**
+
+- コード・設定・compose・Docker イメージの変更（挙動の変更も、リファクタリングも含めない）。
+- 「あるべき姿」の仕様化。現行の欠点は仕様に取り込まず、下の「観察した課題」に記録する。
+- 操作画面（`index.html`）の見た目・文言・画面内の操作の流れ。画面が呼ぶ HTTP / WebSocket の入口だけを `login-browser` に書く。
+- Redis の内部のキー構造の網羅。外から観察できる範囲（ジョブの状態、`ytdlp:events`、予約リスト）に限り、仕様に必要なものだけを書く。
+- ユーザ向けの導入手順（README の範囲）。
+
+## Decisions
+
+### 仕様の分け方: 利用者・運用者が区別して使う機能ごと
+
+6 つの能力に分けた。`download-api`（HTTP の入口）、`job-processing`（キュー・dispatcher・worker）、`cookie-profiles`（認証の共通部）、`login-browser`、`ytdlp-self-update`、`deployment-topology`。
+
+- 代替案: アプリ（api / worker / browser）ごとに分ける。→ 却下。cookie は 3 つのアプリに同じコードが置かれ、機能は複数アプリにまたがる。アプリ単位にすると、同じ要件を重複して書くことになり、将来 3 つの複製を共通化するときに仕様が追随しにくい。
+- 代替案: 1 つの大きな仕様にする。→ 却下。変更の差分が読みにくく、広い範囲を「ついでに」触ってしまう。
+
+### 「実装の詳細」ではなく「外から観察できる挙動」を書く
+
+関数名・クラス名は仕様に書かない。ただし、Redis のキー名（`ytdlp:queue`、`ytdlp:requests`、`ytdlp:requests:failed`、`ytdlp:events`、`ytdlp:jobs:<status>:<id>`、`ytdlp:queue:dead`）は、運用者が Redis Insight で見て操作する対象（README に記載あり）であり、コンポーネント間の取り決めでもあるため、仕様に含めた。
+
+- 代替案: キー名を書かない。→ 却下。運用（Redis Insight での確認、予約の退避先の把握）に必要な情報が失われる。
+
+### 仕様には「現行の挙動」をそのまま書き、課題は混ぜない
+
+現行の欠点も、挙動である限りは仕様に書く（例: `browser` の入口に認証が無い、ジョブの `options` は元の指定のまま保持される）。ただし、利用者に害のある欠点（下記）は、要件としては固定せず、課題として別に記録する。仕様に書くと、直すこと自体が「仕様の変更（MODIFIED）」になり、意図せず守るべき挙動と誤解されるため。
+
+### 仕様の根拠はコードと既存テストの突き合わせ
+
+書いた要件は、`tasks.md` で、それを検証している既存テスト（`tests/test_*.py`、`tests/e2e/`）と対応づける。対応するテストが無い要件は、仕様の誤りの可能性が高いため、改修の着手前に確認する対象にする。
+
+## 観察した課題（この変更では直さない）
+
+仕様の書き起こし中に気づいた、現行コードの課題。いずれも別の変更で扱う。
+
+1. **`savedir` に `..` を指定できる**: API は `\ / ¥ :` などの区切り文字を `_` に置き換えるが、`..` はそのまま通り、worker の保存先 `DOWNLOAD_DIR/<savedir>` が `DOWNLOAD_DIR` の外（親ディレクトリ）を指す。仕様（`download-api`）には「禁止文字の置き換え」だけを書き、`..` の扱いは書いていない。直す場合は仕様の追加（ADDED）が必要。
+2. **同一コードの複製**: `cookies.py` は api・worker・browser に同一内容で 3 つ、`with_youtube_defaults` は api と worker に 2 つある（コメントで「変更時は両方を揃えること」と記されている）。`updater.py` は worker のものを api イメージのビルド時にコピーしている。複製の乖離を検出する仕組みは無い。
+3. **API・browser に認証が無い**: 到達できれば誰でもダウンロードの投入・ログイン操作ができる。LAN 内での運用が前提（README に注意書きあり）。
+4. **`/download/retry` の対象**: `failed` の全ジョブの `failed_count` を戻すが、ログイン待ちのジョブは、cookie が有効に戻るまで引き続き対象外。ジョブ単位の指定はできない。
+5. **`DEBUG` モード**: Redis なしで API が起動するが、`/download` の投入は例外になり HTTP 500 になる（`/schedule` 系は 500 を返す）。仕様では `DEBUG` の挙動を「起動できる」までに留めた。
+
+## Risks / Trade-offs
+
+- **書き起こしの誤り** → 仕様がコードと食い違うと、改修の拠り所として誤誘導になる。`tasks.md` で、要件ごとに既存テストか実機（検証環境）での確認を行い、確認できない要件は理由を記録する。
+- **網羅しきれない挙動** → 6 つの能力で、重要な外部挙動を優先した。細かい境界（入力の文字種、Chromium のフラグなど）は、必要になった改修の時点で追加する。
+- **README との二重管理** → README には利用者向けの説明が残り、仕様と内容が重なる。仕様を正とし、乖離は README 側を直す（この変更では README に触れない）。
+- **アーカイブ後に仕様が固定される** → アーカイブすると、これが主仕様になる。誤りが見つかった場合は、以後の変更で MODIFIED として直す。
+
+## Open Questions
+
+- 課題 1（`savedir` の `..`）を、最初の改修で扱うか。この変更の範囲外のため、アーカイブ後に別の変更として提案する。
