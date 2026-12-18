@@ -1,79 +1,17 @@
 """worker の起動先を抽象化する。
 
-- ProcessBackend: Alpine 向け。dispatcher の子プロセスとして worker を起動する。
-- DockerBackend: Docker Compose 向け。docker-socket-proxy 経由で、dispatcher と
-  同じイメージ・マウント・ネットワークのコンテナを作成・起動する。
-
-仕様は specs/dispatcher/ を参照。
+DockerBackend: docker-socket-proxy 経由で、dispatcher と同じイメージ・マウント・
+ネットワークのコンテナを作成・起動する。
 """
 from __future__ import annotations
 
-import subprocess
 import threading
 import uuid
 from collections import deque
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 WORKER_LABEL_KEY = "ytdlp.role"
 WORKER_LABEL_VALUE = "worker"
 WORKER_ID_LABEL_KEY = "ytdlp.worker_id"
-
-
-class ProcessBackend:
-    """dispatcher の子プロセスとして worker を起動する (Alpine)。"""
-
-    def __init__(self, cmd: Sequence[str], env: dict[str, str]) -> None:
-        self._cmd = list(cmd)
-        self._env = dict(env)
-        self._lock = threading.Lock()
-        self._procs: dict[int, tuple[str, subprocess.Popen]] = {}
-        self._recent_exits: deque[tuple[str, int]] = deque(maxlen=100)
-        self.wake_event = threading.Event()
-
-    def reconcile(self) -> int:
-        # 子プロセスは dispatcher の再起動で必ず一緒に終了するため、引き継ぎは無い。
-        return 0
-
-    def running_count(self) -> int:
-        with self._lock:
-            return len(self._procs)
-
-    def start_worker(self) -> None:
-        worker_id = f"w-{uuid.uuid4().hex[:12]}"
-        proc = subprocess.Popen(  # noqa: S603
-            self._cmd, env={**self._env, "WORKER_ID": worker_id})
-        with self._lock:
-            self._procs[proc.pid] = (worker_id, proc)
-        threading.Thread(
-            target=self._wait_for, args=(worker_id, proc), daemon=True).start()
-
-    def _wait_for(self, worker_id: str, proc: subprocess.Popen) -> None:
-        rc = proc.wait()
-        with self._lock:
-            self._procs.pop(proc.pid, None)
-            self._recent_exits.append((worker_id, rc))
-        self.wake_event.set()
-
-    def pop_recent_exits(self) -> list[tuple[str, int]]:
-        """終了したワーカーの (識別子, 終了コード) を取り出す。"""
-        with self._lock:
-            exits = list(self._recent_exits)
-            self._recent_exits.clear()
-        return exits
-
-    def stop_all(self, timeout: float) -> None:
-        with self._lock:
-            procs = [p for _, p in self._procs.values()]
-        for p in procs:
-            p.terminate()
-        for p in procs:
-            try:
-                p.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                p.kill()
 
 
 class DockerBackend:
@@ -86,7 +24,7 @@ class DockerBackend:
 
     def __init__(self, docker_host: str, self_id: str, worker_command: list[str],
                  stop_timeout: int = 30) -> None:
-        import docker  # noqa: PLC0415 (Compose 以外では未導入のため遅延 import)
+        import docker  # noqa: PLC0415 (遅延 import)
 
         self._docker = docker
         self.client = docker.DockerClient(base_url=docker_host)

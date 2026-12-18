@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.openspec-bootstrap/install.mjs\" session-start --tool codex",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

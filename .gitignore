@@ -174,3 +174,15 @@ cython_debug/
 node_modules/
 test-results/
 playwright-report/
+/.agents/skills/openspec
+/.agents/skills/openspec-*
+/.agents/skills/.openspec-target
+/.claude/skills/openspec
+/.claude/skills/openspec-*
+/.claude/agents/openspec-*.md
+/.codex/agents/openspec_*.toml
+/.codex/config.toml
+/.openspec-bootstrap/*
+!/.openspec-bootstrap/settings.json
+!/.openspec-bootstrap/install.mjs
+!/.openspec-bootstrap/require-openspec-agent.mjs

@@ -3,12 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint:spec": "spec-lint",
-    "test": "node --test tests/installer/*.test.mjs tests/spec-trace/*.test.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.55.0",
-    "prettier": "3.6.2"
+    "@playwright/test": "1.55.0"
   }
 }

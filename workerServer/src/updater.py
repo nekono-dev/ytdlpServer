@@ -1,6 +1,5 @@
 """yt-dlp の新版の確認・取得・検証・原子的な切替 (dispatcher の別スレッドで実行)。
 
-仕様は specs/ytdlp-updater/ を参照。
 GitHub Releases の公式バイナリ (glibc は linux、musl は musllinux) を使う。
 署名 (SHA2-256SUMS.sig) の検証は行わず、SHA2-256SUMS のチェックサムだけを照合する。
 """
@@ -232,7 +231,7 @@ def _record(
 
 
 def ensure_initial_version(cfg: UpdaterConfig) -> None:
-    """導入先が空のとき、初回の版を取得する (イメージビルド時・Alpine インストール時に使う)。
+    """導入先が空のとき、初回の版を取得する (イメージビルド時に使う)。
 
     失敗した場合は例外を送出する (呼び出し側でビルド・インストールを失敗させる)。
     """
@@ -245,5 +244,5 @@ def ensure_initial_version(cfg: UpdaterConfig) -> None:
 
 
 if __name__ == "__main__":
-    # インストーラ・Dockerfile のビルド時に、初回の版を取得するために呼ぶ。
+    # Dockerfile のビルド時に、初回の版を取得するために呼ぶ。
     ensure_initial_version(UpdaterConfig.from_env())

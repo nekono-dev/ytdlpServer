@@ -113,38 +113,6 @@ class BackendsTest(unittest.TestCase):
     def tearDown(self) -> None:
         sys.path.remove(SRC)
 
-    def test_process_backend_tracks_running_and_exit_codes(self) -> None:
-        proc = mock.Mock(pid=123)
-
-        def _wait(timeout: float | None = None) -> int:  # noqa: ARG001
-            time.sleep(0.2)  # running_count() を確認する猶予を作る
-            return 0
-
-        proc.wait.side_effect = _wait
-        with mock.patch("subprocess.Popen", return_value=proc) as popen:
-            backend = self.backends.ProcessBackend(cmd=["true"], env={})
-            backend.start_worker()
-            self.assertEqual(backend.running_count(), 1)
-            # _wait_for はスレッドで動くため、完了を待つ
-            self.assertTrue(backend.wake_event.wait(timeout=2))
-        self.assertEqual(backend.running_count(), 0)
-        exits = backend.pop_recent_exits()
-        self.assertEqual([rc for _, rc in exits], [0])
-        self.assertTrue(exits[0][0].startswith("w-"))
-        # 起動したワーカーには識別子が環境変数で渡される
-        self.assertEqual(popen.call_args.kwargs["env"]["WORKER_ID"], exits[0][0])
-        # 一度取り出したら空になる
-        self.assertEqual(backend.pop_recent_exits(), [])
-
-    def test_process_backend_stop_all_terminates(self) -> None:
-        proc = mock.Mock(pid=1)
-        proc.wait.side_effect = [None]  # start_worker の _wait_for 用スレッドではブロックし続ける想定を回避
-        with mock.patch("subprocess.Popen", return_value=proc):
-            backend = self.backends.ProcessBackend(cmd=["sleep", "100"], env={})
-            with mock.patch.object(backend, "_procs", {1: ("w-1", proc)}):
-                backend.stop_all(timeout=1)
-        proc.terminate.assert_called_once()
-
 
 class DispatcherTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -166,25 +134,6 @@ class DispatcherTest(unittest.TestCase):
         updater_cfg = mock.Mock()
         d = self.dispatcher.Dispatcher(cfg, backend, self.redis, updater_cfg)
         return d
-
-    def test_worker_max_falls_back_to_worker_count(self) -> None:
-        os.environ.pop("WORKER_MAX", None)
-        os.environ["WORKER_COUNT"] = "4"
-        try:
-            cfg = self.dispatcher.Config()
-            self.assertEqual(cfg.worker_max, 4)
-        finally:
-            os.environ.pop("WORKER_COUNT", None)
-
-    def test_worker_max_takes_precedence(self) -> None:
-        os.environ["WORKER_MAX"] = "2"
-        os.environ["WORKER_COUNT"] = "9"
-        try:
-            cfg = self.dispatcher.Config()
-            self.assertEqual(cfg.worker_max, 2)
-        finally:
-            os.environ.pop("WORKER_MAX", None)
-            os.environ.pop("WORKER_COUNT", None)
 
     def test_backoff_increases_then_resets(self) -> None:
         d = self.make()

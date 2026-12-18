@@ -1,6 +1,5 @@
 """ジョブの状態遷移・取得・回収。worker (main.py) と dispatcher (dispatcher.py) が共有する。
 
-仕様は specs/dispatcher/ (回収・対象数) と specs/worker-runtime/ (取得・リース) を参照。
 
 キー:
   ytdlp:queue                 list   API が RPUSH するキュー

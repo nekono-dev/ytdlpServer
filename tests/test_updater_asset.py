@@ -1,4 +1,4 @@
-"""updater.py のバイナリ名選択の単体テスト (ytdlp-binary 仕様の受け入れ条件)。"""
+"""updater.py のバイナリ名選択の単体テスト。"""
 from __future__ import annotations
 
 import sys

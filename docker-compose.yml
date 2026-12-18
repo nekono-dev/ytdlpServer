@@ -52,7 +52,6 @@ services:
       RETRY_COUNT: 5
       BROWSER_UI_URL: ${BROWSER_UI_URL:-}
       DOWNLOAD_DIR: /download
-      DISPATCH_MODE: docker
       DOCKER_HOST: tcp://docker-proxy:2375
       WORKER_MAX: ${WORKER_MAX:-1}
     volumes:

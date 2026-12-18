@@ -1,4 +1,4 @@
-"""dispatcher の監視ループ・通知・Docker バックエンドの単体テスト (dispatcher 仕様の受け入れ条件)。"""
+"""dispatcher の監視ループ・通知・Docker バックエンドの単体テスト。"""
 from __future__ import annotations
 
 import os
@@ -137,8 +137,8 @@ class LoopTest(unittest.TestCase):
     def test_config_defaults(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
             cfg = self.dispatcher.Config()
-        self.assertEqual((cfg.scan_interval, cfg.lease_ttl, cfg.worker_max, cfg.mode),
-                         (30, 60, 1, "process"))
+        self.assertEqual((cfg.scan_interval, cfg.lease_ttl, cfg.worker_max),
+                         (30, 60, 1))
 
     def test_backoff_constants(self) -> None:
         self.assertEqual((self.dispatcher.BACKOFF_BASE, self.dispatcher.BACKOFF_MAX), (5, 60))

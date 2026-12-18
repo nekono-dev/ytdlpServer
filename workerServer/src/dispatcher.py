@@ -1,6 +1,6 @@
 """dispatcher: ジョブがあるときだけ worker を起動する常駐プロセス。
 
-仕様は specs/dispatcher/ を参照。dispatcher 自身は yt-dlp・ffmpeg を使わず、
+dispatcher 自身は yt-dlp・ffmpeg を使わず、
 Redis からはジョブの件数と状態 (URL・オプションは読まない) だけを見る。
 """
 from __future__ import annotations
@@ -11,13 +11,12 @@ import socket
 import sys
 import threading
 import time
-from pathlib import Path
 
 import redis
 
 import jobs
 import updater
-from backends import DockerBackend, ProcessBackend
+from backends import DockerBackend
 
 EVENTS_CHANNEL = "ytdlp:events"
 BACKOFF_BASE = 5
@@ -36,13 +35,10 @@ class Config:
         self.redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379")
         self.retry_count = _env_int("RETRY_COUNT", 5)
         self.redis_ttl = _env_int("REDIS_TTL", 7 * 24 * 60 * 60)
-        # Alpine の既存設定 (WORKER_COUNT) を WORKER_MAX の別名として引き継ぐ
-        self.worker_max = _env_int(
-            "WORKER_MAX", _env_int("WORKER_COUNT", 1))
+        self.worker_max = _env_int("WORKER_MAX", 1)
         self.scan_interval = _env_int("DISPATCH_SCAN_INTERVAL", 30)
         self.lease_ttl = _env_int("LEASE_TTL", 60)
         self.inprogress_stale = _env_int("INPROGRESS_STALE", 21600)
-        self.mode = os.environ.get("DISPATCH_MODE", "process")
         self.docker_host = os.environ.get(
             "DOCKER_HOST", "tcp://docker-proxy:2375")
         self.self_id = os.environ.get("DISPATCH_SELF_ID") or socket.gethostname()
@@ -64,7 +60,7 @@ class Dispatcher:
     def run(self) -> None:
         running = self.backend.reconcile()
         print(
-            f"INFO: dispatcher starting. mode={self.cfg.mode} "
+            f"INFO: dispatcher starting. "
             f"worker_max={self.cfg.worker_max} running={running}")
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
@@ -183,14 +179,10 @@ class Dispatcher:
 
 
 def _build_backend(cfg: Config):
-    if cfg.mode == "docker":
-        return DockerBackend(
-            docker_host=cfg.docker_host, self_id=cfg.self_id,
-            worker_command=["python3", "-u", "/workspace/main.py"],
-            stop_timeout=cfg.stop_timeout)
-    worker_script = Path(__file__).with_name("main.py")
-    return ProcessBackend(
-        cmd=[sys.executable, "-u", str(worker_script)], env=dict(os.environ))
+    return DockerBackend(
+        docker_host=cfg.docker_host, self_id=cfg.self_id,
+        worker_command=["python3", "-u", "/workspace/main.py"],
+        stop_timeout=cfg.stop_timeout)
 
 
 def main() -> int:

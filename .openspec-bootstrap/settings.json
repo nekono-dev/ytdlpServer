@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "openspec": {
+    "version": "2.4.1"
+  },
+  "agents": [
+    "claude",
+    "codex"
+  ],
+  "patchSet": "none",
+  "bootstrap": {
+    "source": "github:nekono-dev/openspec-bootstrap",
+    "ref": "327b345e2635a4b158e8639303df309c7739079a"
+  },
+  "hooks": {
+    "agentGuard": false
+  }
+}

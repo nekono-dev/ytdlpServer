@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.openspec-bootstrap/install.mjs\" session-start --tool claude",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

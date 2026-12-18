@@ -1,4 +1,4 @@
-"""ワーカーの停止・リースの失効・出力先の単体テスト (worker-runtime 仕様の受け入れ条件)。"""
+"""ワーカーの停止・リースの失効・出力先の単体テスト。"""
 from __future__ import annotations
 
 import json
