@@ -8,9 +8,13 @@
     "codex"
   ],
   "patchSet": "none",
+  "agentDocs": [
+    "claude",
+    "agents"
+  ],
   "bootstrap": {
     "source": "github:nekono-dev/openspec-bootstrap",
-    "ref": "327b345e2635a4b158e8639303df309c7739079a"
+    "ref": "a64edcc67273911e7e0c48b6ff89a0a428197f34"
   },
   "hooks": {
     "agentGuard": false
