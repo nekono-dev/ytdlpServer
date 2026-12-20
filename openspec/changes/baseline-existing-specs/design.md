@@ -70,3 +70,40 @@
 ## Open Questions
 
 - 課題 1（`savedir` の `..`）を、最初の改修で扱うか。この変更の範囲外のため、アーカイブ後に別の変更として提案する。
+
+## 確認の記録
+
+実施日: 2026-12-20。コミットは `dev/v1.3` の作業時点。
+
+### 自動テスト
+
+- 単体テスト: `python3 -m unittest discover -s tests` は **161 件すべて成功**（api 22・browser 13・cookies 21・dispatcher 10・dispatch_loop 16・updater 8・updater_asset 3・worker 34・worker_runtime 11 のテスト関数に加え、パラメータ展開など含む）。依存（redis・aiohttp など）は別の仮想環境に導入して実行した。
+- E2E: `npm run test:e2e` は **2 件成功**（プロファイルの選択、保存後の保存状況の更新）。
+- `openspec validate baseline-existing-specs --strict` は成功。
+
+### 実機での確認（検証サーバ、基本構成 `docker-compose.yml`）
+
+- 3 つの compose で `docker compose config` を確認。サービス・公開ポート・マウントは仕様と一致。**誤りを 1 件発見・修正**: Cloudflare 構成でも `api` は 5000 番を公開する（仕様は「公開しない」と誤記していた）。
+- ビルド・起動し、`GET /download` が 405、`GET /auth/profiles` が `[]`、worker は常駐しないことを確認。
+- `download-api`: 必須項目の欠落・型違反（400）、禁止オプション（`--cookies=`・`-p`）、不正なプロファイル名、未保存プロファイル（401 `profile_unknown`、`login_url` は `null`）、予約の登録と一覧（`options` を含まない、`savedir` の正規化 `a/b:c` → `a_b_c`）、`count` 不正（400）、`/download/retry`、解析失敗（400 とメッセージ）が仕様どおり。
+- `login-browser`: `GET /`（HTML）、不正本文（400）、プロファイル一覧（プリセット 5 件、`saved_at` が `null`）、プリセット削除（400）、履歴に無い削除（404）、新サイトで URL なし（400）、不正名（400）、`idle` での保存（409）と中止（200）が仕様どおり。
+- `job-processing`: キューへ積んだジョブで dispatcher が worker を起動し、保存先ディレクトリを作り、失敗を記録した。`failed_count` は 5（`RETRY_COUNT`）で止まり、`/download/retry` で 0 に戻って再び 5 回まで実行された。worker は終了後に残らない。
+- `ytdlp-self-update`: 導入先が空の状態で起動した dispatcher が最新版（2026.12.12）を取得し、`current` を切り替え、api からも同じ版が使われた。`ytdlp:updater` の記録内容は、確認の途中で Redis を全消去したため実機では確認できていない（単体テストで確認済み）。
+
+### テストが無い要件（既存テストに対応が無い）
+
+- `download-api`: `namefield` の展開・重複の連番・欠落キーの 400、`options` の空白分割、`savedir` の正規化、API 側の YouTube 既定の補い方（worker 側は `test_worker_runtime` にある）、`GET /schedule`、`count` の検証。上記のうち、`savedir` の正規化・`GET /schedule`・`count` の検証は実機で確認した。
+- `login-browser`: `DELETE /profiles/{name}` の 400 / 404 は実機で確認した（409 は `test_browser.py` の `cannot_delete_profile_in_use` にある）。
+- `deployment-topology`: 自動テストは無い。`docker compose config` と実機で確認した。
+- `ytdlp-self-update`: 確認の頻度（6 時間・30 分）は `check_and_update_*` で、`check_update` の間隔は `force_respects_cooldown` で確認されている。
+
+### 次の改修で追加すべきテストの候補
+
+`namefield` の展開と重複、`savedir` の正規化、`options` の分割、`GET /schedule`、`count` の検証、API 側の YouTube 既定、compose 構成の公開ポート（`docker compose config` の出力検査）。
+
+### 起票した課題
+
+- `restrict-savedir-to-download-root`（課題 1: `savedir` の `..`）
+- `unify-duplicated-code`（課題 2: 複製の解消）。`tests/test_cookies.py` の `test_api_worker_copies_identical` が、`cookies.py` と `presets.json` の 3 アプリでの同一性をすでに検査している。`with_youtube_defaults` の同一性は検査されていない。
+- `retry-failed-jobs-by-id`（課題 4: 再試行の対象指定）
+- 課題 3・5（認証なし・`DEBUG` モード）は、方針が決まっていないため起票していない。

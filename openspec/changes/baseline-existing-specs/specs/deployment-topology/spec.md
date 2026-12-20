@@ -14,7 +14,7 @@ Docker Compose による構成（サービス、公開ポート、共有ボリ�
 - **THEN** ジョブを処理している間だけ worker のコンテナが現れ、アイドル中は現れない
 
 ### Requirement: 構成ごとの入口
-入口は構成ごとに次のとおりでなければならない（SHALL）。`docker-compose.yml`: `api` をホストの 5000 番で公開する（HTTP）。`docker-compose.nginx.yml`: `nginx` が 443 番で公開し、`api:5000` へ中継する（`api` はホストへ公開しない）。nginx の設定は、コンテナ内の 80 番を HTTPS へ 301 でリダイレクトするが、compose は 80 番を公開しない。証明書は、起動のたびに生成する自己署名証明書（CN は `SSL_CN`、既定 `localhost`）を使う。`docker-compose.cloudflare.yml`: `cloudflared` がトンネルでつなぎ、`api` はホストへ公開しない。
+入口は構成ごとに次のとおりでなければならない（SHALL）。`docker-compose.yml`: `api` をホストの 5000 番で公開する（HTTP）。`docker-compose.nginx.yml`: `nginx` が 443 番で公開し、`api:5000` へ中継する（`api` はホストへ公開しない）。nginx の設定は、コンテナ内の 80 番を HTTPS へ 301 でリダイレクトするが、compose は 80 番を公開しない。証明書は、起動のたびに生成する自己署名証明書（CN は `SSL_CN`、既定 `localhost`）を使う。`docker-compose.cloudflare.yml`: `cloudflared` がトンネルでつなぐ。`api` は基本構成と同じく、ホストの 5000 番にも公開される。
 
 #### Scenario: HTTP の基本構成
 - **WHEN** `docker-compose.yml` で起動し、`GET /download` を送る
