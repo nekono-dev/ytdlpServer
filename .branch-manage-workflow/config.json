@@ -8,7 +8,8 @@
       "parent": "main"
     },
     "dev/*": {
-      "parent": "main"
+      "parent": "main",
+      "pr": "optional"
     }
   }
 }

@@ -10,7 +10,7 @@ Work in a dedicated workspace under `.worktree/`, and merge it in with `finish` 
 A workspace (worktree) is a separate working folder, prepared per branch, alongside the original folder.
 
 1. **Start**: `node .branch-manage-workflow/bmw.mjs start <name>`
-   - `<name>` is treated as `feature/<name>` (the `default` in the config).
+   - `<name>` is treated as `feature/<name>` (the `default` in the config). Pass the full name for other kinds (e.g. `start dev/<name>`).
    - If the branch already exists on the remote, it is fetched and work resumes. Otherwise a new branch is cut from the latest of its parent branch (the one it is cut from).
    - The workspace is created at `.worktree/feature-<name>`.
 2. **Work**: commit as often as you like inside the workspace. The tool does not touch the remote in the meantime.
@@ -28,6 +28,7 @@ To pause work, run `git push -u origin <branch>` inside the workspace. To resume
 |---|---|---|---|
 | `main` | Not allowed | - | - |
 | `feature/*` (default for `start`) | Allowed | `main` | Always |
+| `dev/*` | Allowed | `main` | Only with `--pr` |
 
 Each line is a branch, each dot is a commit, and a merge is a merge by PR (pattern branches are examples).
 
@@ -42,6 +43,14 @@ gitGraph
   commit
   checkout "main"
   merge "feature/example" tag: "PR"
+  checkout "main"
+  commit
+  branch "dev/example"
+  checkout "dev/example"
+  commit
+  commit
+  checkout "main"
+  merge "dev/example" tag: "PR"
 ```
 
 ## Rules
