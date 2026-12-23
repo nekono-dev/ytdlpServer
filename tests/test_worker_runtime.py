@@ -81,6 +81,32 @@ class RuntimeTest(unittest.TestCase):
         self.assertNotIn("--no-continue", seen[0])
         self.assertTrue((Path(self.download) / "dir").is_dir())
 
+    def test_destination_outside_download_dir_is_rejected(self) -> None:
+        root = Path(self.download) / "root"
+        self.function.SAVEDIR = root
+        outside = str(Path(self.download) / "outside")
+        for i, savedir in enumerate(("..", "../outside", "a/../../outside", outside)):
+            self.redis.rpush("ytdlp:queue", json.dumps(
+                {"id": f"o{i}", "url": "u", "options": [], "savedir": savedir, "filename": "f"}))
+            with mock.patch.object(self.m, "run_yt_dlp") as run, \
+                    mock.patch.object(self.m.jobs, "take_retryable_failed", return_value=None):
+                self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
+            run.assert_not_called()
+            record = self.redis.hgetall(f"ytdlp:jobs:failed:o{i}")
+            self.assertIn("invalid savedir", record["error"])
+            self.assertEqual(record["failed_count"], "1")
+        self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
+
+    def test_symlink_under_download_dir_is_allowed(self) -> None:
+        root = Path(self.download) / "root"
+        (Path(self.download) / "nas").mkdir()
+        root.mkdir()
+        (root / "link").symlink_to(Path(self.download) / "nas")
+        self.function.SAVEDIR = root
+        self.assertEqual(
+            self.function.output_target({"id": "j", "savedir": "link", "filename": "f"}),
+            (root / "link", "f"))
+
     def test_failed_job_is_retried_with_same_destination(self) -> None:
         self.redis.hset("ytdlp:jobs:failed:r1", mapping={
             "failed_count": "1", "url": "u", "options": "[]", "savedir": "dir", "filename": "f"})

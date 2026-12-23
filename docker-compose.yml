@@ -60,7 +60,9 @@ services:
       - ytdlp-bin:/opt/ytdlp
     restart: always
   browser:
-    build: ./browserServer
+    build:
+      context: .
+      dockerfile: browserServer/Dockerfile
     environment:
       SESSION_TIMEOUT: ${SESSION_TIMEOUT:-900}
       # ブラウザのタイムゾーン・言語は、サーバの外向き IP の所在地に合わせる

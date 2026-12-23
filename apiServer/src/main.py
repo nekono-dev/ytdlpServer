@@ -61,6 +61,9 @@ def parse_request(
         savedir = unicodedata.normalize("NFC", savedir)
         savedir = re.sub(r'[\\/¥:*?"<>|]', "_", savedir)
         savedir = re.sub(r"\s+", " ", savedir.replace("\u3000", "")).strip()
+        if savedir in (".", ".."):
+            # 置き換えずに拒否する (黙って別名で保存すると、保存場所を取り違えるため)
+            raise ParameterError("savedir must not be '.' or '..'")
 
     namefield = form.get("namefield")
     if namefield is not None and not isinstance(namefield, str):
@@ -429,38 +432,53 @@ def get_auth_profiles() -> tuple[dict, int]:
 
 @app.route("/download/retry", methods=["POST"])
 def retry_failed_jobs() -> tuple[dict, int]:
-     if redis_client is None:
-         return jsonify({"message": "Redis not available."}), 500
+    # 本文は省略できる。読めない本文を「省略」とみなすと全件を戻してしまうため、400 にする
+    form = request.get_json(force=True, silent=True) if request.get_data() else {}
+    if not isinstance(form, dict):
+        return jsonify({"message": "Invalid request."}), 400
+    ids = form.get("ids")
+    if "ids" in form and not (
+            isinstance(ids, list) and all(isinstance(i, str) for i in ids)):
+        return jsonify({"message": "ids must be a list of job ids."}), 400
 
-     primary_pattern = f"{JOBS_PREFIX_BASE}:failed:*"
-     reset_count = 0
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
 
-     try:
-         # use scan_iter for safe iteration
-         for key in redis_client.scan_iter(match=primary_pattern):
-             try:
-                 # 項目単位 (failed_count のみ) で更新する。hgetall → hset (全体書き戻し)
-                 # だと、その間に worker が同じキーを in_progress へ RENAME した場合に
-                 # 空の hash を作り直してしまう (積み残しだった競合の解消)。
-                 # HSET の戻り値 (新規作成したフィールド数) で、直前まで存在しなかった
-                 # キーに書いてしまったかを判定できる: そのケースは作った hash を消す。
-                 created = redis_client.hset(key, "failed_count", "0")
-                 if created:
-                     redis_client.delete(key)
-                     continue
-                 reset_count += 1
-             except Exception as e:
-                 print("WARNING: failed to reset failed_count for key", key, e)
-                 continue
-     except Exception as e:
-         print("ERROR: failed scanning failed jobs:", e)
-         return jsonify({"message": "Internal server error."}), 500
+    prefix = f"{JOBS_PREFIX_BASE}:failed:"
+    reset_count = 0
 
-     if reset_count:
-         notify("queued")
+    try:
+        if ids is None:
+            keys = redis_client.scan_iter(match=f"{prefix}*")
+        else:
+            # 無い id に HSET すると一瞬でも空の記録ができるため、先に有無を確かめる
+            keys = [k for k in (prefix + i for i in dict.fromkeys(ids))
+                    if redis_client.exists(k)]
+        for key in keys:
+            try:
+                # 項目単位 (failed_count のみ) で更新する。hgetall → hset (全体書き戻し)
+                # だと、その間に worker が同じキーを in_progress へ RENAME した場合に
+                # 空の hash を作り直してしまう (積み残しだった競合の解消)。
+                # HSET の戻り値 (新規作成したフィールド数) で、直前まで存在しなかった
+                # キーに書いてしまったかを判定できる: そのケースは作った hash を消す。
+                created = redis_client.hset(key, "failed_count", "0")
+                if created:
+                    redis_client.delete(key)
+                    continue
+                reset_count += 1
+            except Exception as e:
+                print("WARNING: failed to reset failed_count for key", key, e)
+                continue
+    except Exception as e:
+        print("ERROR: failed scanning failed jobs:", e)
+        return jsonify({"message": "Internal server error."}), 500
 
-     return jsonify({
-         "message": "Reset failed_count for failed jobs.", "count": reset_count}), 200
+    if reset_count:
+        notify("queued")
+
+    return jsonify({
+        "message": "Reset failed_count for failed jobs.", "count": reset_count}), 200
+
 
 if __name__ == "__main__":
     print("INFO: Start ytdlpServer port:", PORT)

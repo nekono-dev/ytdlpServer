@@ -14,7 +14,7 @@ import redis as redis_module
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "function", "cookies", "session", "browser", "netscape",
-    "jobs", "updater", "dispatcher", "backends")
+    "jobs", "updater", "dispatcher", "backends", "ytdlp_options")
 
 
 class FakeRedis:
@@ -160,9 +160,11 @@ def load_service(service_dir: str, cookie_dir: str | None = None,
     for n in _NAMES:
         sys.modules.pop(n, None)
     src = str(ROOT / service_dir / "src")
-    sys.path.insert(0, src)
+    common = str(ROOT / "common")  # 実行時はイメージ内で src と同じ場所に置かれる
+    sys.path[:0] = [src, common]
     try:
         with mock.patch("redis.Redis.from_url", return_value=fake_redis or FakeRedis()):
             return importlib.import_module("main")
     finally:
         sys.path.remove(src)
+        sys.path.remove(common)

@@ -13,6 +13,7 @@ from helpers import FakeRedis
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = str(ROOT / "workerServer" / "src")
+COMMON = str(ROOT / "common")
 NAMES = ("dispatcher", "jobs", "updater", "backends", "cookies", "docker")
 
 
@@ -22,7 +23,7 @@ class LoopTest(unittest.TestCase):
         os.environ["COOKIE_DIR"] = self.cookie_dir
         for n in NAMES:
             sys.modules.pop(n, None)
-        sys.path.insert(0, SRC)
+        sys.path[:0] = [SRC, COMMON]
         import dispatcher
         import jobs
         self.dispatcher, self.jobs = dispatcher, jobs
@@ -34,6 +35,7 @@ class LoopTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         sys.path.remove(SRC)
+        sys.path.remove(COMMON)
 
     def run_one_cycle(self) -> None:
         """監視ループを1周だけ回す (待機の代わりに停止のフラグを立てる)。"""
@@ -156,7 +158,7 @@ class DockerBackendTest(unittest.TestCase):
             sys.modules.pop(n, None)
         self.docker = mock.MagicMock()
         sys.modules["docker"] = self.docker
-        sys.path.insert(0, SRC)
+        sys.path[:0] = [SRC, COMMON]
         import backends
         self.backends = backends
         self.client = self.docker.DockerClient.return_value
@@ -169,6 +171,7 @@ class DockerBackendTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         sys.path.remove(SRC)
+        sys.path.remove(COMMON)
         sys.modules.pop("docker", None)
 
     def test_worker_container_shares_image_mounts_and_network_with_fixed_command(self) -> None:

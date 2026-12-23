@@ -171,6 +171,44 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.redis.hgetall("ytdlp:jobs:failed:a")["failed_count"], "0")
         self.assertIn(("ytdlp:events", "queued"), self.redis.published)
 
+    def test_retry_only_given_ids(self) -> None:
+        for i in ("a-1", "b-2"):
+            self.redis.hset(f"ytdlp:jobs:failed:{i}", mapping={"failed_count": "5"})
+        r = self.client.post("/download/retry", json={"ids": ["a-1", "a-1", "nosuch"]})
+        self.assertEqual((r.status_code, r.json["count"]), (200, 1))
+        self.assertEqual(self.redis.hget("ytdlp:jobs:failed:a-1", "failed_count"), "0")
+        self.assertEqual(self.redis.hget("ytdlp:jobs:failed:b-2", "failed_count"), "5")
+        self.assertNotIn("ytdlp:jobs:failed:nosuch", self.redis.hashes)
+
+    def test_retry_unknown_or_empty_ids_change_nothing(self) -> None:
+        self.redis.hset("ytdlp:jobs:failed:a", mapping={"failed_count": "5"})
+        for ids in (["nosuch"], ["*"], []):
+            r = self.client.post("/download/retry", json={"ids": ids})
+            self.assertEqual((r.status_code, r.json["count"]), (200, 0))
+        self.assertEqual(self.redis.hget("ytdlp:jobs:failed:a", "failed_count"), "5")
+        self.assertEqual(self.redis.published, [])
+
+    def test_retry_rejects_invalid_body(self) -> None:
+        self.redis.hset("ytdlp:jobs:failed:a", mapping={"failed_count": "5"})
+        for body in ('{"ids": "a"}', '{"ids": [1]}', '{"ids": null}', '["a"]', '{"ids": ['):
+            r = self.client.post("/download/retry", data=body)
+            self.assertEqual(r.status_code, 400, body)
+        self.assertEqual(self.redis.hget("ytdlp:jobs:failed:a", "failed_count"), "5")
+
+    def test_savedir_must_not_be_dot_segments(self) -> None:
+        with mock.patch.object(
+                self.m.function, "probe_and_build_jobs", return_value=[]) as probe:
+            for path in ("/download", "/schedule"):
+                for bad in ("..", " .. ", ".", "\u3000.."):
+                    r = self.client.post(path, json={"url": "https://x/1", "savedir": bad})
+                    self.assertEqual(r.status_code, 400, (path, bad))
+            probe.assert_not_called()
+            self.assertEqual(self.redis.lists, {})
+            self.assertEqual(self.post(savedir="a..b").status_code, 200)
+            self.assertEqual(probe.call_args.args[2], "a..b")
+            self.assertEqual(self.post(savedir="../b").status_code, 200)
+            self.assertEqual(probe.call_args.args[2], ".._b")
+
     def test_retry_does_not_resurrect_key_taken_by_worker(self) -> None:
         # scan で見つけた直後に、worker が in_progress へ RENAME した状況を模す
         self.redis.hset("ytdlp:jobs:failed:b", mapping={"failed_count": "2"})

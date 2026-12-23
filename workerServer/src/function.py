@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import cookies
+from ytdlp_options import with_youtube_defaults
 
 SAVEDIR = Path(os.environ.get("DOWNLOAD_DIR", "/download"))
 COPY_TIMEOUT = int(os.environ.get("COPY_TIMEOUT", "120"))
@@ -15,45 +16,23 @@ AUDIO_EXTS = {"aac", "alac", "flac", "m4a", "mp3", "opus", "vorbis", "wav"}
 
 MAX_NAME_BYTES = 255
 
-# 子供向け動画などは既定クライアントだけでは取得できず "この動画はご覧いただけません" となる。
-# PO Token が必要な mweb クライアントを既定に追加して取得できるようにする。
-YOUTUBE_PLAYER_CLIENT = "player_client=default,mweb"
-YOUTUBE_ARGS_PATTERN = re.compile(r"^youtube:", re.IGNORECASE)
 
+class InvalidDestinationError(ValueError):
+    """保存先が DOWNLOAD_DIR の外を指している。"""
 
-def with_youtube_defaults(options: list[str]) -> list[str]:
-    """`--extractor-args youtube:...` に player_client の既定値を補って返す。
-
-    yt-dlp は同じ抽出器への --extractor-args を後勝ちで上書きするため、
-    設定ファイルではなく、ユーザ指定の youtube: 引数へ直接マージする。
-    ユーザが player_client を明示している場合はそれを尊重する。
-    """
-    result = list(options)
-    found = False
-    for i, opt in enumerate(result):
-        if opt == "--extractor-args" and i + 1 < len(result):
-            index, prefix, value = i + 1, "", result[i + 1]
-        elif opt.startswith("--extractor-args="):
-            index, prefix, value = i, "--extractor-args=", opt.split("=", 1)[1]
-        else:
-            continue
-
-        if not YOUTUBE_ARGS_PATTERN.match(value):
-            continue
-
-        found = True
-        if "player_client=" not in value:
-            result[index] = f"{prefix}{value.rstrip(';')};{YOUTUBE_PLAYER_CLIENT}"
-
-    if not found:
-        result += ["--extractor-args", f"youtube:{YOUTUBE_PLAYER_CLIENT}"]
-
-    return result
 
 def output_target(job: dict[str, Any]) -> tuple[Path, str]:
-    """ジョブの保存先ディレクトリ (作成する) と、連番を付ける前のファイル名を返す。"""
+    """ジョブの保存先ディレクトリ (作成する) と、連番を付ける前のファイル名を返す。
+
+    保存先が DOWNLOAD_DIR の外になる場合は、作成せずに InvalidDestinationError。
+    シンボリックリンクは解決しない (配下のリンクは運用者が置いたものとして許す)。
+    """
     savedir = job.get("savedir") or ""
-    dest_dir = SAVEDIR / Path(unicodedata.normalize("NFC", savedir))
+    root = Path(os.path.normpath(SAVEDIR))
+    dest_dir = Path(os.path.normpath(root / unicodedata.normalize("NFC", savedir)))
+    if not dest_dir.is_relative_to(root):
+        msg = f"invalid savedir (outside of the download directory): {savedir!r}"
+        raise InvalidDestinationError(msg)
     Path.mkdir(dest_dir, parents=True, exist_ok=True)
 
     safe_name = job.get("filename")

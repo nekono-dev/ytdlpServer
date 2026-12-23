@@ -13,13 +13,14 @@ from helpers import FakeRedis, load_service
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = str(ROOT / "workerServer" / "src")
+COMMON = str(ROOT / "common")
 
 
 class UpdaterTest(unittest.TestCase):
     def setUp(self) -> None:
         for n in ("updater", "jobs", "dispatcher", "backends", "cookies"):
             sys.modules.pop(n, None)
-        sys.path.insert(0, SRC)
+        sys.path[:0] = [SRC, COMMON]
         import updater
         self.updater = updater
         self.redis = FakeRedis()
@@ -27,6 +28,7 @@ class UpdaterTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         sys.path.remove(SRC)
+        sys.path.remove(COMMON)
 
     def test_asset_name_by_arch(self) -> None:
         with mock.patch.object(self.updater, "is_musl", return_value=True):
@@ -106,25 +108,27 @@ class BackendsTest(unittest.TestCase):
     def setUp(self) -> None:
         for n in ("backends", "jobs", "updater", "dispatcher", "cookies"):
             sys.modules.pop(n, None)
-        sys.path.insert(0, SRC)
+        sys.path[:0] = [SRC, COMMON]
         import backends
         self.backends = backends
 
     def tearDown(self) -> None:
         sys.path.remove(SRC)
+        sys.path.remove(COMMON)
 
 
 class DispatcherTest(unittest.TestCase):
     def setUp(self) -> None:
         for n in ("dispatcher", "jobs", "updater", "backends", "cookies"):
             sys.modules.pop(n, None)
-        sys.path.insert(0, SRC)
+        sys.path[:0] = [SRC, COMMON]
         import dispatcher
         self.dispatcher = dispatcher
         self.redis = FakeRedis()
 
     def tearDown(self) -> None:
         sys.path.remove(SRC)
+        sys.path.remove(COMMON)
 
     def make(self) -> object:
         cfg = self.dispatcher.Config()

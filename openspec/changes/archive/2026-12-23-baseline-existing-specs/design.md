@@ -91,7 +91,7 @@
 - `download-api`: 必須項目の欠落・型違反（400）、禁止オプション（`--cookies=`・`-p`）、不正なプロファイル名、未保存プロファイル（401 `profile_unknown`、`login_url` は `null`）、予約の登録と一覧（`options` を含まない、`savedir` の正規化 `a/b:c` → `a_b_c`）、`count` 不正（400）、`/download/retry`、解析失敗（400 とメッセージ）が仕様どおり。
 - `login-browser`: `GET /`（HTML）、不正本文（400）、プロファイル一覧（プリセット 5 件、`saved_at` が `null`）、プリセット削除（400）、履歴に無い削除（404）、新サイトで URL なし（400）、不正名（400）、`idle` での保存（409）と中止（200）が仕様どおり。
 - `job-processing`: キューへ積んだジョブで dispatcher が worker を起動し、保存先ディレクトリを作り、失敗を記録した。`failed_count` は 5（`RETRY_COUNT`）で止まり、`/download/retry` で 0 に戻って再び 5 回まで実行された。worker は終了後に残らない。
-- `ytdlp-self-update`: 導入先が空の状態で起動した dispatcher が最新版（2026.12.12）を取得し、`current` を切り替え、api からも同じ版が使われた。`ytdlp:updater` の記録内容は、確認の途中で Redis を全消去したため実機では確認できていない（単体テストで確認済み）。
+- `ytdlp-self-update`: 導入先が空の状態で起動した dispatcher が最新版（2026.12.12）を取得し、`current` を切り替え、api からも同じ版が使われた。`ytdlp:updater` の記録内容は、確認の途中で Redis を全消去したため実機では確認できていない（単体テストで確認済み）。→ 2026-12-23 に実機でも確認した。
 
 ### テストが無い要件（既存テストに対応が無い）
 

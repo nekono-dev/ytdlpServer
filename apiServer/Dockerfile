@@ -17,6 +17,7 @@ RUN mkdir -p /etc/yt-dlp/plugins/bgutil && \
     SITE=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])") && \
     cp -r "$SITE/yt_dlp_plugins" /etc/yt-dlp/plugins/bgutil/
 
+COPY common/ .
 COPY apiServer/src/ .
 COPY apiServer/entrypoint.sh .
 RUN chmod +x /workspace/entrypoint.sh

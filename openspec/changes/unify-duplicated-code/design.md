@@ -11,10 +11,12 @@
 
 ## Decisions
 
-- **方式 A（採用案）: `common/` を正本にし、各 Dockerfile でコピーする**。api・worker は既存の updater.py と同じ方法でコピーでき、browser はビルドコンテキストを直下に変える必要がある。
+- **方式 A（採用）: `common/` を正本にし、各 Dockerfile でコピーする**。api・worker は既存の updater.py と同じ方法でコピーでき、browser はビルドコンテキストを直下に変える必要がある。
 - **方式 B: 複製を残し、CI で 3 つの同一性を検査する**。変更が最小だが、複製自体は残る。
 - 代替案 C: 共通パッケージ化（pip）。→ 過剰。
-- 方式 A と B のどちらにするかは、実装時に browser のビルドコンテキスト変更の影響（compose の `build: ./browserServer`）を確認して決める。決めた方式をこの文書に追記する。
+- 方式 A に決めた。browser のビルドコンテキストの変更は、3 つの compose の `build` と `browserServer/Dockerfile` の `COPY` の書き換えだけで済み、複製自体が無くなるため。
+- `common/` の内容は、`cookies.py`・`presets.json`・`ytdlp_options.py`（`with_youtube_defaults`）。イメージ内では従来と同じ場所（`/workspace`）に置かれるので、import の書き方は変わらない。
+- アプリの `src/` に複製が戻っていないこと、各 Dockerfile が `common/` をコピーすることを、`tests/test_cookies.py` で検査する。
 
 ## Risks / Trade-offs
 

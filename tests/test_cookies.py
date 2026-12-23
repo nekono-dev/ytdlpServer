@@ -22,13 +22,18 @@ class CookiesTest(unittest.TestCase):
         p.write_bytes(body)
         return p
 
-    def test_api_worker_copies_identical(self) -> None:
-        for name in ("cookies.py", "presets.json"):
-            a = (ROOT / "apiServer/src" / name).read_bytes()
-            for other in ("workerServer", "browserServer"):
-                self.assertEqual(
-                    a, (ROOT / other / "src" / name).read_bytes(),
-                    f"{name} は全アプリで同一に保つこと({other})")
+    def test_shared_code_has_single_source(self) -> None:
+        shared = {p.name for p in (ROOT / "common").iterdir() if p.is_file()}
+        self.assertLessEqual({"cookies.py", "presets.json", "ytdlp_options.py"}, shared)
+        for app in ("apiServer", "workerServer", "browserServer"):
+            own = {p.name for p in (ROOT / app / "src").iterdir() if p.is_file()}
+            self.assertEqual(shared & own, set(), f"{app}/src に common/ の複製を置かないこと")
+            dockerfile = (ROOT / app / "Dockerfile").read_text(encoding="utf-8")
+            self.assertIn("COPY common/ .", dockerfile)
+        for app in ("apiServer", "workerServer"):
+            source = (ROOT / app / "src/function.py").read_text(encoding="utf-8")
+            self.assertIn("from ytdlp_options import with_youtube_defaults", source)
+            self.assertNotIn("def with_youtube_defaults", source)
 
     def test_classify(self) -> None:
         for ok in (NICO_ERR, "ERROR: [niconico] sm1: Invalid session, re-login required",

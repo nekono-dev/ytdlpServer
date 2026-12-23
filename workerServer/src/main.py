@@ -14,7 +14,7 @@ import redis
 
 import cookies
 import jobs
-from function import output_target, run_yt_dlp
+from function import InvalidDestinationError, output_target, run_yt_dlp
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 REDIS_TTL = int(os.environ.get("REDIS_TTL", str(7 * 24 * 60 * 60)))
@@ -173,7 +173,12 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
 
     if not job.get("output_name"):
         # 保存先の同名ファイルと競合しない名前を選び、再実行でも使えるよう記録する
-        dest_dir, base_name = output_target(job)
+        try:
+            dest_dir, base_name = output_target(job)
+        except InvalidDestinationError as e:
+            print("ERROR:", e)
+            record_failure(key, job.get("auth_profile"), str(e), job.get("url"))
+            return 0
         job["output_name"] = jobs.reserve_output_name(
             redis_client, dest_dir, base_name, key.split(":")[-1], REDIS_TTL)
         redis_client.hset(key, "output_name", job["output_name"])

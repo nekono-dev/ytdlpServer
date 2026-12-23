@@ -1,7 +1,7 @@
 """cookie プロファイル(セッション認証)の共通処理。
 
-このファイルは apiServer/src と workerServer/src に同一内容で配置する
-(with_youtube_defaults と同様の重複実装。変更時は両方を揃えること)。
+API・worker・browser が共有する正本。各アプリの Dockerfile が common/ をイメージへ
+コピーする (アプリの src/ に複製を置かないこと)。
 
 cookie は共有ボリューム(COOKIE_DIR)に <profile>.txt(Netscape 形式)で保管する。
 yt-dlp は cookie ファイルへ書き戻すため、実行時は一時コピーを渡し、
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 COOKIE_DIR = Path(os.environ.get("COOKIE_DIR", "/cookies"))
 BROWSER_UI_URL = os.environ.get("BROWSER_UI_URL", "").rstrip("/")
 PROFILE_KEY_PREFIX = "ytdlp:auth:profile"
-# プロファイルの定義: プリセット(リポジトリ同梱、3 アプリ同一)と、履歴(cookie ストア内)
+# プロファイルの定義: プリセット(リポジトリ同梱、このファイルと同じ場所)と、履歴(cookie ストア内)
 PRESETS_FILE = Path(__file__).with_name("presets.json")
 HISTORY_FILE_NAME = "profiles.json"
 PROFILE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")

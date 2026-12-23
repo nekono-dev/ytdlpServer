@@ -1,3 +1,4 @@
+# ビルドコンテキストはリポジトリ直下 (common/ を他のアプリと共有するため)。
 FROM debian:bookworm-slim
 
 WORKDIR /workspace
@@ -9,8 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         chromium xvfb fonts-noto-cjk python3 python3-pip ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY browserServer/requirements.txt .
 RUN pip3 install --break-system-packages --no-cache-dir -r requirements.txt
-COPY src/ .
+COPY common/ .
+COPY browserServer/src/ .
 EXPOSE 8080
 CMD ["python3", "-u", "main.py"]

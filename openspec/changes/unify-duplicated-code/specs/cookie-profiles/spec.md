@@ -10,7 +10,7 @@ API・worker・browser は、プロファイル名の検証、cookie ファイ�
 - **THEN** API と worker が同じプロファイルとして読み、同じ状態（`valid` など）と判定する
 
 #### Scenario: 定義の食い違い
-- **WHEN** 3 つのアプリの cookie 処理の定義（`cookies.py`・`presets.json`）、または YouTube 既定の補い方に差がある状態で CI を実行する
+- **WHEN** いずれかのアプリが、共有の定義を使わず独自の定義を持つ状態で CI を実行する
 - **THEN** CI が失敗する
 
 ### Requirement: YouTube の既定引数は解析時と実行時で同じ
