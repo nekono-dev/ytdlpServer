@@ -60,6 +60,9 @@
 4. **`/download/retry` の対象**: `failed` の全ジョブの `failed_count` を戻すが、ログイン待ちのジョブは、cookie が有効に戻るまで引き続き対象外。ジョブ単位の指定はできない。
 5. **`DEBUG` モード**: Redis なしで API が起動するが、`/download` の投入は例外になり HTTP 500 になる（`/schedule` 系は 500 を返す）。仕様では `DEBUG` の挙動を「起動できる」までに留めた。
 
+6. **`options` で任意のコマンドを実行できる**: `--exec` など、yt-dlp のコマンド実行・ファイル書き込み系のオプションは拒否していない。API に認証が無い（課題 3）ため、到達できる利用者は worker コンテナ内でコマンドを実行できる。`-o` で保存先を `DOWNLOAD_DIR` の外へ変える指定は、worker が後ろに付ける `-o` が優先されるため効かないが、`--exec` などでの書き込みは防げない。
+7. **禁止オプションの検査を、省略形でくぐれる**: 検査は完全一致のため、yt-dlp が受け付ける省略形（`--netrc-cm`）や、短縮形の連結（`-4u`）は通る。
+
 ## Risks / Trade-offs
 
 - **書き起こしの誤り** → 仕様がコードと食い違うと、改修の拠り所として誤誘導になる。`tasks.md` で、要件ごとに既存テストか実機（検証環境）での確認を行い、確認できない要件は理由を記録する。
@@ -77,7 +80,7 @@
 
 ### 自動テスト
 
-- 単体テスト: `python3 -m unittest discover -s tests` は **161 件すべて成功**（api 22・browser 13・cookies 21・dispatcher 10・dispatch_loop 16・updater 8・updater_asset 3・worker 34・worker_runtime 11 のテスト関数に加え、パラメータ展開など含む）。依存（redis・aiohttp など）は別の仮想環境に導入して実行した。
+- 単体テスト: `python3 -m unittest discover -s tests` は **161 件すべて成功**。依存（redis・aiohttp など）は別の仮想環境に導入して実行した。
 - E2E: `npm run test:e2e` は **2 件成功**（プロファイルの選択、保存後の保存状況の更新）。
 - `openspec validate baseline-existing-specs --strict` は成功。
 
@@ -107,3 +110,8 @@
 - `unify-duplicated-code`（課題 2: 複製の解消）。`tests/test_cookies.py` の `test_api_worker_copies_identical` が、`cookies.py` と `presets.json` の 3 アプリでの同一性をすでに検査している。`with_youtube_defaults` の同一性は検査されていない。
 - `retry-failed-jobs-by-id`（課題 4: 再試行の対象指定）
 - 課題 3・5（認証なし・`DEBUG` モード）は、方針が決まっていないため起票していない。
+- 課題 6・7（`options` の検査）は、アーカイブ前の再検証（2026-12-23）で見つけた。拒否する範囲の方針が必要なため、起票していない。
+
+### アーカイブ前の再検証（2026-12-23）
+
+仕様の断定箇所をコードの実挙動で確かめ、次の誤りを直した: 本文なしの `POST /download/scheduled` は 415（全件処理ではない）、`count` の 1 未満は 1 とみなす、JSON として読めない本文への応答は HTML、`--no-playlist` は「動画とプレイリストの両方を指す URL」でだけ効く、間隔内の再起動では更新を確認しない。`namefield` の展開・重複の連番・欠落キー、API 側の YouTube 既定は、仕様どおりであることを確認した。

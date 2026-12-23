@@ -1,10 +1,10 @@
-# Spec Delta
+# download-api Specification
 
 ## Purpose
 
 API サーバが外部へ公開する HTTP の入口（ダウンロード要求・予約・再試行・プロファイル一覧）の入力、検証、応答を定める。現行の実装の挙動を書き起こしたもの。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: リクエスト項目の検証
 `POST /download` と `POST /schedule` は、JSON の本文を同じ規則で検証しなければならない（SHALL）。`url` は空でない文字列が必須。`options`・`savedir`・`namefield`・`auth_profile` は省略でき、指定する場合は文字列でなければならない。違反は HTTP 400 と `{"message": ...}` で返す。
@@ -12,6 +12,10 @@ API サーバが外部へ公開する HTTP の入口（ダウンロード要求�
 #### Scenario: url が無い
 - **WHEN** `url` を含まない本文を `/download` に POST する
 - **THEN** HTTP 400 を返し、ジョブは作られない
+
+#### Scenario: 本文が JSON として読めない
+- **WHEN** JSON として解釈できない本文を送る
+- **THEN** HTTP 400 を返す（このときの本文は `{"message": ...}` 形式ではなく HTML）
 
 #### Scenario: options が文字列でない
 - **WHEN** `options` に配列を指定して POST する
@@ -99,11 +103,15 @@ yt-dlp へ渡す引数に YouTube 向けの `--extractor-args` が無い場合�
 - **THEN** 各予約の `url`・`savedir`・`namefield`・`auth_profile` を返し、`options` は返さない。解釈できない予約は読み飛ばす
 
 ### Requirement: 予約の一括実行
-`POST /download/scheduled` は、予約を先頭から取り出し、それぞれ `/download` と同じ処理で解析・投入しなければならない（SHALL）。本文の `count` は処理する件数（1 以上の整数）または `"all"`。省略時は全件。`count` が整数でも `"all"` でもない場合は HTTP 400。応答は `{"message": "Processed scheduled requests.", "count": "<成功数>", "failed": "<退避数>"}`（件数は文字列）とする。
+`POST /download/scheduled` は、予約を先頭から取り出し、それぞれ `/download` と同じ処理で解析・投入しなければならない（SHALL）。本文の `count` は成功させる件数（整数。1 未満は 1 とみなす）または `"all"`。JSON の本文は必須だが、`count` を省略すると全件。`count` が整数でも `"all"` でもない場合は HTTP 400。応答は `{"message": "Processed scheduled requests.", "count": "<成功数>", "failed": "<退避数>"}`（件数は文字列）とする。
 
 #### Scenario: 件数を指定する
 - **WHEN** `{"count": 2}` で 5 件の予約に対して呼ぶ
 - **THEN** 先頭から成功した 2 件を処理し、残りの 3 件は予約に残る
+
+#### Scenario: 本文が無い
+- **WHEN** 本文（`Content-Type: application/json`）なしで呼ぶ
+- **THEN** HTTP 415 を返し、予約は処理されない
 
 #### Scenario: ログイン要求で止まる
 - **WHEN** 処理中の予約がログイン要求（401 相当）になる

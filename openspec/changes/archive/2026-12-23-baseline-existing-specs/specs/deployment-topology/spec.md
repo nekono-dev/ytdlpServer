@@ -7,7 +7,7 @@ Docker Compose による構成（サービス、公開ポート、共有ボリ�
 ## ADDED Requirements
 
 ### Requirement: 共通のサービス構成
-3 種類の compose ファイルは、いずれも次のサービスを持たなければならない（SHALL）: `redis`、`pot-provider`（PO Token の提供）、`docker-proxy`、`api`、`dispatcher`、`browser`、`redis-insight`。すべて `restart: always` とする。`worker` は compose のサービスとして定義せず、dispatcher が必要なときだけコンテナとして起動する。
+3 種類の compose ファイルは、いずれも次のサービスを持たなければならない（SHALL）: `redis`、`pot-provider`（PO Token の提供）、`docker-proxy`、`api`、`dispatcher`、`browser`、`redis-insight`。これらはすべて `restart: always` とする（Cloudflare 構成の `cloudflare` サービスには指定が無い）。`worker` は compose のサービスとして定義せず、dispatcher が必要なときだけコンテナとして起動する。
 
 #### Scenario: worker のサービス
 - **WHEN** `docker-compose ps` を実行する

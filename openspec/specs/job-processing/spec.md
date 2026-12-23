@@ -1,10 +1,10 @@
-# Spec Delta
+# job-processing Specification
 
 ## Purpose
 
 キューに積まれたジョブを、dispatcher が必要なときだけ起動する worker で実行し、保存・失敗・再試行・停止・異常終了からの回収までを定める。現行の実装の挙動を書き起こしたもの。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: ジョブの状態と記録
 ジョブは Redis のハッシュ `ytdlp:jobs:<status>:<id>` に記録しなければならない（SHALL）。`status` は `in_progress`・`completed`・`failed` のいずれかで、状態が変わると記録はキー名ごと移り、元のキーは削除される。記録には `REDIS_TTL`（既定 7 日）の有効期限を付ける。
@@ -64,9 +64,9 @@ worker は、保存先（`DOWNLOAD_DIR/<savedir>`、既定 `/download`）に、�
 ### Requirement: yt-dlp の実行
 worker は、`yt-dlp --no-progress [--cookies <一時コピー>] <ユーザのオプション(YouTube 既定を補う)> -o <保存先>/<名前>.%(ext)s --no-playlist <url>` の形で実行しなければならない（SHALL）。非 0 終了は失敗とし、標準エラー出力（無ければ標準出力）を失敗の内容として記録する。
 
-#### Scenario: プレイリストを展開しない
-- **WHEN** ジョブの URL がプレイリストを指している
-- **THEN** `--no-playlist` が付き、その 1 本だけが保存される
+#### Scenario: 動画とプレイリストの両方を指す URL
+- **WHEN** ジョブの URL が、プレイリスト内の 1 本の動画を指している
+- **THEN** `--no-playlist` により、その 1 本だけが保存される
 
 #### Scenario: yt-dlp が無い
 - **WHEN** yt-dlp の実行ファイルが見つからない

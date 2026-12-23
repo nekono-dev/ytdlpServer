@@ -1,10 +1,10 @@
-# Spec Delta
+# ytdlp-self-update Specification
 
 ## Purpose
 
 yt-dlp 本体を、GitHub の公式リリースから dispatcher が自動で最新へ更新する仕組みを定める。取得・検証・切り替えの手順と、確認の頻度、失敗時の扱いを含む。現行の実装の挙動を書き起こしたもの。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 配布物の選択
 更新は、`YTDLP_REPO`（既定 `yt-dlp/yt-dlp`）の GitHub Releases にある公式バイナリを使わなければならない（SHALL）。実行環境が glibc なら `yt-dlp_linux`、musl なら `yt-dlp_musllinux` を使い、x86_64 以外の aarch64 / arm64 では末尾に `_aarch64` を付ける。それ以外のアーキテクチャは更新を失敗とする。
@@ -43,7 +43,11 @@ yt-dlp 本体を、GitHub の公式リリースから dispatcher が自動で最
 - **THEN** 最も古い版のディレクトリが削除される
 
 ### Requirement: 確認の頻度
-dispatcher は、起動時に 1 度確認し、その後は前回の確認から `UPDATE_INTERVAL`（既定 6 時間）が経つごとに確認しなければならない（SHALL）。直前の確認が失敗していた場合は `UPDATE_RETRY_INTERVAL`（既定 30 分）で再試行する。確認の結果（`checked_at`・`current`・`updated_at`・`last_error`・`error_at`）は Redis の `ytdlp:updater` に記録する。
+dispatcher は、確認の記録が無ければ起動時に直ちに確認し、記録があれば前回の確認から `UPDATE_INTERVAL`（既定 6 時間）が経つごとに確認しなければならない（SHALL）。直前の確認が失敗していた場合は `UPDATE_RETRY_INTERVAL`（既定 30 分）で再試行する。確認の結果（`checked_at`・`current`・`updated_at`・`last_error`・`error_at`）は Redis の `ytdlp:updater` に記録する。
+
+#### Scenario: 間隔内の再起動
+- **WHEN** 前回の成功した確認から 1 時間後に dispatcher を再起動する
+- **THEN** 起動時には確認せず、間隔が経つまで待つ
 
 #### Scenario: 失敗後の再試行
 - **WHEN** 直前の確認がネットワークエラーで失敗した
