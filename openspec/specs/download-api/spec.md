@@ -122,15 +122,31 @@ yt-dlp へ渡す引数に YouTube 向けの `--extractor-args` が無い場合�
 - **THEN** その予約を `ytdlp:requests:failed` へ移し、`failed` を 1 増やし、残りの予約の処理を続ける
 
 ### Requirement: 失敗ジョブの再試行の解除
-`POST /download/retry` は、`failed` 状態の全ジョブの `failed_count` を 0 にし、リトライ上限に達していたジョブを再び対象にしなければならない（SHALL）。応答は HTTP 200 と、戻したジョブ数 `count`（数値）。1 件以上戻した場合は dispatcher へ起床を通知する。
+`POST /download/retry` は、`failed` 状態のジョブの `failed_count` を 0 にし、リトライ上限に達していたジョブを再び対象にしなければならない（SHALL）。本文の `ids`（ジョブ id の配列、省略可）が指定された場合は、その id の `failed` ジョブだけを対象にし、省略された場合は `failed` の全ジョブを対象にする。`ids` が文字列の配列でない場合、または本文が JSON のオブジェクトとして読めない場合は HTTP 400。応答は HTTP 200 と、戻したジョブ数 `count`（数値）。1 件以上戻した場合は dispatcher へ起床を通知する。
 
 #### Scenario: 上限に達したジョブを戻す
-- **WHEN** `failed_count` が上限に達した failed ジョブがある状態で呼ぶ
+- **WHEN** `failed_count` が上限に達した failed ジョブがある状態で本文なしで呼ぶ
 - **THEN** その `failed_count` は 0 になり、`count` に数えられる
 
 #### Scenario: 同時に worker が取得したジョブ
 - **WHEN** 走査の間に worker がそのジョブを `in_progress` へ移した
 - **THEN** 空の記録を作り直さず、`count` に数えない
+
+#### Scenario: 指定したジョブだけ戻す
+- **WHEN** `{"ids": ["a-1"]}` で呼び、`failed` のジョブが `a-1` と `b-2` の 2 件ある
+- **THEN** `a-1` だけ `failed_count` が 0 になり、`count` は 1。`b-2` は変わらない
+
+#### Scenario: 存在しない id
+- **WHEN** `failed` に無い id だけ、または空の配列を指定する
+- **THEN** HTTP 200 で `count` は 0。何も変わらず、通知もしない
+
+#### Scenario: ids の形式違反
+- **WHEN** `{"ids": "a-1"}`（配列でない）を指定する
+- **THEN** HTTP 400 を返し、何も変更しない
+
+#### Scenario: 読めない本文
+- **WHEN** JSON として解釈できない本文を送る
+- **THEN** HTTP 400 を返し、全件の再試行として扱わない
 
 ### Requirement: プロファイル一覧
 `GET /auth/profiles` は、cookie が保存済みのプロファイルの一覧を返さなければならない（SHALL）。各要素は `profile`・`label`・`domains`・`status`（`valid` または `expired`）・`updated_at`（cookie ファイルの更新時刻、UNIX 秒）・`login_url` を持ち、cookie の中身は含めない。
@@ -145,3 +161,22 @@ API は、起動時に Redis へ接続できなければプロセスを異常終
 #### Scenario: 通常起動で Redis が無い
 - **WHEN** `DEBUG` が未設定で Redis へ ping できない
 - **THEN** エラーを出力して終了コード 1 で終了する
+
+### Requirement: savedir は保存先ルートの外を指さない
+API は、正規化した `savedir` が `.` または `..` の場合（空白を除いた結果が空でなく、これらのどちらかに一致する場合）、HTTP 400 と `{"message": ...}` で拒否しなければならない（SHALL）。ジョブは作らない。
+
+#### Scenario: 親ディレクトリを指す
+- **WHEN** `savedir` に `..` を指定して `/download` に POST する
+- **THEN** HTTP 400 を返し、ジョブは作られない
+
+#### Scenario: 正規化で `..` になる
+- **WHEN** `savedir` に ` .. `（前後に空白）を指定する
+- **THEN** HTTP 400 を返す
+
+#### Scenario: `/schedule` でも同じ
+- **WHEN** `savedir` に `..` を指定して `/schedule` に POST する
+- **THEN** HTTP 400 を返し、予約は登録されない
+
+#### Scenario: 通常の名前
+- **WHEN** `savedir` に `a..b` を指定する
+- **THEN** 受け付けられ、そのまま `a..b` が使われる
