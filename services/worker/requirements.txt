@@ -1,8 +1,5 @@
 bgutil-ytdlp-pot-provider
-waitress==3.0.2
 redis>=5.2.1
-flask==3.1.0
-mutagen==1.47.0
-pathlib~=1.0
-urllib3==2.0.6
 docker>=7.1.0
+# docker が使う通信部品。既知の脆弱性がある古い版を避ける
+urllib3>=2.8.1
