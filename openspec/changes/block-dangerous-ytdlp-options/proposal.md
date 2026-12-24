@@ -14,19 +14,19 @@
 
 ## What Changes
 
-- **BREAKING**: コマンドの実行、プログラムや設定の読み込み、書き込み先の指定、サーバ内のファイルの読み取りにつながるオプションを拒否する（API は 400 を返す）。対象の一覧は design.md。
-- 長いオプションの省略形と、短いオプションをまとめた指定も、同じ基準で拒否する。
-- オプションの終わりを示す `--` を拒否する。サーバが後ろに付ける保存先の指定が効かなくなるため。
+- **BREAKING**: `options` に指定できるオプションを、許可リストに載せたものだけにする。それ以外を含む要求には、API が 400 を返す。許可リストは design.md。
+- **BREAKING**: オプションは正式な名前で指定する。省略形（`--merge-output`）、短いオプションをまとめた形（`-xk`）、短いオプションに値をつなげた形（`-fworst`）は使えない。`--name=value` の形は使える。
+- オプションの値ではない語（追加の URL や `--`）と、値が足りないオプションを拒否する。
 - 拒否の応答は、オプション名だけを示し、値は示さない。cookie プロファイルの案内は、ログイン情報のオプションのときだけ出す。
 - worker も実行の直前に同じ検査をする。更新前に積まれたジョブや予約も防ぐため。
 
-形式の選択（`-f`）、変換（`-x`、`--merge-output-format`）、字幕、`--extractor-args`、`--force-overwrites` など、[使い方](../../../docs/manual/download.md)に載せている指定は、今までどおり使える。
+[使い方](../../../docs/manual/download.md)に載せている指定は、今までどおり使える。
 
 ## Capabilities
 
 ### New Capabilities
 
-- `ytdlp-option-policy`: 利用者が `options` で指定できる yt-dlp のオプションの範囲と、範囲外を指定したときの扱い
+- `ytdlp-option-policy`: 利用者が `options` で指定できる yt-dlp のオプションの範囲と書き方、範囲外を指定したときの扱い
 
 ### Modified Capabilities
 
@@ -35,6 +35,6 @@
 ## Impact
 
 - コード: `services/common/cookies.py` の検査、`services/api/src/main.py`、`services/worker/src/main.py`・`function.py`、テスト
-- API: `/download` と `/schedule` で、拒否するオプションが増える。応答の形は変わらない
+- API: `/download` と `/schedule` で、使えるオプションが許可リストのものに限られる。応答の形は変わらない
 - 文書: `docs/manual/download.md`・`login.md`・`api.md`、`docs/architecture.md` の安全面の記述
 - 依存の追加は無い
