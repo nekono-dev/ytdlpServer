@@ -1,6 +1,6 @@
 """cookie プロファイル(セッション認証)の共通処理。
 
-API・worker・browser が共有する正本。各アプリの Dockerfile が common/ をイメージへ
+API・worker・browser が共有する正本。各アプリの Dockerfile が services/common/ をイメージへ
 コピーする (アプリの src/ に複製を置かないこと)。
 
 cookie は共有ボリューム(COOKIE_DIR)に <profile>.txt(Netscape 形式)で保管する。

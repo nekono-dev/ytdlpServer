@@ -59,7 +59,7 @@ def reset_fake() -> None:
 
 class NetscapeTest(unittest.TestCase):
     def setUp(self) -> None:
-        load_service("browserServer", tempfile.mkdtemp())
+        load_service("browser", tempfile.mkdtemp())
         self.n = sys.modules["netscape"]
 
     def test_site_domain(self) -> None:
@@ -100,7 +100,7 @@ class InputTest(unittest.TestCase):
     """操作画面の入力 → CDP 呼び出しの変換。"""
 
     def setUp(self) -> None:
-        load_service("browserServer", tempfile.mkdtemp())
+        load_service("browser", tempfile.mkdtemp())
         self.conv = sys.modules["browser"].input_to_cdp
 
     def test_touch(self) -> None:
@@ -169,7 +169,7 @@ class InputTest(unittest.TestCase):
 
 class LaunchTest(unittest.TestCase):
     def setUp(self) -> None:
-        load_service("browserServer", tempfile.mkdtemp())
+        load_service("browser", tempfile.mkdtemp())
         self.b = sys.modules["browser"]
 
     def test_chromium_args(self) -> None:
@@ -218,7 +218,7 @@ class TabsTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         import shutil
-        load_service("browserServer", tempfile.mkdtemp())
+        load_service("browser", tempfile.mkdtemp())
         self.b = sys.modules["browser"].ChromiumBrowser(mobile=True)
         self.addCleanup(shutil.rmtree, self.b.profile_dir, True)
         self.calls: list[tuple] = []
@@ -292,7 +292,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
-        load_service("browserServer", self.dir)
+        load_service("browser", self.dir)
         self.s = sys.modules["session"]
         reset_fake()
         self.mgr = self.s.SessionManager(FakeBrowser, timeout=3600)
@@ -425,7 +425,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
 class ApiTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.dir = tempfile.mkdtemp()
-        self.m = load_service("browserServer", self.dir)
+        self.m = load_service("browser", self.dir)
         reset_fake()
         self.mgr = sys.modules["session"].SessionManager(FakeBrowser, timeout=3600)
         self.client = TestClient(TestServer(self.m.create_app(self.mgr)))

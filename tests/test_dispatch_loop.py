@@ -12,8 +12,8 @@ from unittest import mock
 from helpers import FakeRedis
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = str(ROOT / "workerServer" / "src")
-COMMON = str(ROOT / "common")
+SRC = str(ROOT / "services" / "worker" / "src")
+COMMON = str(ROOT / "services" / "common")
 NAMES = ("dispatcher", "jobs", "updater", "backends", "cookies", "docker")
 
 
@@ -147,7 +147,7 @@ class LoopTest(unittest.TestCase):
 
     def test_dispatcher_does_not_read_job_contents(self) -> None:
         for name in ("dispatcher.py", "backends.py"):
-            text = (ROOT / "workerServer/src" / name).read_text(encoding="utf-8")
+            text = (ROOT / "services/worker/src" / name).read_text(encoding="utf-8")
             self.assertNotIn("json.loads", text, name)
             self.assertNotIn("import json", text, name)
 

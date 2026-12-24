@@ -1,0 +1,172 @@
+# アーキテクチャ
+
+ytdlp Server の仕組みと、そうなっている理由をまとめる。操作の手順は[使い方](manual/README.md)、開発の手順は[開発ガイド](development.md)を参照。
+
+## 全体像
+
+受け付け（API）と実行（worker）を分け、間を Redis のキュー（順番待ちの列）でつなぐ。矢印は「呼び出す・読み書きする」向き。
+
+```mermaid
+flowchart LR
+  client["クライアント"] -->|"POST /download"| api["api"]
+  person["利用者のブラウザ"] -->|"画面の操作"| browser["browser"]
+  api -->|"ジョブを積む"| redis[("Redis")]
+  dispatcher["dispatcher"] -->|"件数と状態を見る"| redis
+  dispatcher -->|"起動・停止"| proxy["docker-proxy"]
+  proxy -->|"コンテナを作る"| worker["worker"]
+  worker -->|"取得・結果の記録"| redis
+  worker -->|"保存"| store[("保存先")]
+  browser -->|"保存"| cookies[("cookies/")]
+  api -->|"参照・書き戻し"| cookies
+  worker -->|"参照・書き戻し"| cookies
+  dispatcher -->|"yt-dlp の更新"| github["GitHub"]
+```
+
+| 構成要素        | 役割                                                                                   | 実装                                              |
+| --------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| api             | 要求を検証し、yt-dlp で URL を解析して、動画ごとのジョブをキューへ積む                 | [services/api](../services/api)                   |
+| dispatcher      | 常駐。ジョブがあるときだけ worker を起動する。異常終了の後始末と yt-dlp の更新も行う   | [services/worker](../services/worker)             |
+| worker          | ジョブを 1 件だけ実行して終了する。dispatcher と同じイメージ                           | [services/worker](../services/worker)             |
+| browser         | ログイン用の Chromium を動かし、画面を利用者へ配信して、cookie を保存する              | [services/browser](../services/browser)           |
+| Redis           | キュー、ジョブの記録、通知                                                             | 公式イメージ                                      |
+| docker-proxy    | dispatcher が使える Docker の操作を、コンテナの起動・停止などに絞る                    | docker-socket-proxy                               |
+| pot-provider    | YouTube が求める証明用トークン（PO Token）を発行する。api と worker の yt-dlp が使う   | bgutil                                            |
+| redis-insight   | Redis の中身を見る画面                                                                 | 公式イメージ                                      |
+| nginx           | HTTPS 構成だけ。自己署名証明書で受けて api へ中継する                                  | [services/nginx](../services/nginx)               |
+| cloudflare      | Cloudflare Tunnel 構成だけ。外部から api へつなぐ                                      | 公式イメージ                                      |
+
+api・worker・browser が共に使う処理は [services/common](../services/common) に 1 つだけ置き、イメージを作るときにそれぞれへコピーする。
+
+| ファイル            | 内容                                                                 | 使う側              |
+| ------------------- | -------------------------------------------------------------------- | ------------------- |
+| `cookies.py`        | cookie プロファイルの保存・選択・状態の判定、使えないオプションの検査 | api・worker・browser |
+| `presets.json`      | 最初から選べるサイトの定義                                           | 同上                |
+| `ytdlp_options.py`  | YouTube 向けの既定オプションの補完                                   | api・worker         |
+
+## ダウンロードの流れ
+
+```mermaid
+sequenceDiagram
+  participant c as クライアント
+  participant a as api
+  participant r as Redis
+  participant d as dispatcher
+  participant w as worker
+  c->>a: POST /download
+  a->>a: 検証し、yt-dlp で解析
+  alt ログインが必要
+    a-->>c: 401（ログイン画面の URL）
+  else 解析に成功
+    a->>r: 動画ごとにジョブを積み、通知
+    a-->>c: 200
+    r-->>d: 通知
+    d->>w: 起動
+    w->>r: ジョブを 1 件取り出す
+    w->>w: yt-dlp で保存
+    w->>r: 結果を記録して終了
+  end
+```
+
+- プレイリストは api の解析で 1 本ずつに分ける。worker は常に 1 本だけを保存する。
+- dispatcher は通知だけに頼らず、30 秒ごとにもキューを確かめる。通知を取りこぼしてもジョブは止まらない。
+- 同時に動く worker は `WORKER_MAX` まで。異常終了や起動の失敗が続くと、次の起動までの待ち時間を 5 秒から最大 60 秒まで延ばす。
+
+### 保存するファイル名
+
+保存先に同じ名前のファイル（拡張子は問わない）があれば、末尾に ` (1)` のように番号を付ける。決めた名前は Redis に予約し、同時に動く別のジョブと重ならないようにする。再試行では同じ名前を使うため、途中まで取得したファイルの続きから再開できる。
+
+`savedir` は `DOWNLOAD_DIR` の外を指せない。api が `.` と `..` を拒否し、worker も実行前に確かめる。
+
+## ジョブの状態
+
+```mermaid
+stateDiagram-v2
+  [*] --> キュー: api が積む
+  キュー --> in_progress: worker が取り出す
+  in_progress --> completed: 成功
+  in_progress --> failed: 失敗・中断
+  failed --> in_progress: 再試行
+```
+
+- 失敗したジョブは、失敗回数が `RETRY_COUNT`（既定 5）に達するまで、新しいジョブより先に再試行する。
+- ログインが必要で失敗したジョブは、cookie が更新されるまで再試行しない。
+- 停止の指示で中断したジョブは、失敗回数に数えない。
+
+### worker が途中で落ちたとき
+
+worker は動いている間、有効期限付きの印（リース、60 秒）を Redis に置いて更新し続ける。印が消えたジョブは「実行する worker がいなくなった」とみなし、dispatcher が失敗として記録して再試行へ回す（失敗回数に数える）。
+
+二重に実行・記録しないための決まりは次のとおり。
+
+- ジョブの取り出しは、別のリストへ移す 1 回の操作で行う。取り出した直後に落ちてもジョブは失われず、キューの先頭へ戻る。
+- worker は、印を更新できない状態が 60 秒続いたら、自分から実行を止める。
+- 結果を書く前に、ジョブの持ち主が自分のままかを確かめる。
+
+## cookie によるログイン
+
+サイトごとの cookie を「プロファイル」として `cookies/<プロファイル名>.txt` に保存する。
+
+1. 利用者が browser の画面でログインし、「保存」を押す。
+2. browser は、対象サイトのドメインの cookie だけを取り出して保存し、Chromium とその履歴を捨てる。
+3. api と worker は、URL のドメインに合うプロファイルを選び、cookie の写しを yt-dlp に渡す。yt-dlp が cookie を更新したときだけ、元のファイルへ書き戻す。
+
+- yt-dlp がログインを求めたら、そのプロファイルに「失効」の印を付ける。印より新しい cookie が保存されれば、自動で有効に戻る。
+- cookie の値は、Redis・応答・ログに出さない。ファイルは所有者だけが読める権限（0600）で保存する。
+
+browser は、画面なしのモードではなく、仮想の画面の上で通常の Chromium を動かす。画面なしのブラウザは、人かどうかを確かめる仕組み（Cloudflare Turnstile など）に弾かれるため。同じ理由で、タイムゾーンと言語をサーバの所在地に合わせる。
+
+## yt-dlp の更新
+
+動画サイトの変更に追従するには、yt-dlp を新しく保つ必要がある。イメージを作り直さずに済むよう、dispatcher が更新する。
+
+1. 6 時間ごと（失敗した後は 30 分後）と、api で解析に失敗したときに、GitHub の最新版を確かめる。解析の失敗による確認は、前回から 30 分以内なら行わない。
+2. 新版を取得し、チェックサム（改ざん・破損の検査用の値）と版の番号を確かめる。署名の検証はしていない。
+3. 共有ボリュームの `current` の参照先を、一度の操作で切り替える。実行中の処理には影響しない。
+
+イメージにも作成時点の版が入っており、共有ボリュームが空のときに使う。
+
+## データの置き場
+
+| データ                   | 置き場                                      | 書く側             |
+| ------------------------ | ------------------------------------------- | ------------------ |
+| 動画                     | 保存先（コンテナ内の `/download`）          | worker             |
+| cookie                   | `cookies/<プロファイル名>.txt`              | browser・api・worker |
+| 利用者が追加したサイト   | `cookies/profiles.json`                     | browser            |
+| yt-dlp 本体              | 名前付きボリューム `ytdlp-bin`              | dispatcher         |
+| キュー・記録             | Redis（下表）                               | api・dispatcher・worker |
+
+compose は Redis の保存先を指定していない。コンテナを作り直すと、キューと記録が消えることがある。
+
+### Redis のキー
+
+| キー                             | 型      | 内容                                                         |
+| -------------------------------- | ------- | ------------------------------------------------------------ |
+| `ytdlp:queue`                    | List    | 実行待ちのジョブ（JSON）                                     |
+| `ytdlp:queue:dead`               | List    | 読めなかったジョブ                                           |
+| `ytdlp:processing:<worker>`      | List    | 取り出した直後のジョブ                                       |
+| `ytdlp:jobs:<状態>:<ジョブ id>`  | Hash    | ジョブの記録。状態が変わるとキーごと移る。7 日で消える       |
+| `ytdlp:workers:<worker>`         | String  | worker が動いている印（リース）                              |
+| `ytdlp:names:<ハッシュ>`         | String  | 保存するファイル名の予約                                     |
+| `ytdlp:requests`                 | List    | `/schedule` の予約                                           |
+| `ytdlp:requests:failed`          | List    | 実行に失敗した予約                                           |
+| `ytdlp:events`                   | Pub/Sub | dispatcher への通知（`queued`・`check_update`）              |
+| `ytdlp:updater`                  | Hash    | yt-dlp の確認・更新の結果                                    |
+| `ytdlp:auth:profile:<名前>`      | Hash    | プロファイルの失効の印                                       |
+
+ジョブの記録の主な項目: `url`・`options`・`savedir`・`filename`・`output_name`（実際に使う名前）・`failed_count`・`error`・`error_code`（`login_required` / `interrupted`）・`login_url`・`worker_id`。
+
+## 安全面の前提
+
+- api・browser・redis-insight に認証は無い。LAN の中だけで使う前提で作っている（[公開範囲](manual/operation.md#公開範囲)）。
+- dispatcher に Docker のソケットを直接渡さず、docker-proxy で操作の種類を絞る。ただし、コンテナを作る操作は許しているため、dispatcher が乗っ取られた場合にホストを守る仕組みではない。
+- 認証情報に関わる yt-dlp のオプションは拒否する。一方で、コマンドを実行できるオプション（`--exec` など）は、まだ拒否していない。
+
+## 主な設計の理由
+
+| 決めたこと                                   | 理由                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| worker を常駐させず、1 件ごとに終了させる    | 使っていない間の負荷を無くす。毎回新しい状態で始まり、次の起動から新しい yt-dlp を使える |
+| 解析を受け付け時に行う                       | ログインの要否や URL の誤りを、その場の応答で伝えられる                            |
+| yt-dlp を pip ではなく公式の実行ファイルで入れる | 動いているコンテナを作り直さずに、共有ボリュームの中身だけで更新できる             |
+| browser だけ Debian を使う                   | Chromium が前提とする標準ライブラリ（glibc）が、他で使う Alpine には無い           |
+| JavaScript の実行に Node.js を使う           | YouTube の解析に必要。yt-dlp の既定の deno は Alpine で動かなかった                |

@@ -15,7 +15,7 @@ PORT = 18080
 
 
 def main() -> None:
-    module = load_service("browserServer", tempfile.mkdtemp())
+    module = load_service("browser", tempfile.mkdtemp())
     reset_fake()
     manager = sys.modules["session"].SessionManager(FakeBrowser, timeout=3600)
     web.run_app(module.create_app(manager), host="127.0.0.1", port=PORT, print=None)

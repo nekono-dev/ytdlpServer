@@ -26,3 +26,8 @@ Run OpenSpec commands as `node .openspec-bootstrap/openspec.mjs <command>` (the 
 ## Project notes
 
 <!-- Add project-specific instructions below (build, test, conventions). -->
+
+- Durable documentation lives in `docs/` (`docs/architecture.md`, `docs/development.md`, `docs/manual/`), not in `openspec/specs/`.
+  When a change alters behavior, configuration or structure, update the matching document in the same change.
+- OpenSpec artifacts are disposable here: use a change to plan and review work, and do not treat an empty
+  `openspec/specs/` as missing work.

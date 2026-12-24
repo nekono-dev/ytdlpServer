@@ -8,7 +8,7 @@ services:
     image: brainicism/bgutil-ytdlp-pot-provider
     restart: always
   nginx:
-    build: ./nginx
+    build: ./services/nginx
     depends_on:
       - api
     ports:
@@ -29,7 +29,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: apiServer/Dockerfile
+      dockerfile: services/api/Dockerfile
     depends_on:
       - redis
       - pot-provider
@@ -44,7 +44,7 @@ services:
   dispatcher:
     build:
       context: .
-      dockerfile: workerServer/Dockerfile
+      dockerfile: services/worker/Dockerfile
     depends_on:
       - redis
       - pot-provider
@@ -65,7 +65,7 @@ services:
   browser:
     build:
       context: .
-      dockerfile: browserServer/Dockerfile
+      dockerfile: services/browser/Dockerfile
     environment:
       SESSION_TIMEOUT: ${SESSION_TIMEOUT:-900}
       # ブラウザのタイムゾーン・言語は、サーバの外向き IP の所在地に合わせる

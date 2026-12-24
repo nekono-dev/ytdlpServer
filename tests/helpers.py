@@ -154,13 +154,13 @@ class FakeRedis:
 
 def load_service(service_dir: str, cookie_dir: str | None = None,
                  fake_redis: FakeRedis | None = None) -> object:
-    """apiServer / workerServer の main モジュールを新規に読み込んで返す。"""
+    """services/ 配下の api / worker / browser の main モジュールを新規に読み込んで返す。"""
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
     os.environ.setdefault("DEBUG", "1")  # API は Redis 無しでも起動できるようにする
     for n in _NAMES:
         sys.modules.pop(n, None)
-    src = str(ROOT / service_dir / "src")
-    common = str(ROOT / "common")  # 実行時はイメージ内で src と同じ場所に置かれる
+    src = str(ROOT / "services" / service_dir / "src")
+    common = str(ROOT / "services" / "common")  # 実行時はイメージ内で src と同じ場所に置かれる
     sys.path[:0] = [src, common]
     try:
         with mock.patch("redis.Redis.from_url", return_value=fake_redis or FakeRedis()):

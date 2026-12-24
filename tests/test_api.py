@@ -13,7 +13,7 @@ class ApiTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
         self.redis = FakeRedis()
-        self.m = load_service("apiServer", self.dir, self.redis)
+        self.m = load_service("api", self.dir, self.redis)
         self.m.redis_client = self.redis
         self.c = self.m.cookies
         self.client = self.m.app.test_client()

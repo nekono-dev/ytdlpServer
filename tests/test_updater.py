@@ -13,7 +13,7 @@ from unittest import mock
 from helpers import FakeRedis
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = str(ROOT / "workerServer" / "src")
+SRC = str(ROOT / "services" / "worker" / "src")
 NEW = "2099.01.01"
 
 
@@ -144,7 +144,7 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertEqual(seen[0].get_method(), "HEAD")
         self.assertTrue(seen[0].full_url.startswith("https://github.com/"))
-        source = (ROOT / "workerServer/src/updater.py").read_text(encoding="utf-8")
+        source = (ROOT / "services/worker/src/updater.py").read_text(encoding="utf-8")
         self.assertNotIn("pypi.org", source)
         self.assertNotIn("api.github.com", source)
 
@@ -161,8 +161,8 @@ class UpdateTest(unittest.TestCase):
                           cfg.update_cooldown, cfg.keep_versions), ("/x", "a/b", 10, 20, 30, 5))
 
     def test_search_path_prefers_install_dir_over_bundled_version(self) -> None:
-        for name in ("workerServer", "apiServer"):
-            text = (ROOT / name / "Dockerfile").read_text(encoding="utf-8")
+        for name in ("worker", "api"):
+            text = (ROOT / "services" / name / "Dockerfile").read_text(encoding="utf-8")
             m = re.search(r'ENV PATH="([^"]+)"', text)
             self.assertIsNotNone(m, name)
             parts = m.group(1).split(":")

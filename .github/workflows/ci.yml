@@ -24,16 +24,16 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            apiServer/requirements.txt
-            workerServer/requirements.txt
-            browserServer/requirements.txt
+            services/api/requirements.txt
+            services/worker/requirements.txt
+            services/browser/requirements.txt
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      - run: pip install -r apiServer/requirements.txt -r workerServer/requirements.txt -r browserServer/requirements.txt
+      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
 
       - run: npm ci
 

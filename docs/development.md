@@ -1,0 +1,84 @@
+# 開発ガイド
+
+仕組みは[アーキテクチャ](architecture.md)を参照。
+
+## ディレクトリ構成
+
+```text
+.
+├── docker-compose.yml             基本構成（HTTP）
+├── docker-compose.nginx.yml       HTTPS（nginx）の構成
+├── docker-compose.cloudflare.yml  Cloudflare Tunnel の構成
+├── services/
+│   ├── api/                       API サーバ
+│   ├── worker/                    dispatcher・worker・yt-dlp の更新
+│   ├── browser/                   ログイン用ブラウザ
+│   ├── nginx/                     HTTPS の中継
+│   └── common/                    api・worker・browser で共有するコード
+├── tests/                         単体テスト。e2e/ は操作画面のテスト
+├── docs/                          文書
+├── openspec/                      変更の計画（作業用。恒久的な説明は docs/ に置く）
+└── cookies/                       cookie の保存先（起動後にできる。コミットしない）
+```
+
+`services/api`・`worker`・`browser` は、どれも `Dockerfile`・`requirements.txt`・`src/` を持つ。主なファイルは次のとおり。
+
+| ファイル                        | 内容                                             |
+| ------------------------------- | ------------------------------------------------ |
+| `api/src/main.py`               | HTTP の入口                                      |
+| `api/src/function.py`           | URL の解析とジョブの組み立て                     |
+| `worker/src/dispatcher.py`      | worker の起動の判断                              |
+| `worker/src/backends.py`        | worker コンテナの起動・停止                      |
+| `worker/src/main.py`            | worker 本体                                      |
+| `worker/src/jobs.py`            | ジョブの取り出し・状態の変更・異常終了の後始末   |
+| `worker/src/function.py`        | yt-dlp の実行と保存先の決定                      |
+| `worker/src/updater.py`         | yt-dlp の更新。api のイメージを作るときにも使う  |
+| `browser/src/main.py`           | 操作画面の HTTP と WebSocket の入口              |
+| `browser/src/session.py`        | ログイン操作の開始・保存・時間切れ               |
+| `browser/src/browser.py`        | Chromium の起動、画面の配信、入力                |
+| `browser/src/netscape.py`       | cookie の絞り込みと形式の変換                    |
+| `browser/src/index.html`        | 操作画面                                         |
+
+- イメージの中では、`common/` と各 `src/` の中身が同じ場所（`/workspace`）に置かれる。`common/` のファイルを各 `src/` に複製しない（テストで検査している）。
+- イメージを作るときの基準の場所（ビルドコンテキスト）は、nginx 以外はリポジトリの直下。単体で作る場合は `docker build -f services/api/Dockerfile .` のようにする。
+
+## 動かす
+
+```sh
+docker compose up -d --build
+docker compose logs -f api dispatcher browser
+```
+
+コードを変えたら、もう一度 `up -d --build` を実行する。
+
+## テスト
+
+Python 3.12 と Node.js 22 を使う。Redis・yt-dlp・Chromium は偽物に差し替えるため、用意しなくてよい（操作画面のテストだけは、Playwright 用のブラウザを使う）。
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
+.venv/bin/python -m unittest discover -s tests
+
+npm ci
+npx playwright install --with-deps chromium
+npm run test:e2e
+```
+
+| ファイル                                         | 対象                                              |
+| ------------------------------------------------ | ------------------------------------------------- |
+| `test_api.py`                                    | API の入口                                        |
+| `test_cookies.py`                                | `common/` の cookie 処理、複製が無いことの検査    |
+| `test_worker.py`・`test_worker_runtime.py`       | ジョブの実行・記録・停止・保存先                  |
+| `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
+| `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
+| `test_browser.py`                                | ログイン操作、入力の変換、操作画面の入口          |
+| `e2e/`                                           | 操作画面                                          |
+
+push すると、GitHub Actions で同じテストが動く。compose での起動は自動テストに含まれないため、`Dockerfile` や compose を変えたときは、3 つの構成すべてで `docker compose -f <ファイル> build` を確かめる。
+
+## 変更の進め方
+
+- 動作・API・設定・データの形を変えるときは、OpenSpec で計画を書いてから実装する（[CLAUDE.md](../CLAUDE.md)）。計画は作業用で、終わった後に手入れはしない。
+- 後に残す説明は、同じ変更の中で `docs/` に書く（[書く場所の決まり](README.md#書く場所の決まり)）。
+- ブランチの扱いは[ブランチ運用](branch-rule_ja.md)を参照。

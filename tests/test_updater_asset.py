@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = str(ROOT / "workerServer" / "src")
+SRC = str(ROOT / "services" / "worker" / "src")
 
 
 class AssetNameTest(unittest.TestCase):

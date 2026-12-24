@@ -1,4 +1,4 @@
-# ビルドコンテキストはリポジトリ直下 (updater.py を apiServer と共有するため)。
+# ビルドコンテキストはリポジトリ直下 (updater.py を api と共有するため)。
 # docker-compose.yml の worker/dispatcher サービスの `build.context: .` を参照。
 FROM alpine:3.21
 
@@ -9,8 +9,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # apk 版(2.0.6)は yt-dlp から unsupported 扱いとなるため、node を使用する。
 RUN apk --no-cache --update add python3 py3-pip curl gcc ffmpeg mutagen~=1.47.0 nodejs
 
-COPY workerServer/requirements.txt .
-COPY workerServer/yt-dlp.conf /etc/yt-dlp.conf
+COPY services/worker/requirements.txt .
+COPY services/worker/yt-dlp.conf /etc/yt-dlp.conf
 
 RUN pip3 install --break-system-packages --no-cache --upgrade -r requirements.txt
 
@@ -21,9 +21,9 @@ RUN mkdir -p /etc/yt-dlp/plugins/bgutil && \
     SITE=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])") && \
     cp -r "$SITE/yt_dlp_plugins" /etc/yt-dlp/plugins/bgutil/
 
-COPY common/ .
-COPY workerServer/src/ .
-COPY workerServer/entrypoint.sh .
+COPY services/common/ .
+COPY services/worker/src/ .
+COPY services/worker/entrypoint.sh .
 RUN chmod +x /workspace/entrypoint.sh
 
 # yt-dlp の初回導入 (イメージ同梱のフォールバック版)。

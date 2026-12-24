@@ -35,7 +35,7 @@ class FunctionTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
         self.redis = FakeRedis()
-        self.m = load_service("workerServer", self.dir, self.redis)
+        self.m = load_service("worker", self.dir, self.redis)
         self.c = self.m.cookies
         self.store = Path(self.dir) / "nico.txt"
         self.store.write_bytes(b"# Netscape\nTOPSECRETVALUE\n")
@@ -111,7 +111,7 @@ class JobsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
         self.redis = FakeRedis()
-        self.m = load_service("workerServer", self.dir, self.redis)
+        self.m = load_service("worker", self.dir, self.redis)
         self.jobs = self.m.jobs
 
     def test_take_from_queue_then_commit(self) -> None:
@@ -254,7 +254,7 @@ class MainRecordFailureTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
         self.redis = FakeRedis()
-        self.m = load_service("workerServer", self.dir, self.redis)
+        self.m = load_service("worker", self.dir, self.redis)
         self.c = self.m.cookies
         self.store = Path(self.dir) / "nico.txt"
         self.store.write_bytes(b"# Netscape\nTOPSECRETVALUE\n")
@@ -305,7 +305,7 @@ class RunOnceTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.redis = FakeRedis()
         os.environ["DOWNLOAD_DIR"] = self.dir
-        self.m = load_service("workerServer", self.dir, self.redis)
+        self.m = load_service("worker", self.dir, self.redis)
         sys.modules["function"].SAVEDIR = Path(self.dir)
 
     def run_once_with(self, ok: bool, output: str = "out") -> object:

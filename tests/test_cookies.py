@@ -15,7 +15,7 @@ NICO_ERR = (
 class CookiesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
-        self.c = load_service("apiServer", self.dir).cookies
+        self.c = load_service("api", self.dir).cookies
 
     def put(self, name: str = "nico", body: bytes = b"# Netscape\nA\n") -> Path:
         p = Path(self.dir) / f"{name}.txt"
@@ -23,15 +23,15 @@ class CookiesTest(unittest.TestCase):
         return p
 
     def test_shared_code_has_single_source(self) -> None:
-        shared = {p.name for p in (ROOT / "common").iterdir() if p.is_file()}
+        shared = {p.name for p in (ROOT / "services" / "common").iterdir() if p.is_file()}
         self.assertLessEqual({"cookies.py", "presets.json", "ytdlp_options.py"}, shared)
-        for app in ("apiServer", "workerServer", "browserServer"):
-            own = {p.name for p in (ROOT / app / "src").iterdir() if p.is_file()}
-            self.assertEqual(shared & own, set(), f"{app}/src に common/ の複製を置かないこと")
-            dockerfile = (ROOT / app / "Dockerfile").read_text(encoding="utf-8")
-            self.assertIn("COPY common/ .", dockerfile)
-        for app in ("apiServer", "workerServer"):
-            source = (ROOT / app / "src/function.py").read_text(encoding="utf-8")
+        for app in ("api", "worker", "browser"):
+            own = {p.name for p in (ROOT / "services" / app / "src").iterdir() if p.is_file()}
+            self.assertEqual(shared & own, set(), f"{app}/src に services/common/ の複製を置かないこと")
+            dockerfile = (ROOT / "services" / app / "Dockerfile").read_text(encoding="utf-8")
+            self.assertIn("COPY services/common/ .", dockerfile)
+        for app in ("api", "worker"):
+            source = (ROOT / "services" / app / "src/function.py").read_text(encoding="utf-8")
             self.assertIn("from ytdlp_options import with_youtube_defaults", source)
             self.assertNotIn("def with_youtube_defaults", source)
 
@@ -158,7 +158,7 @@ class CookiesTest(unittest.TestCase):
 class ProfileEntriesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
-        self.c = load_service("apiServer", self.dir).cookies
+        self.c = load_service("api", self.dir).cookies
 
     def test_presets(self) -> None:
         names = [e["name"] for e in self.c.load_presets()]

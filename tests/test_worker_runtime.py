@@ -20,7 +20,7 @@ class RuntimeTest(unittest.TestCase):
         self.download = tempfile.mkdtemp()
         os.environ["DOWNLOAD_DIR"] = self.download
         self.redis = FakeRedis()
-        self.m = load_service("workerServer", self.dir, self.redis)
+        self.m = load_service("worker", self.dir, self.redis)
         self.function = __import__("function")
 
     def test_stop_request_terminates_ytdlp_and_kills_after_grace(self) -> None:

@@ -145,7 +145,7 @@ def add_request(
         raise
 
 def notify(kind: str) -> None:
-    """dispatcher (workerServer) へ「再評価せよ」の合図を送る。
+    """dispatcher (services/worker) へ「再評価せよ」の合図を送る。
 
     メッセージの内容は使われない (kind は種別のログ用)。通知に失敗しても、
     呼び出し側の処理結果 (ジョブの投入・リトライ) は変えない

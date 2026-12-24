@@ -140,6 +140,6 @@ def create_app(manager: SessionManager) -> web.Application:
 
 
 if __name__ == "__main__":
-    print("INFO: Start browserServer port:", PORT)
+    print("INFO: Start browser server port:", PORT)
     web.run_app(create_app(SessionManager(ChromiumBrowser, SESSION_TIMEOUT)),
                 host="0.0.0.0", port=PORT, print=None)

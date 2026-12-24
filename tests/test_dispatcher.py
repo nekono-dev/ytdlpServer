@@ -12,8 +12,8 @@ from unittest import mock
 from helpers import FakeRedis, load_service
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = str(ROOT / "workerServer" / "src")
-COMMON = str(ROOT / "common")
+SRC = str(ROOT / "services" / "worker" / "src")
+COMMON = str(ROOT / "services" / "common")
 
 
 class UpdaterTest(unittest.TestCase):
