@@ -32,16 +32,6 @@ PRESETS_FILE = Path(__file__).with_name("presets.json")
 HISTORY_FILE_NAME = "profiles.json"
 PROFILE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
-# ログイン情報・cookie をユーザ指定の options で上書き/参照されないよう拒否する。
-# (--netrc-cmd は任意コマンドを実行するため特に危険)
-FORBIDDEN_LONG_OPTIONS = frozenset({
-    "--cookies", "--cookies-from-browser",
-    "--username", "--password", "--twofactor",
-    "--netrc", "--netrc-location", "--netrc-cmd",
-})
-# 短縮形: -u(username) -p(password) -n(netrc)。値連結形(-uNAME)も対象。
-FORBIDDEN_SHORT_OPTIONS = frozenset("upn")
-
 MISSING_PREFIX = "login required: cookie profile not found"
 
 
@@ -78,23 +68,6 @@ def save_profile(profile: str, data: bytes) -> Path:
     staging.chmod(0o600)  # 既存の一時ファイルが残っていた場合も権限を揃える
     staging.replace(dst)
     return dst
-
-
-def check_options(options: list[str]) -> None:
-    """認証情報・cookie に関する yt-dlp オプションが含まれていれば ValueError。"""
-    for opt in options:
-        if opt.startswith("--"):
-            forbidden = opt.split("=", 1)[0] in FORBIDDEN_LONG_OPTIONS
-        else:
-            forbidden = (
-                opt.startswith("-") and len(opt) > 1
-                and opt[1] in FORBIDDEN_SHORT_OPTIONS)
-        if forbidden:
-            name = opt.split("=", 1)[0] if opt.startswith("--") else opt[:2]
-            msg = (
-                f"Option {name} is not allowed. "
-                "Use auth_profile (cookie login) instead.")
-            raise ValueError(msg)
 
 
 def mask_command(cmd: list[str]) -> list[str]:

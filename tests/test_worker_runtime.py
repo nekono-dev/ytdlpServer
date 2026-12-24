@@ -97,6 +97,26 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(record["failed_count"], "1")
         self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
 
+    def test_job_with_disallowed_options_is_not_executed(self) -> None:
+        with mock.patch("subprocess.Popen") as popen:
+            self.redis.rpush("ytdlp:queue", json.dumps(
+                {"id": "q", "url": "u", "options": ["--exec", "id"], "savedir": "d", "filename": "f"}))
+            self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
+            queued = self.redis.hashes.pop("ytdlp:jobs:failed:q")
+            # 失敗ジョブの再試行 (保存名が決まっているもの) でも検査する
+            self.redis.hset("ytdlp:jobs:failed:r", mapping={
+                "failed_count": "1", "url": "u", "options": '["--password", "TOPSECRET"]',
+                "savedir": "", "filename": "f", "output_name": "f"})
+            self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
+        popen.assert_not_called()
+        self.assertIn("--exec is not allowed", queued["error"])
+        self.assertEqual((queued["failed_count"], queued["error_code"]), ("1", ""))
+        retried = self.redis.hgetall("ytdlp:jobs:failed:r")
+        self.assertIn("--password is not allowed", retried["error"])
+        self.assertNotIn("TOPSECRET", retried["error"])
+        self.assertEqual((retried["failed_count"], retried["error_code"]), ("2", ""))
+        self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
+
     def test_symlink_under_download_dir_is_allowed(self) -> None:
         root = Path(self.download) / "root"
         (Path(self.download) / "nas").mkdir()

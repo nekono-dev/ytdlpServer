@@ -26,7 +26,7 @@ curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/d
   -d '{"url": "https://www.nicovideo.jp/watch/sm00000000", "auth_profile": "niconico"}'
 ```
 
-- `options` の `-u` / `-p`（`--username` / `--password`）、`--cookies`、`--netrc*` は使えない（400 になる）。
+- `options` では、`-u` / `-p`（`--username` / `--password`）、`--cookies`、`--netrc` などのログイン情報を指定できない（400 になる）。
 - cookie は `<プロファイル名>.txt` として保存される。保存先は `cookies/`。
   cookie はパスワードと同じ扱いにし、他人に渡さず、Git にもコミットしない（`cookies/` は `.gitignore` 済み）。
 - ログインには、普段使いとは別のアカウントを使うことを勧める（サイトによっては、別環境での cookie の利用でアカウントが保護・制限されることがある）。

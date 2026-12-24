@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 import cookies
-from ytdlp_options import with_youtube_defaults
+from ytdlp_options import with_youtube_defaults, without_flag
 
 INVALID_FS_CHARS = re.compile(r'[\\/¥:*?"<>|]')
 TEMPLATE_PATTERN = re.compile(r"%\(([^)]+)\)s")
@@ -63,8 +63,7 @@ def probe_and_build_jobs(
     `auth_profile` を指定すると cookie を使って probe し、ジョブにも引き継ぐ。
     ログイン要求(cookie 未指定/失効)は cookies.LoginRequiredError を送出する。
     """
-    filtered_opts = with_youtube_defaults(
-        [opt for opt in (options or []) if opt != "--no-playlist"])
+    filtered_opts = with_youtube_defaults(without_flag(options or [], "--no-playlist"))
 
     with cookies.cookie_file(auth_profile) as cookie_path:
         cookie_opts = ["--cookies", cookie_path] if cookie_path else []

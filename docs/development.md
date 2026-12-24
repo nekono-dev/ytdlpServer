@@ -69,6 +69,7 @@ npm run test:e2e
 | ------------------------------------------------ | ------------------------------------------------- |
 | `test_api.py`                                    | API の入口                                        |
 | `test_cookies.py`                                | `common/` の cookie 処理、複製が無いことの検査    |
+| `test_options.py`                                | 使えるオプションの検査、使い方の一覧との一致      |
 | `test_worker.py`・`test_worker_runtime.py`       | ジョブの実行・記録・停止・保存先                  |
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |

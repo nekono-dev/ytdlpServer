@@ -47,7 +47,28 @@ iOS ショートカットなどを作成すると楽に操作できる。
 | コーデックを avc1 (mp4) にする   | `-f bestvideo[vcodec^=avc1][ext=mp4]`                                                 |
 | 同じファイルを再ダウンロードする | `--force-overwrites`                                                                    |
 
-`options` は空白で区切るだけで、引用符は解釈しない。値を引用符で囲まずに書く。値に空白を含むオプションは指定できない。
+### 書き方の決まり
+
+- 空白で区切るだけで、引用符は解釈しない。値を引用符で囲まずに書く。値に空白を含むオプションは指定できない。
+- 下の表の名前をそのまま書く。省略形（`--merge-output`）、まとめた形（`-xk`）、短い名前に値をつなげた形（`-fworst`）は使えない。
+- 値は空白で区切る。長い名前は `--format=worst` の形でもよい。
+- 表に無いオプション、値の不足、余分な語があると、400 が返り、何も実行されない。
+
+保存先とファイル名は、`-o` や `-P` ではなく `savedir` と `namefield` で指定する。
+
+### 使えるオプション
+
+| 分類 | 値を取らない | 値を取る |
+| --- | --- | --- |
+| 形式の選択 | `--prefer-free-formats` `--audio-multistreams` `--video-multistreams` | `-f` `--format` `-S` `--format-sort` `-t` `--preset-alias` |
+| 変換 | `-x` `--extract-audio` | `--merge-output-format` `--remux-video` `--recode-video` `--audio-format` `--audio-quality` |
+| 字幕・画像・付加情報 | `--write-subs` `--write-auto-subs` `--write-thumbnail` `--write-description` `--write-info-json` `--embed-subs` `--embed-thumbnail` `--embed-metadata` `--embed-chapters` | `--sub-langs` `--sub-format` `--convert-subs` `--convert-thumbnails` |
+| 対象の選択 | `--no-playlist` `--yes-playlist` `--live-from-start` | `-I` `--playlist-items` `--match-filters` `--download-sections` `--sponsorblock-mark` `--sponsorblock-remove` |
+| ファイルの扱い | `--force-overwrites` `-w` `--no-overwrites` `--no-part` `--no-mtime` `--windows-filenames` `--restrict-filenames` | `--trim-filenames` |
+| 通信 | `-4` `--force-ipv4` `-6` `--force-ipv6` | `-N` `--concurrent-fragments` `-r` `--limit-rate` `-R` `--retries` `--fragment-retries` `--sleep-interval` `--sleep-requests` `--proxy` `--add-headers` |
+| サイトごとの指定 |  | `--extractor-args` `--video-password` |
+
+安全のため、使えるものを限っている。`--exec` や `--config-locations` のように、サーバ上でコマンドを実行したり、ファイルを読み書きしたりできるオプションは使えない。
 
 ## 後でまとめてダウンロードする
 

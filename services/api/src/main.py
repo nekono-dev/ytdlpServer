@@ -12,6 +12,7 @@ from waitress import serve
 
 import cookies
 import function
+from ytdlp_options import check_options
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -78,9 +79,6 @@ def parse_request(
     # `options` must be provided as a single string in the API input (or omitted)
     raw_options = form.get("options")
 
-    if DEBUG_MODE:
-        print(f"DEBUG: raw_options={raw_options!r}")
-
     if raw_options is None:
         options: list[str] = []
     elif not isinstance(raw_options, str):
@@ -90,9 +88,9 @@ def parse_request(
         # split on whitespace and remove empty segments
         options = [p for p in raw_options.split() if p != ""]
 
-    # 認証情報・cookie 関連オプションは受け付けない(auth_profile を使う)
+    # 許可リストに無いオプションは受け付けない
     try:
-        cookies.check_options(options)
+        check_options(options)
     except ValueError as e:
         raise ParameterError(str(e)) from None
 
@@ -398,6 +396,8 @@ def download_scheduled() -> tuple[dict, int]:
 
             try:
                 req = json.loads(entry)
+                # 許可リストの導入前に保存された予約が残っていることがある
+                check_options(req.get("options") or [])
                 msg, code = handle_download(
                     req.get("url"), req.get("options") or [], req.get("savedir"),
                     req.get("namefield"), req.get("auth_profile"))

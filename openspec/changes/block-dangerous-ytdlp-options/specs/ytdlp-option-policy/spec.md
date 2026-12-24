@@ -51,6 +51,10 @@
 - **WHEN** `--playlist-items -3:` を指定して送る
 - **THEN** `-3:` は値として扱われ、オプションを理由に拒否されない
 
+#### Scenario: オプションと同じ文字列の値
+- **WHEN** `-f --no-playlist --proxy --exec=id` を指定して送る
+- **THEN** `--no-playlist` と `--exec=id` は解析と実行の両方で値として扱われ、オプションとして働かない
+
 #### Scenario: 値が足りない
 - **WHEN** `options` の最後が、値の無い `-f` である
 - **THEN** 400 が返る
@@ -80,3 +84,7 @@
 #### Scenario: 更新前に登録されたジョブ
 - **WHEN** `--exec` を含むジョブがキューに残っている状態で、worker がそれを取り出す
 - **THEN** yt-dlp は起動されず、ジョブは拒否の理由とともに失敗として記録される
+
+#### Scenario: 更新前に保存された予約
+- **WHEN** `--config-locations` を含む予約が残っている状態で、`/download/scheduled` を送る
+- **THEN** その予約では yt-dlp は起動されず、失敗した予約として退避される

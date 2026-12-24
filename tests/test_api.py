@@ -148,6 +148,48 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.post(auth_profile="../x").status_code, 400)
         self.assertEqual(self.post(auth_profile=5).status_code, 400)
 
+    def test_disallowed_options_change_nothing(self) -> None:
+        for opts in ("--exec id", "--use-postprocessor Exec:exec_cmd=id",
+                     "--config-locations /x", "--plugin-dirs /x", "--ffmpeg-location /x",
+                     "-o infojson:/tmp/x", "--print-to-file title /tmp/x",
+                     "--download-archive /tmp/x", "--brand-new-option"):
+            with mock.patch("subprocess.run") as run:
+                for path in ("/download", "/schedule"):
+                    r = self.client.post(path, json={"url": "https://x/1", "options": opts})
+                    self.assertEqual(r.status_code, 400, (path, opts))
+                run.assert_not_called()
+        self.assertEqual((self.redis.lists, self.redis.published), ({}, []))
+
+    def test_rejected_value_is_not_shown_or_logged(self) -> None:
+        for opts, name in (("--password=TOPSECRET", "--password"), ("-pTOPSECRET", "-p"),
+                           ("-p TOPSECRET", "-p")):
+            with mock.patch("builtins.print") as out:
+                r = self.post(options=opts)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn(name, r.json["message"])
+            self.assertIn("auth_profile", r.json["message"])
+            self.assertNotIn("TOPSECRET", r.json["message"] + str(out.call_args_list))
+
+    def test_stored_request_with_disallowed_options_is_not_probed(self) -> None:
+        self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
+        self.redis.rpush("ytdlp:requests", json.dumps(
+            {"url": "https://x/old", "options": ["--config-locations", "/x"]}))
+        with mock.patch("subprocess.run") as run:
+            r = self.client.post("/download/scheduled", json={})
+        run.assert_not_called()
+        self.assertEqual((r.status_code, r.json["count"], r.json["failed"]), (200, "0", "1"))
+        self.assertEqual(len(self.redis.lists["ytdlp:requests:failed"]), 1)
+
+    def test_probe_drops_no_playlist_without_shifting_values(self) -> None:
+        done = mock.Mock(stdout="{}")
+        with mock.patch("subprocess.run", return_value=done) as run:
+            self.m.function.probe_and_build_jobs(
+                "u", ["--no-playlist", "-f", "--no-playlist", "--proxy", "--exec=id"], None, None)
+        cmd = run.call_args.args[0]
+        i = cmd.index("-f")
+        self.assertEqual(cmd[i:i + 4], ["-f", "--no-playlist", "--proxy", "--exec=id"])
+        self.assertEqual(cmd.count("--no-playlist"), 1)
+
     def test_download_notifies_dispatcher(self) -> None:
         job = {"id": "a", "url": "https://x/1", "options": []}
         with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]):

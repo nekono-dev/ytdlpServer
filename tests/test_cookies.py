@@ -32,7 +32,7 @@ class CookiesTest(unittest.TestCase):
             self.assertIn("COPY services/common/ .", dockerfile)
         for app in ("api", "worker"):
             source = (ROOT / "services" / app / "src/function.py").read_text(encoding="utf-8")
-            self.assertIn("from ytdlp_options import with_youtube_defaults", source)
+            self.assertIn("from ytdlp_options import", source)
             self.assertNotIn("def with_youtube_defaults", source)
 
     def test_classify(self) -> None:
@@ -44,21 +44,6 @@ class CookiesTest(unittest.TestCase):
             self.assertTrue(self.c.classify_login_required(ok), ok)
         for ng in ("HTTP Error 404: Not Found", "Unsupported URL", "", None):
             self.assertFalse(self.c.classify_login_required(ng), ng)
-
-    def test_check_options(self) -> None:
-        for bad in (["--cookies", "x"], ["--cookies=x"], ["--cookies-from-browser", "chrome"],
-                    ["-u", "a"], ["-uname"], ["-p", "x"], ["--username=a"], ["--password", "x"],
-                    ["--netrc"], ["--netrc-cmd", "id"], ["-n"], ["--twofactor", "1"]):
-            with self.assertRaises(ValueError, msg=bad):
-                self.c.check_options(bad)
-        # 通常のオプションや "-" 始まりの値は許可される
-        self.c.check_options(["-f", "bestaudio", "-x", "--playlist-items", "-3:", "-P", "/x",
-                              "--extractor-args", "youtube:a=b", "--video-password", "x"])
-
-    def test_error_message_hides_value(self) -> None:
-        with self.assertRaises(ValueError) as cm:
-            self.c.check_options(["--password=TOPSECRET"])
-        self.assertNotIn("TOPSECRET", str(cm.exception))
 
     def test_validate_profile(self) -> None:
         self.assertEqual(self.c.validate_profile("nico_1-a"), "nico_1-a")
