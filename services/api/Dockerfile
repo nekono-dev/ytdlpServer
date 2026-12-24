@@ -1,6 +1,6 @@
 # ビルドコンテキストはリポジトリ直下 (updater.py を worker と共有するため)。
 # docker-compose.yml の api サービスの `build.context: .` を参照。
-FROM alpine:3.21
+FROM alpine:3.25
 
 WORKDIR /workspace
 ENV DEBIAN_FRONTEND=noninteractive
