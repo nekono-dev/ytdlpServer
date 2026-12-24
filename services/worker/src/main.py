@@ -15,7 +15,7 @@ import redis
 import cookies
 import jobs
 from function import InvalidDestinationError, output_target, run_yt_dlp
-from ytdlp_options import InvalidOptionsError, check_options
+from ytdlp_options import InvalidOptionsError, check_options, check_url
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 REDIS_TTL = int(os.environ.get("REDIS_TTL", str(7 * 24 * 60 * 60)))
@@ -174,6 +174,7 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
 
     try:
         # API でも検査しているが、許可リストの導入前に積まれたジョブが残っていることがある
+        check_url(job.get("url"))
         check_options(job.get("options") or [])
     except InvalidOptionsError as e:
         print("ERROR:", e)

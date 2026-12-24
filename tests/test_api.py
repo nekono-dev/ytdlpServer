@@ -180,6 +180,21 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((r.status_code, r.json["count"], r.json["failed"]), (200, "0", "1"))
         self.assertEqual(len(self.redis.lists["ytdlp:requests:failed"]), 1)
 
+    def test_url_read_as_option_is_rejected(self) -> None:
+        self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
+        with mock.patch("subprocess.run") as run:
+            for url in ("--config-locations=/x", "--version", "-U"):
+                for path in ("/download", "/schedule"):
+                    r = self.client.post(path, json={"url": url})
+                    self.assertEqual(r.status_code, 400, (path, url))
+                    self.assertIn("must not start with", r.json["message"])
+            self.assertEqual((self.redis.lists, self.redis.published), ({}, []))
+            self.redis.rpush("ytdlp:requests", json.dumps({"url": "--version", "options": []}))
+            r = self.client.post("/download/scheduled", json={})
+        run.assert_not_called()
+        self.assertEqual((r.json["count"], r.json["failed"]), ("0", "1"))
+        self.assertEqual(len(self.redis.lists["ytdlp:requests:failed"]), 1)
+
     def test_probe_drops_no_playlist_without_shifting_values(self) -> None:
         done = mock.Mock(stdout="{}")
         with mock.patch("subprocess.run", return_value=done) as run:

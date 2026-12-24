@@ -57,7 +57,7 @@ LOGIN_OPTIONS = frozenset({
 
 
 class InvalidOptionsError(ValueError):
-    """許可されていない yt-dlp オプション、または書き方の誤り。"""
+    """yt-dlp へ渡せない指定 (許可されていないオプション、書き方の誤り)。"""
 
 
 def _rejected(token: str) -> InvalidOptionsError:
@@ -105,6 +105,12 @@ def split_options(options: list[str]) -> list[list[str]]:
 def check_options(options: list[str]) -> None:
     """許可されていない指定が含まれていれば InvalidOptionsError。"""
     split_options(options)
+
+
+def check_url(url: object) -> None:
+    """URL が yt-dlp にオプションとして読まれる形なら InvalidOptionsError。"""
+    if isinstance(url, str) and url.startswith("-"):
+        raise InvalidOptionsError("url must not start with '-'.")
 
 
 def without_flag(options: list[str], flag: str) -> list[str]:

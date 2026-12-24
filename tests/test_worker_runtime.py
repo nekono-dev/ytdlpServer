@@ -117,6 +117,16 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual((retried["failed_count"], retried["error_code"]), ("2", ""))
         self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
 
+    def test_job_with_url_read_as_option_is_not_executed(self) -> None:
+        self.redis.rpush("ytdlp:queue", json.dumps(
+            {"id": "q", "url": "--version", "options": [], "savedir": "d", "filename": "f"}))
+        with mock.patch("subprocess.Popen") as popen:
+            self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
+        popen.assert_not_called()
+        record = self.redis.hgetall("ytdlp:jobs:failed:q")
+        self.assertIn("must not start with", record["error"])
+        self.assertEqual((record["failed_count"], record["error_code"]), ("1", ""))
+
     def test_symlink_under_download_dir_is_allowed(self) -> None:
         root = Path(self.download) / "root"
         (Path(self.download) / "nas").mkdir()

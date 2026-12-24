@@ -12,7 +12,7 @@ from waitress import serve
 
 import cookies
 import function
-from ytdlp_options import check_options
+from ytdlp_options import check_options, check_url
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -88,8 +88,9 @@ def parse_request(
         # split on whitespace and remove empty segments
         options = [p for p in raw_options.split() if p != ""]
 
-    # 許可リストに無いオプションは受け付けない
+    # 許可リストに無いオプションと、オプションとして読まれる URL は受け付けない
     try:
+        check_url(url)
         check_options(options)
     except ValueError as e:
         raise ParameterError(str(e)) from None
@@ -397,6 +398,7 @@ def download_scheduled() -> tuple[dict, int]:
             try:
                 req = json.loads(entry)
                 # 許可リストの導入前に保存された予約が残っていることがある
+                check_url(req.get("url"))
                 check_options(req.get("options") or [])
                 msg, code = handle_download(
                     req.get("url"), req.get("options") or [], req.get("savedir"),
