@@ -3,7 +3,7 @@
 [日本語](install.md) | English
 
 These steps are for Ubuntu 24.04. On other systems, install Docker and Docker Compose (v2), then start from step 2.
-The web UI and the documents marked (Japanese) are in Japanese only.
+The documents marked (Japanese) are in Japanese only.
 
 > **Warning**: The web UI and the API have no authentication. Use them only inside your LAN. When you use them from outside, always restrict who can connect with Cloudflare Access. See [Access from outside](cloudflare.md) (Japanese).
 
@@ -49,7 +49,7 @@ docker compose ps
 
 When every service is `Up`, open `http://<IP address>:8080/` in your browser. Send a video URL, and the video is saved to the folder you chose in step 2.
 
-Next, see [Using the web UI](webui.md) or [Downloading with the API](download.md) (both Japanese). You can change settings such as the number of simultaneous downloads in [Operation and settings](operation.md) (Japanese).
+Next, see [Using the web UI](webui_en.md) or [Downloading with the API](download.md) (Japanese). You can change settings such as the number of simultaneous downloads in [Operation and settings](operation.md) (Japanese).
 
 ## Choose a configuration
 
@@ -70,7 +70,7 @@ docker compose -f <file> up -d --build
 - HTTPS (nginx) uses a self-signed certificate, so your browser shows a warning.
 - For Cloudflare Tunnel, set up Access before you start the server. See [Access from outside](cloudflare.md) (Japanese). Ports 5000 and 8080 stay open to your LAN.
 - In every configuration, you can also call the API on the same host and port as the web UI, for example at `/download`.
-- When you update from a version without the web UI, add `--remove-orphans`. Otherwise the unused `nginx` container stays and keeps port 443 in use.
+- When you update from an older version, add `--remove-orphans`. Otherwise the unused `nginx` container stays and keeps port 443 in use. See [Operation and settings](operation.md#新しい版に更新する) (Japanese).
 
 ## Save to a NAS
 

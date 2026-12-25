@@ -1,5 +1,3 @@
-version: "3"
-
 services:
   redis:
     image: redis
@@ -9,9 +7,12 @@ services:
     restart: always
   cloudflare:
     image: cloudflare/cloudflared:latest
-    command: tunnel --no-autoupdate run --token <YOUR_CLOUDFLARE_TUNNEL_TOKEN>
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:
       - web
+    restart: always
   docker-proxy:
     image: tecnativa/docker-socket-proxy
     environment:

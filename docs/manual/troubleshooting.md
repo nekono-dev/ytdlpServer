@@ -1,10 +1,37 @@
-# トラブルシューティング
+# 困ったとき
 
 [使い方の目次](README.md)
 
+## 画面が開かない
+
+コンテナの状態と、入口（`web`）の記録を見る。
+
+```sh
+docker compose -f <ファイル> ps
+docker compose -f <ファイル> logs --tail 50 web api
+```
+
+- `web` が `Up` でない: 起動し直す（`docker compose -f <ファイル> up -d --build`）。ポートが重なっている場合は[次の項目](#port-is-already-allocated-と出て起動しない)。
+- すべて `Up` なのに開かない: サーバの中で `curl -I http://localhost:8080/` を試す。`200` が返るなら、IP アドレスの間違いか、サーバのファイアウォールが 8080 番を止めている。
+- 画面は出るが「サーバにつながりません」や「エラー (502)」と出る: `api` の記録に理由が出ている。起動の直後なら、少し待って読み込み直す。
+
+## `port is already allocated` と出て起動しない
+
+同じ番号のポートを、ほかのソフトウェアが使っている。
+
+- 443 番: 以前の版の `nginx` のコンテナが残っていることがある。`--remove-orphans` を付けて起動する。
+- それ以外: compose ファイルの `ports` の左側の番号を、空いているものに変える（例: `8080:80` を `8081:80`）。画面のポートを変えたら、`.env` の `BROWSER_UI_URL` も合わせる。
+
+## 画面の操作で「別のサイトからの操作は受け付けません。」と出る（403）
+
+画面を開いた URL と、サーバに届いたホスト名が違っている。間に入るもの（Cloudflare Tunnel や、別に用意したリバースプロキシ）が、ホスト名を書き換えていると起きる。
+
+- Cloudflare Tunnel: `httpHostHeader` の設定を消す（[Tunnel をつなぐ](cloudflare.md#2-tunnel-をつなぐ)）。
+- リバースプロキシ: 元の `Host` ヘッダーを、ポート番号も含めてそのまま渡す（nginx なら `proxy_set_header Host $http_host;`）。
+
 ## `login_required`（HTTP 401）が返る
 
-プロファイルの cookie が未保存または失効している。[ログインが必要な場合の応答](api.md#ログインが必要な場合の応答401)の `login_url` を開き、ログインして保存し直す。
+サイトの cookie が未保存、または期限が切れている。[ログインが必要な場合の応答](api.md#ログインが必要な場合の応答401)の `login_url` を開き、ログインして保存し直す。
 
 ## X のログインで `We've temporarily limited your login. Please try again later.` と表示され、パスワード欄が出ない
 
@@ -35,7 +62,7 @@ yt-dlp が対応していない URL・動画である可能性がある。しば
 もう一度リクエストする（yt-dlp の新版が自動で使われる）。改善しない場合は pot-provider を再起動する。
 
 ```sh
-docker-compose -f <ファイル> restart pot-provider
+docker compose -f <ファイル> restart pot-provider
 ```
 
 ## `client and server have different API versions`

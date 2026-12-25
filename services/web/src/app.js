@@ -1,6 +1,7 @@
 // 操作画面: ダウンロード・状況・サイトの 3 つのタブと、サイトの編集、下から開く欄。
 import { api } from "./api.js";
 import * as login from "./login.js";
+import { lang, setLang, t } from "./i18n.js";
 import { cancel, close, open, swipe } from "./gesture.js";
 
 const $ = (id) => document.getElementById(id);
@@ -41,101 +42,108 @@ function match(url) {
   }
   return best;
 }
+const SEP = () => (lang === "ja" ? "・" : " · ");
+/** 画面に出すサイトの名前。 */
+const labelOf = (s) => t(s.label);
 const words = (s) => ` ${s.trim().replace(/\s+/g, " ")} `;
 const has = (options, part) => words(options).includes(` ${part} `);
 const flip = (options, part) => (has(options, part) ? words(options).replace(` ${part} `, " ") : words(options) + part).trim();
 function summary(o) {
-  const names = QUICK.filter(([, v]) => has(o.options, v)).map(([l]) => l);
+  const names = QUICK.filter(([, v]) => has(o.options, v)).map(([l]) => t(l));
   const rest = QUICK.reduce((s, [, v]) => (has(s, v) ? flip(s, v) : s), o.options).trim();
-  return [...names, rest && "追加のオプションあり", o.savedir ? "保存先 " + o.savedir : "保存先の直下"].filter(Boolean).join("・");
+  return [...names, rest && t("追加のオプションあり"), o.savedir ? t("保存先 {0}", o.savedir) : t("保存先の直下")].filter(Boolean).join(SEP());
 }
-const loginText = (s) => s.login === "valid" ? '<span class="done">ログイン済み</span>'
-  : s.login === "expired" ? '<span class="err">ログイン切れ</span>' : "ログインなし";
+const loginText = (s) => s.login === "valid" ? `<span class="done">${t("ログイン済み")}</span>`
+  : s.login === "expired" ? `<span class="err">${t("ログイン切れ")}</span>` : t("ログインなし");
 /** 編集用の写し。ドメインは 1 行の文字にする。 */
 const draftOf = (s) => ({ ...s, domains: s.domains.join(", ") });
 const dirty = () => S.edit && KEYS.some((k) => S.edit[k] !== S.orig[k]);
 
 // ---- 表示 ----
-function time(t) {
-  if (!t) return "";
-  const d = new Date(t * 1000), hm = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+function time(sec) {
+  if (!sec) return "";
+  const d = new Date(sec * 1000), hm = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
   return d.toDateString() === new Date().toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }
 function jobRow(j) {
   const failed = j.status === "failed", needsLogin = failed && j.error_code === "login_required";
-  const meta = [match(j.url)?.label, time(j.finished_at || j.created_at)].filter(Boolean).join("・");
-  const reason = needsLogin ? "ログインが必要です" : (j.error || "失敗しました") + (j.failed_count > 1 ? `（${j.failed_count} 回失敗）` : "");
-  const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] ?? "sub"}">${STATUS[j.status]?.[0] || esc(j.status)}</span>`
-    : needsLogin ? `<button class="act go" data-a="loginFor" data-v="${esc(j.id)}">ログイン</button>`
-      : `<button class="act" data-a="retry" data-v="${esc(j.id)}">再試行</button>`;
+  const meta = [t(match(j.url)?.label ?? ""), time(j.finished_at || j.created_at)].filter(Boolean).join(SEP());
+  const error = t(j.error || "失敗しました");
+  const reason = needsLogin ? t("ログインが必要です") : j.failed_count > 1 ? t("{0}（{1} 回失敗）", error, j.failed_count) : error;
+  const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] ?? "sub"}">${esc(t(STATUS[j.status]?.[0] ?? j.status))}</span>`
+    : needsLogin ? `<button class="act go" data-a="loginFor" data-v="${esc(j.id)}">${t("ログイン")}</button>`
+      : `<button class="act" data-a="retry" data-v="${esc(j.id)}">${t("再試行")}</button>`;
   return `<div class="row" data-id="${esc(j.id)}"><div><b>${esc(j.title || j.url)}</b><span class="sub">${esc(meta)}</span>${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;
 }
 const group = (j) => (j.status === "failed" || j.status === "completed" ? j.status : "busy");
 const countOf = (k) => { const c = S.counts, busy = (c.probing || 0) + (c.queued || 0) + (c.in_progress || 0);
   return k === "busy" ? busy : k === "all" ? busy + (c.failed || 0) + (c.completed || 0) : c[k] || 0; };
 const retryable = () => S.jobs.filter((j) => j.status === "failed" && j.error_code !== "login_required");
-const listBox = (rows) => rows.length ? `<div class="list">${rows.map(jobRow).join("")}</div>` : '<p class="sub">ありません。</p>';
+const listBox = (rows) => rows.length ? `<div class="list">${rows.map(jobRow).join("")}</div>` : `<p class="sub">${t("ありません。")}</p>`;
 
 // 3 秒ごとに変わる部分。ここだけを差し替え、入力中の欄とスクロールの位置を保つ
 const LIVE = {
-  recent: () => `<h2>最近</h2>${listBox(S.jobs.slice(0, 3))}`,
-  status: () => `<div class="seg" role="group" aria-label="絞り込み">${FILTERS.map(([k, l]) =>
-    `<button data-a="filter" data-v="${k}" aria-pressed="${S.filter === k}">${l} ${countOf(k)}</button>`).join("")}</div>
+  recent: () => `<h2>${t("最近")}</h2>${listBox(S.jobs.slice(0, 3))}`,
+  status: () => `<div class="seg" role="group" aria-label="${t("絞り込み")}">${FILTERS.map(([k, l]) =>
+    `<button data-a="filter" data-v="${k}" aria-pressed="${S.filter === k}">${t(l)} ${countOf(k)}</button>`).join("")}</div>
 ${listBox(S.jobs.filter((j) => S.filter === "all" || group(j) === S.filter))}
-${["all", "failed"].includes(S.filter) && retryable().length ? '<button class="full" data-a="retry" data-v="">失敗をすべて再試行</button>' : ""}
-<p class="sub">記録は 7 日で消えます。保存した動画は消えません。</p>`,
-  waiting: () => S.later.length ? `<button class="row card" data-a="sheet" data-v="later"><span><b>後で実行 ${S.later.length} 件</b><span class="sub">まとめてダウンロードします</span></span>${icon("next", 20)}</button>` : "",
+${["all", "failed"].includes(S.filter) && retryable().length ? `<button class="full" data-a="retry" data-v="">${t("失敗をすべて再試行")}</button>` : ""}
+<p class="sub">${t("記録は 7 日で消えます。保存した動画は消えません。")}</p>`,
+  waiting: () => S.later.length ? `<button class="row card" data-a="sheet" data-v="later"><span><b>${t("後で実行 {0} 件", S.later.length)}</b><span class="sub">${t("まとめてダウンロードします")}</span></span>${icon("next", 20)}</button>` : "",
 };
 const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
 
-const quickList = (o) => `<div class="list">${QUICK.map(([l, v], i) => `<button class="row" role="switch" aria-checked="${has(o.options, v)}" data-a="quick" data-v="${i}"><span>${l}</span><span class="sw"></span></button>`).join("")}</div>`;
+const quickList = (o) => `<div class="list">${QUICK.map(([l, v], i) => `<button class="row" role="switch" aria-checked="${has(o.options, v)}" data-a="quick" data-v="${i}"><span>${t(l)}</span><span class="sw"></span></button>`).join("")}</div>`;
 // サイトの設定と「今回だけ変える」で、同じ欄を使う
-const fields = (o) => `<h2>オプション</h2>${quickList(o)}
-<label for="f-options">オプションを直接書く</label><textarea id="f-options" rows="3" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="yt-dlp のオプション">${esc(o.options)}</textarea>
-<label for="f-savedir">保存先のフォルダ</label><input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="空なら保存先の直下">
-<label for="f-namefield">ファイル名</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="空なら動画のタイトル">`;
+const fields = (o) => `<h2>${t("オプション")}</h2>${quickList(o)}
+<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="3" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("yt-dlp のオプション")}">${esc(o.options)}</textarea>
+<label for="f-savedir">${t("保存先のフォルダ")}</label><input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
+<label for="f-namefield">${t("ファイル名")}</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${t("空なら動画のタイトル")}">`;
 
 function siteLine() {
   const s = match(S.url);
-  if (!s) return S.url ? '<p class="sub err">http:// か https:// で始まる URL を入れてください。</p>' : "";
-  return `<button class="row card" data-a="once"><span><b>${esc(s.label)} の設定${S.once ? '<span class="mark">（今回だけ変更）</span>' : ""}</b><span class="sub">${esc(summary(S.once || s))}</span></span><span class="mark st">変更</span></button>`;
+  if (!s) return S.url ? `<p class="sub err">${t("http:// か https:// で始まる URL を入れてください。")}</p>` : "";
+  return `<button class="row card" data-a="once"><span><b>${esc(t("{0} の設定", labelOf(s)))}${S.once ? `<span class="mark">${t("（今回だけ変更）")}</span>` : ""}</b><span class="sub">${esc(summary(S.once || s))}</span></span><span class="mark st">${t("変更")}</span></button>`;
 }
 
+const langSwitch = () => `<div class="lang" role="group" aria-label="${t("表示する言語")}">${[["ja", "JA", "日本語"], ["en", "EN", "English"]].map(([k, l, name]) =>
+  `<button data-a="lang" data-v="${k}" lang="${k}" aria-label="${name}" aria-pressed="${lang === k}">${l}</button>`).join("")}</div>`;
+
 const VIEWS = {
-  add: () => `<h1>ダウンロード</h1>
-<div class="url"><input id="url" type="url" inputmode="url" autocomplete="off" aria-label="動画の URL" placeholder="動画の URL を貼り付け" value="${esc(S.url)}"><button id="clear" data-a="clear" aria-label="URL を消す" ${S.url ? "" : "hidden"}>${icon("x", 22)}</button></div>
+  add: () => `<div class="top title"><h1>${t("ダウンロード")}</h1>${langSwitch()}</div>
+<div class="url"><input id="url" type="url" inputmode="url" autocomplete="off" aria-label="${t("動画の URL")}" placeholder="${t("動画の URL を貼り付け")}" value="${esc(S.url)}"><button id="clear" data-a="clear" aria-label="${t("URL を消す")}" ${S.url ? "" : "hidden"}>${icon("x", 22)}</button></div>
 <div id="line">${siteLine()}</div><p id="msg" class="err" role="alert" ${S.msg ? "" : "hidden"}>${esc(S.msg)}</p>
-<div class="btns"><button class="go wide" data-a="send" ${S.busy ? "disabled" : ""}>ダウンロード</button><button data-a="later" ${S.busy ? "disabled" : ""}>後で実行に入れる</button></div>
+<div class="btns"><button class="go wide" data-a="send" ${S.busy ? "disabled" : ""}>${t("ダウンロード")}</button><button data-a="later" ${S.busy ? "disabled" : ""}>${t("後で実行に入れる")}</button></div>
 ${live("recent")}`,
-  jobs: () => `<h1>状況</h1>${live("waiting")}${live("status")}`,
-  sites: () => `<h1>サイト</h1><div class="list">${S.sites.map((s) => `<button class="row" data-a="edit" data-v="${esc(s.name)}"><span><b>${esc(s.label)}</b><span class="sub one">${esc(summary(s))}</span>${s.name === DEFAULT ? "" : `<span class="sub">${loginText(s)}</span>`}</span>${icon("next", 20)}</button>`).join("")}</div>
-<button class="full" data-a="edit" data-v="">＋ サイトを追加</button>`,
+  jobs: () => `<h1>${t("状況")}</h1>${live("waiting")}${live("status")}`,
+  sites: () => `<h1>${t("サイト")}</h1><div class="list">${S.sites.map((s) => `<button class="row" data-a="edit" data-v="${esc(s.name)}"><span><b>${esc(labelOf(s))}</b><span class="sub one">${esc(summary(s))}</span>${s.name === DEFAULT ? "" : `<span class="sub">${loginText(s)}</span>`}</span>${icon("next", 20)}</button>`).join("")}</div>
+<button class="full" data-a="edit" data-v="">${t("＋ サイトを追加")}</button>`,
   edit: () => {
     const e = S.edit, isDefault = e.name === DEFAULT;
-    const top = isDefault ? '<p class="sub">どのサイトにも合わない URL で使います。</p>'
-      : e.isNew ? `<label for="f-name">名前（英数字・-・_）</label><input id="f-name" data-k="name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: example" value="${esc(e.name)}">`
-        : `<div class="list"><div class="row"><div><b>ログイン</b><span class="sub">${loginText(e)}</span></div><button class="act ${e.login === "expired" ? "go" : ""}" data-a="login" data-v="${esc(e.name)}">${e.login === "missing" ? "ログインする" : "ログインし直す"}</button></div></div>`;
-    return `<div class="head"><button data-a="back" aria-label="サイトの一覧へ戻る">${icon("back")}</button><h1>${e.isNew ? "サイトを追加" : esc(e.label)}</h1></div>
-${top}${isDefault ? "" : `<label for="f-domains">対象のドメイン（複数なら「,」で区切る）</label><input id="f-domains" data-k="domains" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: example.com" value="${esc(e.domains)}">`}
-${fields(e)}${isDefault || e.isNew || e.preset ? "" : '<button class="full err" data-a="sheet" data-v="del">このサイトを削除</button>'}`;
+    const top = isDefault ? `<p class="sub">${t("どのサイトにも合わない URL で使います。")}</p>`
+      : e.isNew ? `<label for="f-name">${t("名前（英数字・-・_）")}</label><input id="f-name" data-k="name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example")}" value="${esc(e.name)}">`
+        : `<div class="list"><div class="row"><div><b>${t("ログイン")}</b><span class="sub">${loginText(e)}</span></div><button class="act ${e.login === "expired" ? "go" : ""}" data-a="login" data-v="${esc(e.name)}">${t(e.login === "missing" ? "ログインする" : "ログインし直す")}</button></div></div>`;
+    return `<div class="head"><button data-a="back" aria-label="${t("サイトの一覧へ戻る")}">${icon("back")}</button><h1>${e.isNew ? t("サイトを追加") : esc(labelOf(e))}</h1></div>
+${top}${isDefault ? "" : `<label for="f-domains">${t("対象のドメイン（複数なら「,」で区切る）")}</label><input id="f-domains" data-k="domains" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example.com")}" value="${esc(e.domains)}">`}
+${fields(e)}${isDefault || e.isNew || e.preset ? "" : `<button class="full err" data-a="sheet" data-v="del">${t("このサイトを削除")}</button>`}`;
   },
 };
 
 const SHEETS = {
   once: () => {
     const logins = S.sites.filter((s) => s.login === "valid" || s.login === "expired");
-    return `<div class="top"><h1>今回だけ変える</h1><button data-a="cancel">キャンセル</button></div><p class="sub">サイトの設定は変わりません。</p>${fields(S.once)}
-${logins.length ? `<label for="f-auth">使うログイン</label><select id="f-auth" data-k="auth"><option value="">自動（URL のサイトから選ぶ）</option>${logins.map((s) => `<option value="${esc(s.name)}" ${S.once.auth === s.name ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>` : ""}
-<div class="btns"><button class="go wide" data-a="decide">決定</button><button data-a="reset">サイトの設定に戻す</button></div>`;
+    return `<div class="top"><h1>${t("今回だけ変える")}</h1><button data-a="cancel">${t("キャンセル")}</button></div><p class="sub">${t("サイトの設定は変わりません。")}</p>${fields(S.once)}
+${logins.length ? `<label for="f-auth">${t("使うログイン")}</label><select id="f-auth" data-k="auth"><option value="">${t("自動（URL のサイトから選ぶ）")}</option>${logins.map((s) => `<option value="${esc(s.name)}" ${S.once.auth === s.name ? "selected" : ""}>${esc(labelOf(s))}</option>`).join("")}</select>` : ""}
+<div class="btns"><button class="go wide" data-a="decide">${t("決定")}</button><button data-a="reset">${t("サイトの設定に戻す")}</button></div>`;
   },
-  need: () => `<h1>${esc(siteOf(S.need.name)?.label || hostOf(S.need.url))} のログインが必要です</h1><p>ログインすると、送った URL をもう一度実行します。</p>
-<div class="btns"><button class="go wide" data-a="needLogin">ログインする</button><button data-a="cancel">閉じる</button></div>`,
-  first: () => `<h1>${esc(siteOf(S.need.name).label)} にログインする</h1><p>ログインを始めるページの URL を入れてください。</p>
+  need: () => `<h1>${esc(t("{0} のログインが必要です", t(siteOf(S.need.name)?.label || hostOf(S.need.url))))}</h1><p>${t("ログインすると、送った URL をもう一度実行します。")}</p>
+<div class="btns"><button class="go wide" data-a="needLogin">${t("ログインする")}</button><button data-a="cancel">${t("閉じる")}</button></div>`,
+  first: () => `<h1>${esc(t("{0} にログインする", labelOf(siteOf(S.need.name))))}</h1><p>${t("ログインを始めるページの URL を入れてください。")}</p>
 <label for="f-start">URL</label><input id="f-start" type="url" autocomplete="off" value="${esc(S.startUrl || "https://" + siteOf(S.need.name).domains[0] + "/")}">
-<div class="btns"><button class="go wide" data-a="startFirst">ログイン用のブラウザを開く</button><button data-a="cancel">閉じる</button></div>`,
-  later: () => `<h1>後で実行 ${S.later.length} 件</h1><div class="list">${S.later.map((r) => `<div class="row"><span class="one">${esc(r.url)}</span></div>`).join("")}</div>
-<div class="btns"><button class="go wide" data-a="runLater" data-v="all">すべて実行</button>${S.later.length > 1 ? '<button data-a="runLater" data-v="1">先頭の 1 件だけ実行</button>' : ""}<button data-a="cancel">閉じる</button></div>`,
-  del: () => `<h1>${esc(S.edit.label)} を削除しますか？</h1><p>設定と、保存した cookie が消えます。</p><div class="btns"><button class="err wide" data-a="remove">削除する</button><button data-a="cancel">やめる</button></div>`,
+<div class="btns"><button class="go wide" data-a="startFirst">${t("ログイン用のブラウザを開く")}</button><button data-a="cancel">${t("閉じる")}</button></div>`,
+  later: () => `<h1>${t("後で実行 {0} 件", S.later.length)}</h1><div class="list">${S.later.map((r) => `<div class="row"><span class="one">${esc(r.url)}</span></div>`).join("")}</div>
+<div class="btns"><button class="go wide" data-a="runLater" data-v="all">${t("すべて実行")}</button>${S.later.length > 1 ? `<button data-a="runLater" data-v="1">${t("先頭の 1 件だけ実行")}</button>` : ""}<button data-a="cancel">${t("閉じる")}</button></div>`,
+  del: () => `<h1>${esc(t("{0} を削除しますか？", labelOf(S.edit)))}</h1><p>${t("設定と、保存した cookie が消えます。")}</p><div class="btns"><button class="err wide" data-a="remove">${t("削除する")}</button><button data-a="cancel">${t("やめる")}</button></div>`,
 };
 
 function draw(top) {
@@ -143,7 +151,7 @@ function draw(top) {
   // ログイン中は、ほかの入力欄を取り除く。パスワードマネージャがカードの欄を見分けられなくなるため
   $("app").hidden = S.running;
   main.innerHTML = S.running ? "" : S.sites ? VIEWS[S.tab]()
-    : `<h1>ytdlp Server</h1><p class="${S.error ? "err" : "sub"}">${esc(S.error || "読み込んでいます…")}</p>${S.error ? '<button class="full" data-a="reload">読み込み直す</button>' : ""}`;
+    : `<h1>ytdlp Server</h1><p class="${S.error ? "err" : "sub"}">${esc(S.error || t("読み込んでいます…"))}</p>${S.error ? `<button class="full" data-a="reload">${t("読み込み直す")}</button>` : ""}`;
   main.scrollTop = top ? 0 : y;
   const editing = S.tab === "edit";
   main.classList.toggle("swipe", editing);
@@ -160,7 +168,7 @@ function draw(top) {
 function drawNav() {
   const failed = S.counts.failed || 0, current = S.tab === "edit" ? "sites" : S.tab;
   $("nav").innerHTML = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"]].map(([k, l]) =>
-    `<button data-a="tab" data-v="${k}" ${current === k ? 'aria-current="page"' : ""}>${icon(k)}${l}${k === "jobs" && failed ? `<i aria-label="失敗 ${failed} 件">${failed}</i>` : ""}</button>`).join("");
+    `<button data-a="tab" data-v="${k}" ${current === k ? 'aria-current="page"' : ""}>${icon(k)}${t(l)}${k === "jobs" && failed ? `<i aria-label="${t("失敗 {0} 件", failed)}">${failed}</i>` : ""}</button>`).join("");
 }
 const shown = new WeakMap();
 function drawLive() {
@@ -178,7 +186,7 @@ function notice(text, action) {
   clearTimeout(noticeTimer); noticeTimer = setTimeout(hideNotice, action ? 6000 : 4000);
 }
 function hideNotice() { $("notice").hidden = true; $("notice").textContent = ""; }
-const SEE = ["tab", "jobs", "状況を見る"];
+const see = () => ["tab", "jobs", t("状況を見る")];
 
 // ---- サーバとのやり取り ----
 async function loadSettings() {
@@ -224,7 +232,7 @@ function openEdit(site) {
   open(() => {
     const left = dirty() && [S.edit, S.orig];
     leaveEdit("sites");
-    if (left) { S.left = left; notice("変更を保存せずに戻りました。", ["resume", "", "編集に戻る"]); }
+    if (left) { S.left = left; notice(t("変更を保存せずに戻りました。"), ["resume", "", t("編集に戻る")]); }
   });
 }
 function leaveEdit(tab) { S.edit = S.orig = null; S.tab = tab; S.loginAfterSave = false; draw(true); }
@@ -241,7 +249,7 @@ function startLogin(name, url = "") {
     S.startUrl ||= url && new URL(url).origin + "/";
     openEdit(newSite(name || host.split(".").at(-2) || host, host));
     S.loginAfterSave = true;
-    notice("サイトを保存すると、ログインへ進みます。");
+    notice(t("サイトを保存すると、ログインへ進みます。"));
     return;
   }
   S.need = { name, url };
@@ -249,7 +257,7 @@ function startLogin(name, url = "") {
   openBrowser(name);
 }
 const openBrowser = (name, url) => run(async () => {
-  notice("ログイン用のブラウザを開いています…");
+  notice(t("ログイン用のブラウザを開いています…"));
   await login.start(name, url);
   hideNotice();
 });
@@ -261,17 +269,17 @@ async function saveSite() {
     let path = "/settings/default";
     if (e.name !== DEFAULT) {
       const name = e.name.trim();
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) throw new Error("名前は、英数字・-・_ で 64 文字までにしてください。");
-      if (e.isNew && siteOf(name)) throw new Error("同じ名前のサイトがあります。");
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) throw new Error(t("名前は、英数字・-・_ で 64 文字までにしてください。"));
+      if (e.isNew && siteOf(name)) throw new Error(t("同じ名前のサイトがあります。"));
       body.domains = splitDomains(e.domains);
-      if (!body.domains.length) throw new Error("対象のドメインを入れてください。");
+      if (!body.domains.length) throw new Error(t("対象のドメインを入れてください。"));
       path = "/settings/sites/" + encodeURIComponent(name);
     }
     await api("PUT", path, body);
     await loadSettings();
     if (S.loginAfterSave) next = e.name.trim();
     close(); leaveEdit("sites");
-    notice("保存しました。");
+    notice(t("保存しました。"));
   });
   if (next) startLogin(next);
 }
@@ -283,13 +291,13 @@ const removeSite = () => run(async () => {
   await api("DELETE", "/settings/sites/" + name).catch(missing);
   await loadSettings();
   S.sheet = ""; close(2); leaveEdit("sites");
-  notice("削除しました。");
+  notice(t("削除しました。"));
 });
 
 // ---- 送信 ----
 function request() {
   const site = match(S.url);
-  if (!site) throw new Error(S.url ? "http:// か https:// で始まる URL を入れてください。" : "URL を入れてください。");
+  if (!site) throw new Error(t(S.url ? "http:// か https:// で始まる URL を入れてください。" : "URL を入れてください。"));
   const o = S.once || site, body = { url: S.url };
   if (o.options.trim()) body.options = o.options.trim();
   if (o.savedir.trim()) body.savedir = o.savedir.trim();
@@ -303,12 +311,16 @@ function submit(send) {
   draw();
   return work.then(() => draw());
 }
-const retry = (ids) => run(async () => { await api("POST", "/download/retry", { ids }); await loadJobs(); drawLive(); notice("再試行します。"); });
+const retry = (ids) => run(async () => { await api("POST", "/download/retry", { ids }); await loadJobs(); drawLive(); notice(t("再試行します。")); });
 
 // ---- 操作 ----
 const target = () => (S.sheet === "once" ? S.once : S.edit);
 const ACTIONS = {
   reload: () => location.reload(),
+  lang: (v) => {
+    setLang(v); S.msg = ""; hideNotice(); draw();
+    document.querySelector(`#main [data-a=lang][data-v="${v}"]`).focus();
+  },
   tab: (v) => {
     if (S.sheet) return;
     if (S.tab === "edit") { cancel(); if (v === "sites") return; }
@@ -324,18 +336,18 @@ const ACTIONS = {
   send: () => submit(async (body) => {
     S.watch = (await api("POST", "/download", { ...body, async: true })).id;
     await loadJobs().catch(() => {});
-    if (!S.sheet) notice("受け付けました。", SEE);
+    if (!S.sheet) notice(t("受け付けました。"), see());
   }),
   later: () => submit(async (body) => {
     await api("POST", "/schedule", body);
     await loadLater().catch(() => {});
-    notice("後で実行に入れました。", SEE);
+    notice(t("後で実行に入れました。"), see());
   }),
   runLater: (v) => run(async () => {
     await api("POST", "/download/scheduled", { count: v === "all" ? "all" : Number(v), async: true });
     closeSheet();
     await Promise.all([loadJobs(), loadLater()]);
-    draw(); notice("受け付けました。");
+    draw(); notice(t("受け付けました。"));
   }),
   filter: (v) => { S.filter = v; drawLive(); },
   retry: (v) => retry(v ? [v] : retryable().map((j) => j.id)),
@@ -353,7 +365,7 @@ const ACTIONS = {
   needLogin: () => { closeSheet(); draw(); startLogin(S.need.name, S.need.url); },
   startFirst: () => {
     const url = $("f-start").value.trim();
-    if (!hostOf(url)) { notice("http:// か https:// で始まる URL を入れてください。"); return; }
+    if (!hostOf(url)) { notice(t("http:// か https:// で始まる URL を入れてください。")); return; }
     closeSheet(); draw(); openBrowser(S.need.name, url);
   },
 };
@@ -363,13 +375,13 @@ $("app").addEventListener("click", (e) => {
   else if (e.target.id === "shade") cancel();
 });
 $("app").addEventListener("input", (e) => {
-  const t = e.target, k = t.dataset.k;
-  if (t.id === "url") {
-    S.url = t.value.trim(); S.once = null; S.msg = "";
-    $("line").innerHTML = siteLine(); $("msg").hidden = true; $("clear").hidden = !t.value;
+  const input = e.target, k = input.dataset.k;
+  if (input.id === "url") {
+    S.url = input.value.trim(); S.once = null; S.msg = "";
+    $("line").innerHTML = siteLine(); $("msg").hidden = true; $("clear").hidden = !input.value;
   } else if (k) {
-    target()[k] = t.value;
-    if (k === "options") for (const b of t.closest("#panel, #main").querySelectorAll("[data-a=quick]")) b.setAttribute("aria-checked", has(t.value, QUICK[b.dataset.v][1]));
+    target()[k] = input.value;
+    if (k === "options") for (const b of input.closest("#panel, #main").querySelectorAll("[data-a=quick]")) b.setAttribute("aria-checked", has(input.value, QUICK[b.dataset.v][1]));
   }
 });
 addEventListener("keydown", (e) => {
@@ -378,15 +390,15 @@ addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "url") ACTIONS.send();
 });
 
-swipe($("app"), (t) => {
-  const panel = t.closest("#panel");
+swipe($("app"), (hit) => {
+  const panel = hit.closest("#panel");
   if (panel) {
     // 内容をスクロールしている途中では閉じない。上端のつまみからは、いつでも閉じられる
-    if (!t.closest(".grab") && (panel.scrollTop > 0 || t.closest("textarea")?.scrollTop > 0)) return null;
+    if (!hit.closest(".grab") && (panel.scrollTop > 0 || hit.closest("textarea")?.scrollTop > 0)) return null;
     return { down: true, els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
       onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } };
   }
-  if (S.sheet || S.tab !== "edit" || !t.closest("#main, #foot")) return null;
+  if (S.sheet || S.tab !== "edit" || !hit.closest("#main, #foot")) return null;
   const size = $("main").offsetWidth;
   return { down: false, els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) };
 });
@@ -402,16 +414,16 @@ async function begin() {
   if (name || url) {
     history.replaceState({ depth: 0 }, "", location.pathname);
     S.startUrl = hostOf(url) ? url : "";
-    if (siteOf(name)) { openEdit(draftOf(siteOf(name))); notice("「ログインする」か「ログインし直す」を押してください。"); }
+    if (siteOf(name)) { openEdit(draftOf(siteOf(name))); notice(t("「ログインする」か「ログインし直す」を押してください。")); }
     else startLogin(name, S.startUrl);
   }
   await login.init({
-    label: (n) => siteOf(n)?.label || n,
+    label: (n) => t(siteOf(n)?.label || n),
     running: (on) => { S.running = on; hideNotice(); draw(); },
     ended: (text) => notice(text),
     saved: async (r) => {
       S.startUrl = "";
-      notice(`ログインを保存しました（cookie ${r.saved} 件）。`);
+      notice(t("ログインを保存しました（cookie {0} 件）。", r.saved));
       try {
         await Promise.all([loadSettings(), loadJobs()]);
         if (S.edit && S.edit.name === r.profile) Object.assign(S.edit, { login: siteOf(r.profile).login, start_url: siteOf(r.profile).start_url });

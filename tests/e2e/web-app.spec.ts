@@ -418,3 +418,62 @@ test.describe("表示", () => {
     expect(await worst()).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+test.describe("言語", () => {
+  const japanese = (page: Page) => page.evaluate(() => {
+    const text = [...document.querySelectorAll<HTMLElement>("#main, #foot, #nav, #notice, #panel")].map((e) => e.innerText)
+    const labels = [...document.querySelectorAll("[aria-label], [placeholder]")].filter((e) => !e.closest(".lang"))
+      .flatMap((e) => [e.getAttribute("aria-label"), e.getAttribute("placeholder")])
+    return [...text, ...labels].join("\n").match(/.*[ぁ-んァ-ヶ一-龠].*/g)
+  })
+
+  test("切り替えると描き直し、入力中の URL と選んだ言語を保つ", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.locator("#main h1")).toHaveText("ダウンロード")
+    await page.locator("#url").fill("https://www.youtube.com/watch?v=a")
+    await act(page, "lang", "en").click()
+    await expect(page.locator("#main h1")).toHaveText("Download")
+    await expect(page.locator("#line")).toContainText("YouTube settings")
+    await expect(page.locator("#url")).toHaveValue("https://www.youtube.com/watch?v=a")
+    await expect(page.locator("html")).toHaveAttribute("lang", "en")
+    await page.reload()
+    await expect(act(page, "lang", "en")).toHaveAttribute("aria-pressed", "true")
+    await act(page, "lang", "ja").click()
+    await expect(page.locator("#main h1")).toHaveText("ダウンロード")
+  })
+
+  for (const [locale, title] of [["ja-JP", "ダウンロード"], ["en-GB", "Download"], ["fr-FR", "Download"]]) {
+    test.describe(locale, () => {
+      test.use({ locale })
+      test(`ブラウザの言語が ${locale} なら「${title}」と表示する`, async ({ page }) => {
+        await page.goto("/")
+        await expect(page.locator("#main h1")).toHaveText(title)
+      })
+    })
+  }
+
+  test.describe("英語", () => {
+    test.use({ locale: "en-US", viewport: { width: 360, height: 760 } })
+    test("どの画面にも日本語が残らず、幅 360px に収まる", async ({ page, request }) => {
+      await setState(request, { schedule: [{ url: "https://x.com/a" }, { url: "https://x.com/b" }], jobs: [
+        { status: "failed", title: "a", url: "https://www.nicovideo.jp/watch/sm1", error_code: "login_required", auth_profile: "niconico" },
+        { status: "failed", title: "b", url: "https://x.com/b", error: "解析の途中でサーバが再起動しました。", failed_count: 3 },
+        { status: "in_progress", title: "c", url: "https://example.com/c" }] })
+      const ok = async (name: string) => {
+        expect(await japanese(page), name).toBeNull()
+        expect(await page.evaluate(() => ["html", "#main", "#panel"].map((q) => document.querySelector(q)!).filter((e) => e.scrollWidth > e.clientWidth).length), name).toBe(0)
+      }
+      await page.goto("/")
+      await page.locator("#url").fill("https://www.nicovideo.jp/watch/sm1"); await ok("送信")
+      await act(page, "once").click(); await ok("今回だけ"); await act(page, "cancel").click()
+      await tab(page, "jobs"); await ok("状況")
+      await act(page, "sheet", "later").click(); await ok("後で実行"); await act(page, "cancel").click()
+      await tab(page, "sites"); await ok("サイト")
+      await act(page, "edit", "niconico").click(); await ok("編集")
+      await page.locator("#f-options").fill("--exec"); await act(page, "save").click()
+      await expect(page.locator("#notice")).toContainText("--exec"); await ok("使えないオプション")
+      await act(page, "back").click(); await act(page, "edit", "").click(); await ok("追加")
+      await act(page, "save").click(); await expect(page.locator("#notice")).toContainText("letters"); await ok("名前の誤り")
+    })
+  })
+})

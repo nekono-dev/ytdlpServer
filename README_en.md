@@ -13,7 +13,6 @@ There is no built-in authentication. Use it inside your LAN, or [restrict access
 
 ## More info
 
-The web UI is in Japanese only.
-
 - [Install guide](docs/manual/install_en.md)
+- [Using the web UI](docs/manual/webui_en.md)
 - [All documents](docs/README.md) (Japanese)

@@ -19,7 +19,7 @@ export default defineConfig({
     ...servers.map((s) => ({
       name: s.name,
       testMatch: `${s.name}.spec.ts`,
-      use: { baseURL: `http://127.0.0.1:${s.port}` },
+      use: { baseURL: `http://127.0.0.1:${s.port}`, locale: "ja-JP" },
     })),
     // ランディングページはファイルを直接開くため、サーバは要らない
     { name: "landing", testMatch: "landing.spec.ts" },

@@ -47,7 +47,9 @@
 | `web/src/login.js`              | 操作画面のうち、ログイン中の画面                 |
 | `web/src/gesture.js`            | スワイプと、ブラウザの戻る操作                   |
 | `web/src/api.js`                | サーバの呼び出し                                 |
+| `web/src/i18n.js`・`en.js`      | 画面の言語の切り替えと、英語の対訳               |
 
+- 画面の文は、コードに日本語で `t("…")` と書き、英語を `en.js` に加える。加え忘れはテストで見つかる。
 - イメージの中では、`common/` と各 `src/` の中身が同じ場所（`/workspace`）に置かれる。`common/` のファイルを各 `src/` に複製しない（テストで検査している）。
 - イメージを作るときの基準の場所（ビルドコンテキスト）は、web 以外はリポジトリの直下。単体で作る場合は `docker build -f services/api/Dockerfile .` のようにする。
 
@@ -84,6 +86,7 @@ npm run test:e2e
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
+| `test_i18n.py`                                   | 画面の文に英語の対訳がそろっていること            |
 | `test_docs.py`                                   | 文書のリンク切れ                                  |
 | `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
 | `e2e/landing.spec.ts`                            | ランディングページの言語の切り替えと、画面の幅    |

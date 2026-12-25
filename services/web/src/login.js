@@ -1,5 +1,6 @@
 // ログイン中の画面。サーバ上のブラウザの映像を表示し、操作を送る。
 import { api } from "./api.js";
+import { apply, t } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const cv = $("cv"), ctx = cv.getContext("2d"), kbd = $("kbd");
@@ -18,20 +19,21 @@ const ICONS = {
 const icon = (n, size = 22) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n === "ok" ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[n]}"/></svg>`;
 $("pill").innerHTML = [["cancel", "close", "中止"], ["back", "back", "戻る"], ["reload", "reload", "再読み込み"],
   ["kbtn", "kbd", "キーボード"], ["pbtn", "paste", "貼り付け"], ["fold", "fold", "操作をたたむ"]]
-  .map(([id, i, label]) => `<button id="${id}" aria-label="${label}" title="${label}">${icon(i)}</button>`).join("")
-  + '<button id="commit" class="go">保存</button>';
+  .map(([id, i, label]) => `<button id="${id}" data-label="${label}">${icon(i)}</button>`).join("")
+  + '<button id="commit" class="go" data-text="保存"></button>';
 $("unfold").innerHTML = icon("unfold");
+apply();
 
 // ---- 知らせ: ログイン中は、下に浮かぶ帯で示す ----
 let toastTimer = 0;
 function toast(text, undo) {
-  const t = $("toast"), s = document.createElement("span");
-  t.textContent = ""; s.textContent = text; t.append(s);
+  const box = $("toast"), s = document.createElement("span");
+  box.textContent = ""; s.textContent = text; box.append(s);
   if (undo) {
     const b = document.createElement("button");
-    b.id = "undo"; b.textContent = "取り消す"; b.onclick = () => { hideToast(); undo(); }; t.append(b);
+    b.id = "undo"; b.textContent = t("取り消す"); b.onclick = () => { hideToast(); undo(); }; box.append(b);
   }
-  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, undo ? 8000 : 5000);
+  box.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, undo ? 8000 : 5000);
 }
 function hideToast() { clearTimeout(toastTimer); $("toast").hidden = true; $("toast").textContent = ""; }
 // サイトに別の操作をしたら、取り消しは別の欄の文字を消しうるため引っ込める
@@ -200,14 +202,16 @@ $("commit").onclick = async () => {
   } catch (e) { toast(e.message); refresh(); }
 };
 $("cancel").onclick = async () => {
-  try { await api("DELETE", "/login/session"); told = true; await refresh(); hooks.ended("中止しました。何も保存していません。"); }
+  try { await api("DELETE", "/login/session"); told = true; await refresh(); hooks.ended(t("中止しました。何も保存していません。")); }
   catch (e) { toast(e.message); refresh(); }
 };
 
 // ---- ID とパスワードの貼り付け ----
 // 値はこのページのメモリにだけ置き、ログイン操作が終わったら消す
-const card = { id: "", pw: "" }, sent = { id: false, pw: false }, NAME = { id: "ID ", pw: "パスワード" };
-const clean = (t) => t.replace(/^\s+|\s+$/g, "");
+const card = { id: "", pw: "" }, sent = { id: false, pw: false };
+const SEND = { id: "ID を送る", pw: "パスワードを送る" }, SENT_MARK = { id: "ID 済み", pw: "パスワード済み" };
+const SENT_NOTE = { id: "ID を送りました。", pw: "パスワードを送りました。" };
+const clean = (s) => s.replace(/^\s+|\s+$/g, "");
 let closing = 0, sending = false;
 function closeSheet() {
   clearTimeout(closing); closing = 0;
@@ -223,9 +227,9 @@ function clearCard() { card.id = card.pw = ""; sent.id = sent.pw = false; ready 
 // パスワードマネージャが見分けられるよう、form には ID・パスワード・送信ボタンだけを置く
 function cardForm() {
   clearTimeout(closing);
-  $("sheet").innerHTML = '<form id="login"><label for="c1">ID・メールアドレス</label><input id="c1" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">'
-    + '<label for="c2">パスワード</label><input id="c2" name="password" type="password" autocomplete="current-password">'
-    + '<button id="ok" class="go big" type="submit">入力完了・サイトへ送る</button></form>';
+  $("sheet").innerHTML = `<form id="login"><label for="c1">${t("ID・メールアドレス")}</label><input id="c1" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">`
+    + `<label for="c2">${t("パスワード")}</label><input id="c2" name="password" type="password" autocomplete="current-password">`
+    + `<button id="ok" class="go big" type="submit">${t("入力完了・サイトへ送る")}</button></form>`;
   const a = $("c1"), b = $("c2"), ok = $("ok"); let auto = 0;
   a.value = card.id; b.value = card.pw;
   const update = (e) => {
@@ -246,8 +250,8 @@ function cardForm() {
 }
 function cardBar() {
   const button = (k) => `<button data-s="${k}" class="${sent[k] ? "done" : "go"}" style="flex:${k === "pw" ? 1.4 : 1}" ${card[k] ? "" : "disabled"}>`
-    + (sent[k] ? icon("ok", 18) + NAME[k] + "済み" : NAME[k] + "を送る") + "</button>";
-  $("sheet").innerHTML = `<div id="bar">${button("id")}${button("pw")}<button id="edit">編集</button></div>`;
+    + (sent[k] ? icon("ok", 18) + t(SENT_MARK[k]) : t(SEND[k])) + "</button>";
+  $("sheet").innerHTML = `<div id="bar">${button("id")}${button("pw")}<button id="edit">${t("編集")}</button></div>`;
   for (const b of $("sheet").querySelectorAll("[data-s]")) b.onclick = () => sendCard(b.dataset.s);
   $("edit").onclick = cardForm;
   relayout();
@@ -260,13 +264,13 @@ async function sendCard(k) {
     // 入力欄を押した直後は、押した場所の応答が届くまで少し待つ
     for (let i = 0; ready === null && i < 20; i++) await pause(50);
     if (!card[k] || $("sheet").hidden) return;
-    if (ready !== true) { toast(sent.id || sent.pw ? "次に送る入力欄を、サイトの画面で押してください。" : "先に、サイトの入力欄を押してください。"); return; }
-    if (!send({ type: "text", text: card[k] })) { toast("サーバにつながっていません。少し待ってから、もう一度押してください。"); return; }
+    if (ready !== true) { toast(t(sent.id || sent.pw ? "次に送る入力欄を、サイトの画面で押してください。" : "先に、サイトの入力欄を押してください。")); return; }
+    if (!send({ type: "text", text: card[k] })) { toast(t("サーバにつながっていません。少し待ってから、もう一度押してください。")); return; }
     const before = { ...sent }, length = [...card[k]].length;
     sent[k] = true; ready = false; clearTimeout(closing);
     cardBar();
     const all = ["id", "pw"].every((x) => !card[x] || sent[x]);
-    toast((all && card.id && card.pw ? "ID とパスワード" : NAME[k].trim() === "ID" ? "ID " : NAME[k]) + "を送りました。", () => undo(length, before));
+    toast(t(all && card.id && card.pw ? "ID とパスワードを送りました。" : SENT_NOTE[k]), () => undo(length, before));
     if (all) closing = setTimeout(() => { closeSheet(); sent.id = sent.pw = false; }, 1200);
   } finally { sending = false; }
 }
@@ -296,7 +300,7 @@ function render(s) {
     if (was) {
       clearCard(); kbd.blur(); vw = vh = 0; ctx.clearRect(0, 0, cv.width, cv.height);
       hooks.running(false);
-      if (state === "running" && !told) hooks.ended("ログイン操作が終了しました（時間切れ、または別の端末での取り消し）。何も保存していません。");
+      if (state === "running" && !told) hooks.ended(t("ログイン操作が終了しました（時間切れ、または別の端末での取り消し）。何も保存していません。"));
     }
   }
   state = s.state;

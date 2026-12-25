@@ -252,3 +252,19 @@ test.describe("スマートフォン", () => {
     await expect(page.locator("#kbd")).not.toBeFocused()
   })
 })
+
+test.describe("英語", () => {
+  test.use({ locale: "en-US" })
+  test("ログイン中の画面も英語で表示する", async ({ page, request }) => {
+    await open(page, request)
+    await expect(page.locator("#commit")).toHaveText("Save")
+    await expect(page.locator("#cancel")).toHaveAttribute("title", "Stop")
+    await expect(page.locator("#badge")).toContainText("Time left")
+    await page.locator("#pbtn").click()
+    await expect(page.locator("#ok")).toHaveText("Done, send to the site")
+    await paste(page, "#c1", "user@example.com")
+    await paste(page, "#c2", "Dummy-1")
+    await expect(page.locator("#bar")).toContainText("Send password")
+    expect(await page.locator("#run").innerText()).not.toMatch(/[ぁ-んァ-ヶ一-龠]/)
+  })
+})

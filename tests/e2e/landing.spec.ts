@@ -14,6 +14,7 @@ for (const [locale, first, other, link] of [
       await page.goto(page_url)
       await expect(page.getByText(first)).toBeVisible()
       await expect(page.getByText(other)).toBeHidden()
+      await expect(page.locator("img:visible")).toHaveAttribute("src", locale === "ja-JP" ? "send.png" : "send_en.png")
       await expect(page.locator("a.go:visible")).toHaveAttribute("href", new RegExp(`/docs/manual/${link}$`))
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 

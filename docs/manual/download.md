@@ -13,14 +13,6 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 
 保存先に同じ名前のファイルがあるときは、既存のファイルを上書きせず、名前の末尾に連番を付けて保存する（`動画.mp4` がある場合は `動画 (1).mp4`）。
 
-iOS ショートカットなどを作成すると楽に操作できる。
-
-<details><summary>image</summary>
-
-![iOS Shortcut example](../../.github/images/image.png)
-
-</details>
-
 ## リクエストの項目
 
 | 項目         | 型     | 内容                                                                                                                         |
@@ -29,7 +21,7 @@ iOS ショートカットなどを作成すると楽に操作できる。
 | options      | string | yt-dlp のオプション                                                                                                          |
 | savedir      | string | 保存先のサブディレクトリ（指定した場合、作成して保存する）。`.` と `..` は使えない（400 になる）                               |
 | namefield    | string | 保存ファイル名のテンプレート（例: `%(title)s-%(id)s`）                                                                       |
-| auth_profile | string | 使う cookie プロファイル名。省略すると URL のサイトから自動で選ぶ（[ログインが必要な動画](login.md)） |
+| auth_profile | string | 使う cookie プロファイル名。省略すると URL のサイトから自動で選ぶ（[ログイン情報を指定する](#ログイン情報を指定する)） |
 
 `namefield` は yt-dlp の `%(key)s` 形式で指定する。拡張子は自動で付く。
 
@@ -42,7 +34,7 @@ iOS ショートカットなどを作成すると楽に操作できる。
 | YouTube の音声を日本語にする     | `-f bestaudio[ext=m4a][language^=ja]`                                                 |
 | タイトル等を日本語の翻訳にする   | `--extractor-args youtube:lang=ja`（音声は変わらない）                                  |
 | ファイル名の文字化けを防ぐ       | `--windows-filenames`                                                                   |
-| ログインして取得する             | `options` ではなく cookie プロファイルを使う（[ログインが必要な動画](login.md)） |
+| ログインして取得する             | `options` ではなく、保存した cookie を使う（[ログイン情報を指定する](#ログイン情報を指定する)） |
 | 出力形式を mp4 にする            | `--merge-output-format mp4`                                                             |
 | コーデックを avc1 (mp4) にする   | `-f bestvideo[vcodec^=avc1][ext=mp4]`                                                 |
 | 同じファイルを再ダウンロードする | `--force-overwrites`                                                                    |
@@ -69,6 +61,20 @@ iOS ショートカットなどを作成すると楽に操作できる。
 | サイトごとの指定 |  | `--extractor-args` `--video-password` |
 
 安全のため、使えるものを限っている。`--exec` や `--config-locations` のように、サーバ上でコマンドを実行したり、ファイルを読み書きしたりできるオプションは使えない。
+
+## ログイン情報を指定する
+
+先に、[画面でログイン](webui.md#ログインが必要なサイトを使う)して cookie を保存しておく。サイトごとに保存した cookie を **プロファイル** と呼ぶ。
+
+URL のサイトに合うプロファイルが自動で使われるため、普段は何も指定しなくてよい。別のものを使うときだけ、`auth_profile` に[名前](webui.md#ログインが必要なサイトを使う)を指定する（自動の選択より優先）。`/schedule` でも指定できる。
+
+```sh
+curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/download" \
+  -d '{"url": "https://www.nicovideo.jp/watch/sm00000000", "auth_profile": "niconico"}'
+```
+
+- `options` には、`-u`・`-p`（`--username`・`--password`）、`--cookies`、`--netrc` などのログイン情報を指定できない（400 になる）。
+- cookie が無い、または期限が切れていてログインが必要なときは、[401 の応答](api.md#ログインが必要な場合の応答401)が返る。
 
 ## 後でまとめてダウンロードする
 
@@ -105,3 +111,29 @@ curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/d
 - ジョブ id は、[状況の一覧](api.md#状況の一覧)（`GET /jobs`）の `id`。
 - 応答の `count` は、再試行の対象に戻した件数。失敗ジョブに無い id は無視される。
 - ログイン待ちのジョブは、cookie を更新するまで実行されない。
+
+## iOS のショートカットから送る
+
+「ショートカット」アプリで作ると、動画のアプリや Safari の共有ボタンから、URL を直接送れる。
+
+1. 新しいショートカットを作り、詳細の設定で「共有シートに表示」を有効にする。受け取るものは「URL」にする。
+2. 「URL の内容を取得」のアクションを加え、次のように設定する。
+
+   | 欄         | 値                                                                |
+   | ---------- | ----------------------------------------------------------------- |
+   | URL        | `http://<IPアドレス>:5000/download`                               |
+   | 方法       | `POST`                                                            |
+   | 本文を要求 | `JSON`                                                            |
+
+3. JSON に、次のキーを加える。
+
+   | キー      | 種類     | 値                                                              |
+   | --------- | -------- | --------------------------------------------------------------- |
+   | `url`     | テキスト | 「ショートカットの入力」（変数）                                |
+   | `options` | テキスト | 例: `--windows-filenames --merge-output-format mp4`（省略できる） |
+   | `savedir` | テキスト | 例: `unsorted`（省略できる）                                    |
+   | `async`   | ブール値 | `真`（解析の終わりを待たずに応答する）                          |
+
+- 画面で決めたサイトの設定は適用されない。必要なオプションはここに書く。
+- `async` を付けると、ログインが必要なときや解析に失敗したときも、その場では分からない。画面の「状況」で確かめる。
+- 外から使うときは、URL を `https://<ホスト名>/download` にし、「ヘッダ」に [Access のサービストークン](cloudflare.md#api-やショートカットから使う)を加える。

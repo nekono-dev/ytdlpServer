@@ -77,6 +77,9 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 .grab::before { content:""; display:block; width:44px; height:5px; margin:auto; border-radius:3px; background:var(--sub); }
 .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .top button { flex:none; min-height:44px; padding:0 4px; border:0; }
+#app .title { margin:-4px 0 10px; } #app .title h1 { margin:0; }
+.lang { flex:none; display:flex; } .lang button { min-width:44px; border-radius:0; font-size:14px; color:var(--sub); }
+.lang [aria-pressed=true] { color:var(--ink); font-weight:700; box-shadow:inset 0 -3px var(--mark); }
 #notice { position:absolute; left:12px; right:12px; bottom:calc(76px + var(--bottom)); max-width:560px; margin:auto; min-height:52px; padding:6px 8px 6px 16px; border-radius:26px;
   background:var(--ink); color:var(--panel); display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:15px; }
 #notice span { overflow-wrap:anywhere; }

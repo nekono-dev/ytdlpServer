@@ -19,14 +19,19 @@ Cloudflare Tunnel（サーバから Cloudflare へつなぎ、ポートを開け
 
 ## 2. Tunnel をつなぐ
 
-1. Tunnel を作り、トークンを `docker-compose.cloudflare.yml` の `<YOUR_CLOUDFLARE_TUNNEL_TOKEN>` に書く。トークンは秘密なので、コミットしない。
+1. Tunnel を作り、トークンを `.env`（compose ファイルと同じ場所）に書く。トークンは秘密なので、他人に見せない。
+
+   ```sh
+   CLOUDFLARE_TUNNEL_TOKEN=<トークン>
+   ```
+
 2. `Networking` → `Tunnels` → 対象の Tunnel → `Routes` で、1 で指定したホスト名の行き先を `http://web:80` にする。
 3. 同じ画面の `Additional application settings` で `Protect with Access` を有効にし、1 のアプリケーションを指定する。Access を通っていない通信を、Tunnel の出口（cloudflared）でも拒否するようになり、1 の設定に漏れがあっても素通しにならない。
 4. `.env` の `BROWSER_UI_URL` を `https://<ホスト名>` にすると、API が返す `login_url` も外から開ける。
 5. 起動する。
 
    ```sh
-   docker-compose -f docker-compose.cloudflare.yml up -d --build --remove-orphans
+   docker compose -f docker-compose.cloudflare.yml up -d --build --remove-orphans
    ```
 
 `httpHostHeader`（行き先に渡すホスト名を書き換える設定）は使わない。ホスト名が変わると、画面からの操作が「別のサイトからの操作」として拒否される。

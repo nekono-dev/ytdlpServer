@@ -14,4 +14,5 @@
 ## 詳しい情報
 
 - [導入](docs/manual/install.md)
+- [画面で操作する](docs/manual/webui.md)
 - [すべての文書](docs/README.md)

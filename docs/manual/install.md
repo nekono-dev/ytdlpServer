@@ -71,7 +71,7 @@ docker compose -f <ファイル> up -d --build
 - HTTPS（nginx）は自己署名証明書を使うため、ブラウザに警告が出る。
 - Cloudflare Tunnel は、起動する前に[外部から使う](cloudflare.md)の手順で Access を設定する。LAN 向けの 5000 番と 8080 番も公開されたままになる。
 - どの構成でも、API は画面と同じホスト名とポートの `/download` などでも呼べる。
-- 操作画面が無かった版から更新するときは、`--remove-orphans` も付ける。使わなくなったコンテナ（`nginx`）が残り、443 番がふさがるのを防ぐ。
+- 以前の版から更新するときは、[新しい版に更新する](operation.md#新しい版に更新する)を参照。
 
 ## 保存先に NAS を使う
 

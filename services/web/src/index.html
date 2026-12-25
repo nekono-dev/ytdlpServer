@@ -12,21 +12,21 @@
 <div id="app">
   <div id="under" aria-hidden="true" inert hidden></div>
   <main id="main"></main>
-  <div id="foot" hidden><button class="go wide" data-a="save">設定を保存</button></div>
-  <nav id="nav" aria-label="画面"></nav>
+  <div id="foot" hidden><button class="go wide" data-a="save" data-text="設定を保存">設定を保存</button></div>
+  <nav id="nav" aria-label="画面" data-label="画面"></nav>
   <div id="notice" role="status" hidden></div>
-  <div id="shade" hidden><div id="panel" role="dialog" aria-modal="true" aria-label="操作"></div></div>
+  <div id="shade" hidden><div id="panel" role="dialog" aria-modal="true" aria-label="操作" data-label="操作"></div></div>
 </div>
 
-<section id="run" aria-label="ログイン中" hidden>
+<section id="run" aria-label="ログイン中" data-label="ログイン中" hidden>
   <canvas id="cv"></canvas>
-  <textarea id="kbd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" tabindex="-1" aria-label="キーボード入力"></textarea>
-  <div id="badge"><div><span id="site"></span>・残り <span id="remain"></span></div><div id="host"></div></div>
+  <textarea id="kbd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" tabindex="-1" aria-label="キーボード入力" data-label="キーボード入力"></textarea>
+  <div id="badge"><div><span id="site"></span>・<span data-text="残り">残り</span> <span id="remain"></span></div><div id="host"></div></div>
   <div id="dock">
     <div id="toast" role="status" hidden></div>
     <div id="sheet" hidden></div>
-    <div id="pill" role="toolbar" aria-label="操作"></div>
-    <button id="unfold" aria-label="操作を開く" title="操作を開く" hidden></button>
+    <div id="pill" role="toolbar" aria-label="操作" data-label="操作"></div>
+    <button id="unfold" aria-label="操作を開く" data-label="操作を開く" hidden></button>
   </div>
 </section>
 <script type="module" src="app.js"></script>
