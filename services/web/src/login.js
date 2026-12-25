@@ -46,7 +46,7 @@ function send(o) {
 // ---- 表示領域: キーボードの表示で縮んだ分も、リモートの画面サイズに反映する ----
 function layout() {
   if ($("run").hidden) return;
-  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const h = (window.visualViewport ? window.visualViewport.height : window.innerHeight) - $("run").offsetTop;  // 上は時計の分を空ける
   $("run").style.height = h + "px";
   window.scrollTo(0, 0);
   // カードへの入力中にサイトの大きさを変えると、配置が変わって入力欄の選択が外れうる

@@ -1,11 +1,15 @@
 // 開いた欄や画面を、スワイプとブラウザの戻る操作で 1 つ前へ戻す。
 
 // ---- 戻る操作: 開くたびに履歴へ積む。戻ると、最後に開いたものの cancel を呼ぶ ----
+// iPhone のホーム画面から開いたときは積まない。履歴があると、画面の端からの右スワイプに iOS の「戻る」も
+// 同時に反応し、画面が二重に動く(止める方法は無い)。この開き方には戻るボタンが無いので、履歴は要らない
+const useHistory = !navigator.standalone;
 const layers = [];
 let ready = Promise.resolve(), closed = null;
 
 export function open(cancel) {
   layers.push(cancel);
+  if (!useHistory) return;
   const depth = layers.length;
   ready = ready.then(() => history.pushState({ depth }, ""));
 }
@@ -13,7 +17,7 @@ export function open(cancel) {
 export function close(n = 1) {
   const count = layers.splice(-n).length;
   // history.go は遅れて効く。終わる前に次の画面を積むと、そちらが閉じてしまう
-  if (count) ready = ready.then(() => new Promise((done) => { closed = done; history.go(-count); }));
+  if (count && useHistory) ready = ready.then(() => new Promise((done) => { closed = done; history.go(-count); }));
 }
 /** 取り消して 1 つ閉じる。 */
 export function cancel() {

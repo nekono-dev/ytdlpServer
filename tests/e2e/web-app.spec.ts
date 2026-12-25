@@ -285,6 +285,48 @@ test.describe("スワイプと戻る操作", () => {
   })
 })
 
+test.describe("iPhone のホーム画面から開いたとき", () => {
+  test.beforeEach(({ page }) => page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true })))
+
+  test("履歴を積まず、スワイプとボタンで戻れる", async ({ page }) => {
+    await page.goto("/")
+    const length = await page.evaluate(() => history.length)
+    await edit(page, "youtube")
+    await swipe(page, "#main h1", 200, 10)
+    await expect(page.locator("#main h1")).toHaveText("サイト")
+    await edit(page, "youtube")
+    await act(page, "back").click()
+    await tab(page, "add")
+    await page.locator("#url").fill("https://youtu.be/a")
+    await act(page, "once").click()
+    await swipe(page, ".grab", 0, 200)
+    await expect(page.locator("#shade")).toBeHidden()
+    await act(page, "once").click()
+    await act(page, "decide").click()
+    await edit(page, "youtube")
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toContainText("保存しました")
+    await expect(page.locator("#main h1")).toHaveText("サイト")
+    expect(await page.evaluate(() => history.length)).toBe(length)
+  })
+
+  test("下端の横棒と時計に、操作や見出しが重ならない", async ({ page }) => {
+    // Chromium には余白が無いため、iPhone の値(上 59px、下 34px)を当てる
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride" as never, { insets: { top: 59, bottom: 34 } } as never)
+    await page.goto("/")
+    const label = () => page.locator("#nav svg").first().evaluate((e) => {
+      const r = document.createRange(); r.selectNodeContents(e.parentElement!)
+      return innerHeight - r.getBoundingClientRect().bottom
+    })
+    expect(await label()).toBeGreaterThan(20)
+    expect((await page.locator("#main").boundingBox())!.y).toBe(59)
+    await edit(page, "youtube")
+    const save = (await act(page, "save").boundingBox())!
+    expect(760 - save.y - save.height).toBeGreaterThan(20)
+  })
+})
+
 test.describe("ログインとのつながり", () => {
   test("送った URL がログインを求めたら案内し、保存すると再び実行する", async ({ page, request }) => {
     await setState(request, { login_required: true })
