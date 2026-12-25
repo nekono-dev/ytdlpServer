@@ -14,6 +14,7 @@
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新
 │   ├── browser/                   ログイン用ブラウザ
 │   ├── nginx/                     HTTPS の中継
+│   ├── web/                       操作画面（作成中。まだどの構成からも配信していない）
 │   └── common/                    api・worker・browser で共有するコード
 ├── tests/                         単体テスト。e2e/ は操作画面のテスト
 ├── docs/                          文書
@@ -37,7 +38,11 @@
 | `browser/src/session.py`        | ログイン操作の開始・保存・時間切れ               |
 | `browser/src/browser.py`        | Chromium の起動、画面の配信、入力                |
 | `browser/src/netscape.py`       | cookie の絞り込みと形式の変換                    |
-| `browser/src/index.html`        | 操作画面                                         |
+| `browser/src/index.html`        | cookie 保存用の画面                              |
+| `web/src/app.js`                | 操作画面。タブ、サイトの編集、下から開く欄       |
+| `web/src/login.js`              | 操作画面のうち、ログイン中の画面                 |
+| `web/src/gesture.js`            | スワイプと、ブラウザの戻る操作                   |
+| `web/src/api.js`                | サーバの呼び出し                                 |
 
 - イメージの中では、`common/` と各 `src/` の中身が同じ場所（`/workspace`）に置かれる。`common/` のファイルを各 `src/` に複製しない（テストで検査している）。
 - イメージを作るときの基準の場所（ビルドコンテキスト）は、nginx 以外はリポジトリの直下。単体で作る場合は `docker build -f services/api/Dockerfile .` のようにする。
@@ -74,8 +79,10 @@ npm run test:e2e
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、操作画面の入口          |
-| `e2e/`                                           | 操作画面                                          |
+| `e2e/browser-server.spec.ts`                     | cookie 保存用の画面                               |
+| `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
 
+操作画面だけを見るときは、`.venv/bin/python tests/e2e/fake_web.py` を実行して `http://127.0.0.1:18081/` を開く。
 push すると、GitHub Actions で同じテストが動く。compose での起動は自動テストに含まれないため、`Dockerfile` や compose を変えたときは、3 つの構成すべてで `docker compose -f <ファイル> build` を確かめる。
 
 ## 変更の進め方

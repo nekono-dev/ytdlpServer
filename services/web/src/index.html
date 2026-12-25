@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>ytdlp Server</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="under" aria-hidden="true" inert hidden></div>
+  <main id="main"></main>
+  <div id="foot" hidden><button class="go wide" data-a="save">設定を保存</button></div>
+  <nav id="nav" aria-label="画面"></nav>
+  <div id="notice" role="status" hidden></div>
+  <div id="shade" hidden><div id="panel" role="dialog" aria-modal="true" aria-label="操作"></div></div>
+</div>
+
+<section id="run" aria-label="ログイン中" hidden>
+  <canvas id="cv"></canvas>
+  <textarea id="kbd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" tabindex="-1" aria-label="キーボード入力"></textarea>
+  <div id="badge"><div><span id="site"></span>・残り <span id="remain"></span></div><div id="host"></div></div>
+  <div id="dock">
+    <div id="toast" role="status" hidden></div>
+    <div id="sheet" hidden></div>
+    <div id="pill" role="toolbar" aria-label="操作"></div>
+    <button id="unfold" aria-label="操作を開く" title="操作を開く" hidden></button>
+  </div>
+</section>
+<script type="module" src="app.js"></script>
+</body>
+</html>

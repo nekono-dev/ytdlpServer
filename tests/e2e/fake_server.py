@@ -60,13 +60,18 @@ async def move(request: web.Request) -> web.Response:
     return web.json_response({"clients": len(browser.clients)})
 
 
-def main() -> None:
+def create_fake_app() -> web.Application:
+    """偽のブラウザをつないだ制御 API。"""
     module = load_service("browser", tempfile.mkdtemp())
     reset_fake()
     manager = sys.modules["session"].SessionManager(ScriptedBrowser, timeout=3600)
     app = module.create_app(manager)
     app.add_routes([web.post("/test/config", configure), web.get("/test/inputs", inputs), web.post("/test/move", move)])
-    web.run_app(app, host="127.0.0.1", port=PORT, print=None)
+    return app
+
+
+def main() -> None:
+    web.run_app(create_fake_app(), host="127.0.0.1", port=PORT, print=None)
 
 
 if __name__ == "__main__":
