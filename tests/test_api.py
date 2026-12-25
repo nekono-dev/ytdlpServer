@@ -327,6 +327,14 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(first[0]["filename"], second[0]["filename"])
         self.assertLessEqual(len(first[0]["id"].encode()), self.m.function.MAX_JOB_ID_BYTES)
 
+    def test_slash_in_title_does_not_cut_the_name(self) -> None:
+        out = json.dumps({"id": "v1", "title": "題名【7/10】", "uploader": "A/B", "webpage_url": "https://x/v1"})
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
+            plain = self.m.function.probe_and_build_jobs("https://x/1", [], None, None)
+            named = self.m.function.probe_and_build_jobs("https://x/1", [], None, "%(uploader)s-%(title)s")
+        self.assertEqual(plain[0]["filename"], "題名【7_10】")
+        self.assertEqual(named[0]["filename"], "A_B-題名【7_10】")
+
     def test_profiles_endpoint_hides_content(self) -> None:
         r = self.client.get("/auth/profiles")
         self.assertEqual(r.status_code, 200)

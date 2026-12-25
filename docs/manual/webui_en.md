@@ -1,0 +1,123 @@
+# Using the web UI
+
+[日本語](webui.md) | English
+
+[Install guide](install_en.md)
+
+Open `http://<IP address>:8080/` in your browser (with the HTTPS configuration, `https://<IP address>/` also works). You can use a phone or a PC.
+The web UI does the same things as the [API](api.md) (Japanese). Videos are saved on the server, not on the device you are using.
+
+## The three tabs
+
+| Tab      | What you can do                                                                                     |
+| -------- | --------------------------------------------------------------------------------------------------- |
+| Download | Send a URL, or save it to run later                                                                 |
+| Status   | See what is being checked, waiting, running, failed or done. Retry failures and run saved URLs      |
+| Sites    | Settings and login for each site                                                                    |
+
+The web UI follows your browser's language and appears in Japanese or English. Other languages get English. Switch with “JA” and “EN” at the top right of the Download tab; your choice is remembered in that browser. Colors follow the light or dark setting of your device.
+
+## Download a video
+
+1. Paste the video URL. The settings of the site that matches the URL appear below it.
+2. Press “Download”. The request is accepted right away, and its progress appears under “Recent”, with the folder, a link to the original page, and a thumbnail when one is available.
+
+### Change the settings for one download
+
+Press “Change” on the settings, edit them, then press “Apply”. They are used only for the next URL you send. The site settings stay the same. To keep the change, check “Also save to … settings” before you press “Apply”. It is then saved to the site settings and used from now on, except for “Login to use”.
+
+### Run it later
+
+“Save for later” only saves the URL. In the Status tab, open “saved for later” to run all of them, or only the first one.
+
+### Retry a failed download
+
+Failed downloads are retried automatically. When one reaches the limit and stops, press “Retry” or “Retry all failed” in the Status tab.
+If it says “Login required”, press “Login”. After you log in and save, the download runs again.
+
+## Settings for each site
+
+In the Sites tab, set the options, folder and file name for a site. They are used when you send a URL on that domain. URLs that match no site use “Other sites”.
+
+- The values are the same as `options`, `savedir` and `namefield` in the API ([request fields](download.md#リクエストの項目), Japanese).
+- Subdomains match too: `example.com` also matches `www.example.com`. If several sites match, the one with the longest domain is used.
+- Settings are saved on the server in `settings/sites.json`, so every device sees the same ones.
+- **They do not apply when you call the API directly**, for example from iOS Shortcuts.
+
+### Add or delete a site
+
+- Press “+ Add a site”, enter a name (letters, digits, `-` and `_`, up to 64) and its domains, then save.
+- You can remove a site you added with “Delete this site”. Its saved cookies are removed too. The built-in sites cannot be deleted.
+
+## Sites that need a login
+
+yt-dlp cannot log in to some sites with a user name and password.
+Instead, this server saves the **cookies** (data that shows you are logged in) from a browser login for each site, and uses them to download. You do not need to export a cookies.txt file.
+
+Once saved, they are used automatically when you send a URL on that site. Videos that need no login still work when the cookies are missing or expired.
+
+These sites are built in. You can use other sites by [adding them](#add-or-delete-a-site).
+
+| Site        | Name in the API | Domains                           |
+| ----------- | --------------- | --------------------------------- |
+| YouTube     | `youtube`       | youtube.com, youtu.be, google.com |
+| Niconico    | `niconico`      | nicovideo.jp, nico.ms             |
+| Instagram   | `instagram`     | instagram.com                     |
+| X (Twitter) | `x`             | x.com, twitter.com                |
+| Bilibili    | `bilibili`      | bilibili.com, b23.tv              |
+
+> Use a separate account from your everyday one. Some sites lock or restrict an account when its cookies are used from another environment.
+
+### Log in and save
+
+1. In the Sites tab, choose a site and press “Log in”. A browser on the server opens, sized to fit your screen.
+   - For a site you added, you are asked for the URL of its login page the first time.
+   - When a URL you sent needs a login, you can also start from the message that appears.
+2. Log in on the page shown. You can also complete CAPTCHAs and two-step verification there.
+   - Tap an input field to bring up your device's keyboard.
+   - To use a password manager, see [Paste your ID and password](#paste-your-id-and-password).
+   - The top right shows the site name, the time left, and the host name of the current page.
+3. When you are logged in, press “Save”.
+
+Only one login can run at a time. It ends automatically after 900 seconds (change this with `SESSION_TIMEOUT`).
+
+### Buttons at the bottom
+
+| Button           | What it does                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| Stop             | Ends without saving anything                                                                              |
+| Back             | Goes to the site's previous page                                                                          |
+| Reload the page  | Reloads the site's page                                                                                   |
+| Keyboard         | Shows or hides your device's keyboard                                                                     |
+| Paste            | Opens a card for your ID and password                                                                     |
+| Hide the buttons | Lets you reach the part of the site behind the buttons. A small button at the bottom right brings them back |
+| Save             | Saves the cookies and ends                                                                                |
+
+### Paste your ID and password
+
+1. Press “Paste” and enter your ID and password in the card. Autofill from a password manager works too.
+   When both are filled in by pasting or autofill, you move on automatically. If you typed them, or entered only one, press “Done, send to the site”.
+2. Tap the ID field on the site, then press “Send ID”. It turns into a green “✓ ID sent”.
+3. Tap the password field on the site, then press “Send password”. The card closes when both are sent.
+
+- The web UI cannot tell which field is for the ID, so the value goes into the field you selected. If it went into the wrong one, press “Undo” (you cannot undo after tapping elsewhere on the site).
+- Spaces and line breaks around the values are removed. To send them again, press “Paste” again.
+- The values stay only in this page, and are erased when the login ends.
+
+### Saved cookies
+
+- Cookies are saved on the server as `cookies/<name in the API>.txt`. **Treat them like passwords**: do not share them or commit them to Git.
+- Only cookies of that site are saved. For a site you added, that means the domain of the URL you entered at the first login (such as `example.com`); editing “Domains” does not change it. To change the URL, delete the site and add it again.
+- Saving again overwrites them. After you save, stop, or run out of time, the browser on the server and its history are discarded.
+- The web UI has no authentication. Use it only inside your LAN. When you use it from outside, always restrict who can connect with Cloudflare Access ([Access from outside](cloudflare.md), Japanese).
+
+## Go back or cancel
+
+- Swipe down on a panel that opened from the bottom to discard the changes and close it.
+- Swipe right on a site's settings to return to the list. If you had unsaved changes, press “Back to editing” to continue.
+- The back button of your device or browser does the same.
+
+## Use it from the iPhone home screen
+
+In Safari, choose “Add to Home Screen” from the share button to use the web UI without the address bar.
+If you stay in Safari, a right swipe from the left edge also triggers Safari's own back gesture, and the page appears to move twice. This does not happen when you open it from the home screen.

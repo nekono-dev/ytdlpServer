@@ -5,9 +5,9 @@ import re
 import subprocess
 import unicodedata
 import uuid
-from pathlib import Path
 
 import cookies
+from thumbnails import pick_url
 from ytdlp_options import with_youtube_defaults, without_flag
 
 INVALID_FS_CHARS = re.compile(r'[\\/¥:*?"<>|]')
@@ -18,7 +18,6 @@ UNIQUE_SUFFIX_BYTES = 9  # "-" と UUID の先頭 8 桁
 
 def _sanitize_name(value: str) -> str:
     normalized = unicodedata.normalize("NFC", str(value))
-    normalized = Path(normalized).name
     normalized = INVALID_FS_CHARS.sub("_", normalized)
     normalized = re.sub(r"\s+", " ", normalized.replace("\u3000", " ")).strip()
     return normalized
@@ -116,6 +115,10 @@ def probe_and_build_jobs(
         job: dict = {"options": options, "savedir": savedir}
         if auth_profile:
             job["auth_profile"] = auth_profile
+
+        thumbnail = pick_url(entry)
+        if thumbnail:
+            job["thumbnail"] = thumbnail
 
         template_context = dict(entry)
         template_context["id"] = fallback_id

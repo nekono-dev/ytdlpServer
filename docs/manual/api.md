@@ -2,7 +2,7 @@
 
 [使い方の目次](README.md)
 
-ポートは 5000（HTTPS の構成では 443）。本文と応答は JSON。使い方の例は[動画をダウンロードする](download.md)を参照。
+ポートは 5000（HTTPS の構成では 443）。画面と同じ 8080 番でも呼べる。本文と応答は JSON。使い方の例は[API でダウンロードする](download.md)を参照。
 
 | メソッド | パス                  | 内容                                                                   |
 | -------- | --------------------- | ---------------------------------------------------------------------- |
@@ -11,7 +11,12 @@
 | GET      | `/schedule`           | 保存した要求の一覧（`options` は含まない）                             |
 | POST     | `/download/scheduled` | 保存した要求を実行する。`count` に件数か `"all"`（省略時は全件）。本文は省略できない（全件なら `{}`） |
 | POST     | `/download/retry`     | 失敗したジョブを再試行の対象に戻す。`ids` で対象を絞れる（本文は省略可） |
+| GET      | `/jobs`               | [状況の一覧](#状況の一覧)                                              |
 | GET      | `/auth/profiles`      | cookie を保存済みのプロファイルの一覧                                  |
+| GET      | `/settings`           | [サイトの設定](#サイトの設定)の一覧                                    |
+| PUT      | `/settings/default`   | 既定の設定を保存する                                                   |
+| PUT      | `/settings/sites/<名前>` | サイトの設定を保存する。無ければ追加する                            |
+| DELETE   | `/settings/sites/<名前>` | サイトの設定を消す                                                  |
 
 `/download` と `/schedule` の項目は[リクエストの項目](download.md#リクエストの項目)を参照。
 
@@ -20,12 +25,83 @@
 | 状況                                   | ステータス | 本文                                                           |
 | -------------------------------------- | ---------- | -------------------------------------------------------------- |
 | 受け付けた                             | 200        | `message`（一括実行は `count`・`failed`、再試行は `count` も） |
+| 解析を待たずに受け付けた（`"async": true`） | 202   | `message`・`id`（一括実行は `count`・`failed`・`ids`）         |
 | 項目の誤り、[使えないオプション](download.md#使えるオプション) | 400        | `message` に理由（オプション名だけで、値は含まない）           |
 | yt-dlp が URL を解析できない           | 400        | `message`。同時に yt-dlp の新版の確認を依頼する                |
 | ログインが必要                         | 401        | [下記](#ログインが必要な場合の応答401)                         |
 | サーバ内部のエラー（Redis の停止など） | 500        | `message`                                                      |
 
 200 は「ジョブを積んだ」という意味で、ダウンロードの完了ではない。結果は[ジョブの状態](operation.md#ジョブの状態を見る)で確かめる。
+
+画面と同じポート（8080・443）では、別のサイトのページから送られた変更の要求を 403 で拒否する。ブラウザ以外（curl やショートカット）からの要求は拒否しない。
+
+## 解析を待たずに受け付ける
+
+`/download` と `/download/scheduled` は、解析（yt-dlp が URL の中身を調べる処理）が終わってから応答する。`"async": true` を付けると、待たずに 202 を返し、裏で解析を続ける。大きなプレイリストや、応答の時間に限りがある経路（Cloudflare Tunnel など）で使う。
+
+```sh
+curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/download" \
+  -d '{"url": "https://www.youtube.com/watch?v=XXXXXXXXXX", "async": true}'
+```
+
+```json
+{"message": "Request accepted.", "id": "2166ba94c08b4e599e0f8b411d54fcf9"}
+```
+
+- 項目の誤りは、付けないときと同じく、すぐに 400 で返る。
+- 結果は[状況の一覧](#状況の一覧)で見る。解析が終わると、この `id` の記録は消え、動画ごとのジョブに変わる。
+- 解析の失敗やログインが必要なことも、応答ではなく状況の一覧に出る。`/download/retry` に `id` を指定すると、最初に送った内容でもう一度解析する。
+- `/download/scheduled` に付けると、ログインが必要な予約があっても残りの処理が止まらない。
+- 付けないときの応答は、今までと変わらない。
+
+## 状況の一覧
+
+```sh
+curl "http://<IPアドレス>:5000/jobs"
+```
+
+```json
+{
+  "counts": {"completed": 1},
+  "jobs": [
+    {
+      "id": "jNQXAC9IVRw-ff9ed40d", "status": "completed", "title": "Me at the zoo",
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "savedir": "unsorted",
+      "created_at": 1798174465.8, "finished_at": 1798174490.2,
+      "failed_count": 0, "error": "", "error_code": "", "auth_profile": "",
+      "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg"
+    }
+  ]
+}
+```
+
+| 項目         | 内容                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| counts       | 状態ごとの件数                                                                                          |
+| status       | `probing`（解析中）・`queued`（待機中）・`in_progress`（実行中）・`failed`（失敗）・`completed`（完了） |
+| error        | 失敗の理由。yt-dlp の `ERROR:` の行だけを短くしたもの                                                   |
+| error_code   | `login_required`（ログインが必要）・`interrupted`（中断）。それ以外は空                                 |
+| auth_profile | 使ったプロファイル、またはログインが必要なプロファイル                                                  |
+
+- `thumbnail` は、小さくした画像を読むパス。取得する前と、取得できなかったときは空。画像は、ジョブの記録が消えると消える。
+- 新しい順。完了は新しい 100 件だけを返す（件数は全体の数）。
+- 時刻は 1970 年からの秒数。
+- `options` の値は、パスワードを含みうるため返さない。
+
+## サイトの設定
+
+[画面](webui.md#サイトごとに設定する)が使う設定。画面は、URL に合う設定を読み、`/download` の項目に入れて送る。**API を直接呼んだときには適用されない。**
+
+```sh
+curl -H "Content-Type: application/json" -X PUT "http://<IPアドレス>:5000/settings/sites/example" \
+  -d '{"domains": ["example.com"], "options": "-f best", "savedir": "example", "namefield": ""}'
+```
+
+- `options`・`savedir`・`namefield` は `/download` と同じ規則で検査する。`domains` は 1 つ以上のホスト名（`https://` などは付けない）。合わなければ 400 と理由を返し、前の設定を残す。
+- 名前は英数字・`-`・`_` で 64 文字まで。cookie のプロファイルと同じ名前なら、同じサイトとして 1 件にまとまる。
+- `/settings/default` には `domains` が無い。
+- 最初からあるサイトの DELETE は 400、設定が無いサイトの DELETE は 404 になる。cookie は消えない。
+- `GET /settings` は `default` と `sites` を返す。`sites` の 1 件は、上の項目のほかに、`name`・`label`（表示名）・`preset`（最初からあるか）・`login`（`valid` / `expired` / `missing`）・`updated_at`（cookie を保存した時刻）・`start_url`（ログインを始める URL。無ければ `null`）を含む。
 
 ## ログインが必要な場合の応答（401）
 

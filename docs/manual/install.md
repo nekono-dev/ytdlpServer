@@ -1,108 +1,109 @@
 # 導入
 
+日本語 | [English](install_en.md)
+
 [使い方の目次](README.md)
 
-## 保存先に NAS を使う（任意）
+Ubuntu 24.04 での手順。ほかの環境では、Docker と Docker Compose（v2）を用意して 2 から進める。
 
-動画の保存先に NAS (Samba) を使う場合、導入前に、動画を保存するサーバでマウントしておく。  
-以降、保存先は `/mnt/video` として記載する。
+> **注意**: 画面と API には認証が無い。LAN の中だけで使う。外から使うときは、Cloudflare Access で利用者を必ず制限する。詳しくは[公開範囲](operation.md#公開範囲)。
 
-```sh
-sudo apt install cifs-utils
-
-sudo mkdir -p /mnt/video
-```
-
-`/etc/fstab` に追記する。
-
-```conf
-//192.168.3.120/Videos   /mnt/video   cifs  nofail,_netdev,x-systemd.automount,user=<ユーザ名>,password=<パスワード>,file_mode=0666,dir_mode=0777  0  0
-```
-
-認証情報を別ファイルにする場合は、`user=...,password=...` を `credentials=/etc/smb-credentials/.pw` に置き換える。
-
-```sh
-sudo mkdir -p /etc/smb-credentials/
-cat << EOF | sudo tee /etc/smb-credentials/.pw
-username=<ユーザ名>
-password=<パスワード>
-EOF
-sudo chmod 600 /etc/smb-credentials/.pw
-```
-
-マウントする。
-
-```sh
-sudo mount -a
-```
-
-## 使う構成を選ぶ
-
-用途に応じて、使う compose ファイルを 1 つ選ぶ。以降の手順の `<ファイル>` に、選んだファイル名を指定する。
-
-| 構成              | `<ファイル>`                    | API の URL                          |
-| ----------------- | ------------------------------- | ----------------------------------- |
-| HTTP（基本）      | `docker-compose.yml`            | `http://<IPアドレス>:5000/download` |
-| HTTPS（nginx）    | `docker-compose.nginx.yml`      | `https://<IPアドレス>/download`     |
-| Cloudflare Tunnel | `docker-compose.cloudflare.yml` | Cloudflare で設定したホスト名       |
-
-- HTTPS（nginx）は自己署名証明書を使う。
-- Cloudflare Tunnel は、ファイル内の `<YOUR_CLOUDFLARE_TUNNEL_TOKEN>` をトークンに書き換える。LAN 向けの 5000 番も公開されたままになる。
-
-> **注意**: API とログイン画面には認証が無い。Cloudflare Tunnel を使う場合は、Cloudflare Access などで利用者を必ず制限する。詳しくは[公開範囲](operation.md#公開範囲)。
-
-## 1. Docker をインストールする
+## 1. Docker を用意する
 
 ```sh
 sudo apt update
-sudo apt install docker.io
+sudo apt install git docker.io docker-compose-v2
 sudo gpasswd --add $USER docker
 newgrp docker
 ```
 
-docker-compose をインストールする。
+`docker compose version` で版が表示されればよい。
+
+## 2. 保存先を決める
 
 ```sh
-sudo curl -SL https://github.com/docker/compose/releases/download/v2.4.1/docker-compose-linux-x86_64 -o /usr/local/bin/docker-compose
-sudo chmod +x /usr/local/bin/docker-compose
-docker-compose --version
+git clone https://github.com/nekono-dev/ytdlpServer.git
+cd ytdlpServer
 ```
 
-## 2. 保存先を設定する
-
-`<ファイル>` の `dispatcher` の `volumes` を編集する（`<ホスト側>:<コンテナ側>`）。worker は、ジョブがあるときだけ dispatcher が起動する（常駐しない）ため、`worker` サービス自体は無い。
+`docker-compose.yml` の `dispatcher` の `volumes` にある `/mnt` を、動画を保存するフォルダに変える。`:/download` はそのまま残す。
 
 ```yml
 dispatcher:
   volumes:
-    - /mnt/video:/download
+    - /home/user/videos:/download
 ```
+
+NAS に保存するときは、先に [NAS をマウント](#保存先に-nas-を使う)する。
 
 ## 3. 起動する
 
 ```sh
-docker-compose -f <ファイル> up -d --build
+docker compose up -d --build
 ```
 
-同時に動く worker の最大数は `WORKER_MAX`（既定 1）で指定する。
+## 4. 動作を確認する
 
 ```sh
-WORKER_MAX=4 docker-compose -f <ファイル> up -d --build
+docker compose ps
 ```
 
-## 4. 動作確認する
+全サービスが `Up` になっていれば、ブラウザで `http://<IPアドレス>:8080/` を開く。動画の URL を送ると、2 で決めたフォルダに保存される。
+
+次は[画面で操作する](webui.md)、または [API でダウンロードする](download.md)。同時に実行する数などは[運用と設定](operation.md)で変えられる。
+
+## 使う構成を選ぶ
+
+HTTPS や Cloudflare Tunnel で使うときは、別の compose ファイルを使う。
+
+| 構成              | `<ファイル>`                    | 画面の URL                                            | API の URL                          |
+| ----------------- | ------------------------------- | ----------------------------------------------------- | ----------------------------------- |
+| HTTP（基本）      | `docker-compose.yml`            | `http://<IPアドレス>:8080/`                           | `http://<IPアドレス>:5000/download` |
+| HTTPS（nginx）    | `docker-compose.nginx.yml`      | `https://<IPアドレス>/`、`http://<IPアドレス>:8080/`  | `https://<IPアドレス>/download`     |
+| Cloudflare Tunnel | `docker-compose.cloudflare.yml` | Cloudflare で設定したホスト名、`http://<IPアドレス>:8080/` | 同左の `/download`             |
+
+2 の保存先はファイルごとに書き換える。以降のコマンドには `-f <ファイル>` を付ける。
 
 ```sh
-docker-compose -f <ファイル> ps
+docker compose -f <ファイル> up -d --build
 ```
 
-全サービスが `Up` になっていることを確認する。  
-`405` が返れば API は動作している（HTTPS の場合は URL を `https://...` にし、`-k` を付ける）。
+- HTTPS（nginx）は自己署名証明書を使うため、ブラウザに警告が出る。
+- Cloudflare Tunnel は、起動する前に[外部から使う](cloudflare.md)の手順で Access を設定する。LAN 向けの 5000 番と 8080 番も公開されたままになる。
+- どの構成でも、API は画面と同じホスト名とポートの `/download` などでも呼べる。
+- 以前の版から更新するときは、[新しい版に更新する](operation.md#新しい版に更新する)を参照。
+
+## 保存先に NAS を使う
+
+NAS（Samba）を `/mnt/video` にマウントする例。
 
 ```sh
-curl -s -o /dev/null -w "%{http_code}\n" http://<IPアドレス>:5000/download
+sudo apt install cifs-utils
+sudo mkdir -p /mnt/video /etc/smb-credentials
+sudo touch /etc/smb-credentials/.pw
+sudo chmod 600 /etc/smb-credentials/.pw
+sudo nano /etc/smb-credentials/.pw
 ```
 
-Redis のキューは `http://<IPアドレス>:5540`（Redis Insight）で確認できる。
+開いたファイルに、NAS のユーザ名とパスワードを書く。
 
-次は[動画をダウンロードする](download.md)。設定できる項目は[運用と設定](operation.md)を参照。
+```conf
+username=<ユーザ名>
+password=<パスワード>
+```
+
+`/etc/fstab` に次の 1 行を加える。
+
+```conf
+//<NASのIPアドレス>/<共有名>   /mnt/video   cifs  nofail,_netdev,x-systemd.automount,credentials=/etc/smb-credentials/.pw,file_mode=0666,dir_mode=0777  0  0
+```
+
+マウントし、NAS の中身が見えることを確かめる。
+
+```sh
+sudo systemctl daemon-reload
+sudo mount -a
+ls /mnt/video
+```
+
+[2](#2-保存先を決める) の保存先を `/mnt/video:/download` にする。

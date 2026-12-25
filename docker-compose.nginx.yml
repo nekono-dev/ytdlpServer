@@ -1,18 +1,9 @@
-version: "3"
-
 services:
   redis:
     image: redis
     restart: always
   pot-provider:
     image: brainicism/bgutil-ytdlp-pot-provider
-    restart: always
-  nginx:
-    build: ./services/nginx
-    depends_on:
-      - api
-    ports:
-      - 443:443
     restart: always
   docker-proxy:
     image: tecnativa/docker-socket-proxy
@@ -38,6 +29,7 @@ services:
       BROWSER_UI_URL: ${BROWSER_UI_URL:-}
     volumes:
       - ./cookies:/cookies
+      - ./settings:/settings
       - ytdlp-bin:/opt/ytdlp:ro
     restart: always
   # dispatcher: ジョブがあるときだけ worker コンテナを起動する常駐サービス。
@@ -76,8 +68,16 @@ services:
       - ./cookies:/cookies
     shm_size: 512m
     init: true
+    restart: always
+  # web: 入口。操作画面を配信し、API とログイン用ブラウザ (browser) へ中継する。
+  web:
+    build: ./services/web
+    depends_on:
+      - api
+      - browser
     ports:
-      - 8080:8080
+      - 443:443
+      - 8080:80
     restart: always
   redis-insight:
     image: redislabs/redisinsight:latest

@@ -162,6 +162,9 @@ cython_debug/
 # cookie プロファイル(ログインセッション。パスワード同等のため絶対にコミットしない)
 /cookies/
 
+# サイトの設定(オプションに認証情報を含みうるため、コミットしない)
+/settings/
+
 # install/setup.sh がリポジトリ直下 (INSTALL_DIR) に展開するランタイム成果物
 /bin/
 /pot-provider/

@@ -4,7 +4,6 @@ import contextlib
 import json
 import os
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 
 import cookies
 from aiohttp import WSMsgType, web
@@ -13,7 +12,6 @@ from session import SessionError, SessionManager
 
 PORT = int(os.environ.get("PORT", "8080"))
 SESSION_TIMEOUT = int(os.environ.get("SESSION_TIMEOUT", "900"))
-INDEX_HTML = (Path(__file__).parent / "index.html").read_text(encoding="utf-8")
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
@@ -38,10 +36,6 @@ async def read_json(request: web.Request) -> dict:
 
 def manager_of(request: web.Request) -> SessionManager:
     return request.app["manager"]
-
-
-async def index(_: web.Request) -> web.Response:
-    return web.Response(text=INDEX_HTML, content_type="text/html")
 
 
 async def get_profiles(_: web.Request) -> web.Response:
@@ -121,7 +115,6 @@ def create_app(manager: SessionManager) -> web.Application:
     app = web.Application(middlewares=[session_errors])
     app["manager"] = manager
     app.add_routes([
-        web.get("/", index),
         web.get("/profiles", get_profiles),
         web.delete("/profiles/{name}", delete_profile),
         web.get("/session", get_session),

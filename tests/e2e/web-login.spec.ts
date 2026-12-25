@@ -1,18 +1,23 @@
+// ログイン中の画面と貼り付け (services/web/src/login.js)。
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test"
 
 type Input = { type: string; text?: string; key?: string; width?: number; height?: number }
 
-const tile = (page: Page, name: string) => page.locator(`.tile[data-name="${name}"] .open`)
-const inputs = async (request: APIRequestContext): Promise<Input[]> => (await request.get("/test/inputs")).json()
+const inputs = async (request: APIRequestContext): Promise<Input[]> => (await request.get("/login/test/inputs")).json()
 const texts = async (request: APIRequestContext) => (await inputs(request)).filter((i) => i.type === "text").map((i) => i.text)
-const configure = (request: APIRequestContext, data: object) => request.post("/test/config", { data })
+const configure = (request: APIRequestContext, data: object) => request.post("/login/test/config", { data })
 
-/** サイトを開き、サーバ側のブラウザとつながるまで待つ。 */
+/** サイトの設定からログインを始め、サーバ側のブラウザとつながるまで待つ。 */
 async function open(page: Page, request: APIRequestContext, name = "niconico") {
   await page.goto("/")
-  await tile(page, name).click()
-  await expect(page.locator("#run")).toBeVisible()
+  await page.locator('#nav [data-v="sites"]').click()
+  await login(page, name)
   await expect.poll(async () => (await inputs(request)).some((i) => i.type === "viewport")).toBe(true)
+}
+async function login(page: Page, name: string) {
+  await page.locator(`#main [data-a="edit"][data-v="${name}"]`).click()
+  await page.locator('#main [data-a="login"]').click()
+  await expect(page.locator("#run")).toBeVisible()
 }
 /** サイトの画面の上のほうを押す(操作の帯とは重ならない場所)。 */
 const tapSite = (page: Page, y = 150) => page.locator("#cv").click({ position: { x: 100, y } })
@@ -32,99 +37,9 @@ async function fillCard(page: Page, id = "user@example.com", pw = "Dummy-1") {
 }
 
 test.beforeEach(async ({ request }) => {
-  await request.delete("/session")
+  await request.delete("/login/session")
   await configure(request, {})
-})
-
-test.describe("サイトを選ぶ画面", () => {
-  test("未保存のサイトを開いて保存すると、保存済みに変わる", async ({ page, request }) => {
-    await page.goto("/")
-    await expect(tile(page, "niconico")).toContainText("未保存")
-    await open(page, request)
-    await page.locator("#commit").click()
-    await expect(page.locator("#pick")).toBeVisible()
-    await expect(page.locator("#note")).toContainText("保存しました")
-    await expect(tile(page, "niconico")).toContainText(/保存済み \d+\/\d+ \d+:\d+/)
-  })
-
-  test("開いている間は、ほかのサイトを押せない", async ({ page, request }) => {
-    await configure(request, { start_delay: 1 })
-    await page.goto("/")
-    await tile(page, "niconico").click()
-    await expect(tile(page, "niconico")).toContainText("開いています")
-    await expect(tile(page, "youtube")).toBeDisabled()
-    await expect(page.locator("#site")).toHaveText("ニコニコ")
-    await expect(page.locator("#run")).toBeVisible()
-  })
-
-  test("開けなかったら理由を示し、もう一度選べる", async ({ page, request }) => {
-    await configure(request, { fail_start: true })
-    await page.goto("/")
-    await tile(page, "niconico").click()
-    await expect(page.locator("#note")).toContainText("起動できませんでした")
-    await configure(request, {})
-    await tile(page, "niconico").click()
-    await expect(page.locator("#run")).toBeVisible()
-  })
-
-  test("login_url で示されたサイトは目立たせるだけで、開かない", async ({ page, request }) => {
-    await page.goto("/?profile=niconico")
-    await expect(tile(page, "niconico")).toHaveClass(/wanted/)
-    await expect(page.locator(".wanted")).toHaveCount(1)
-    expect((await (await request.get("/session")).json()).state).toBe("idle")
-
-    await page.goto("/?start_url=" + encodeURIComponent("https://unknown.example/login"))
-    await expect(page.locator("#start_url")).toHaveValue("https://unknown.example/login")
-    expect((await (await request.get("/session")).json()).state).toBe("idle")
-  })
-
-  test("サイトを追加して保存し、削除できる", async ({ page }) => {
-    await page.goto("/")
-    await expect(tile(page, "niconico")).toBeVisible()
-    await expect(page.locator(".del")).toHaveCount(0)
-    await page.locator("#add").click()
-    await page.locator("#newname").fill("nico2")
-    await page.locator("#start_url").fill("https://www.nicovideo.jp/login")
-    await page.locator("#newgo").click()
-    await expect(page.locator("#run")).toBeVisible()
-    await expect(page.locator("#newsite")).toHaveCount(0)
-    await page.locator("#commit").click()
-    await expect(tile(page, "nico2")).toContainText("保存済み")
-
-    await expect(page.locator(".del")).toHaveCount(1)
-    page.once("dialog", (d) => d.dismiss())
-    await page.locator(".del").click()
-    await expect(tile(page, "nico2")).toBeVisible()
-    page.once("dialog", (d) => d.accept())
-    await page.locator(".del").click()
-    await expect(tile(page, "nico2")).toHaveCount(0)
-  })
-
-  test("端末の設定に合わせて配色が変わり、どちらも読める明暗の差がある", async ({ page }) => {
-    const ratios = () => page.evaluate(() => {
-      const css = getComputedStyle(document.documentElement)
-      const lum = (name: string) => {
-        const hex = css.getPropertyValue(name).trim().replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3")
-        const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-          .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      const pairs = [["--ink", "--bg"], ["--ink", "--panel"], ["--ink", "--field"], ["--sub", "--bg"], ["--sub", "--panel"], ["--mark", "--panel"],
-        ["--err", "--bg"], ["--err", "--panel"], ["--done", "--bg"], ["--done", "--donebg"], ["--goink", "--go"]]
-      return pairs.map(([a, b]) => {
-        const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m)
-        return { pair: a + " " + b, ratio: (x + 0.05) / (y + 0.05) }
-      })
-    })
-    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    await page.emulateMedia({ colorScheme: "light" })
-    await page.goto("/")
-    const light = await background()
-    for (const r of await ratios()) expect(r.ratio, "ライト " + r.pair).toBeGreaterThanOrEqual(4.5)
-    await page.emulateMedia({ colorScheme: "dark" })
-    expect(await background()).not.toBe(light)
-    for (const r of await ratios()) expect(r.ratio, "ダーク " + r.pair).toBeGreaterThanOrEqual(4.5)
-  })
+  await request.post("/test/state", { data: {} })
 })
 
 for (const [label, viewport] of [["幅 360px", { width: 360, height: 700 }], ["PC の幅", { width: 1280, height: 800 }]] as const) {
@@ -161,17 +76,17 @@ for (const [label, viewport] of [["幅 360px", { width: 360, height: 700 }], ["P
 test.describe("ログイン中の操作", () => {
   test("別のページへ移ると、ホスト名が変わる", async ({ page, request }) => {
     await open(page, request)
-    await request.post("/test/move", { data: { url: "https://account.nicovideo.jp/login?x=1" } })
+    await request.post("/login/test/move", { data: { url: "https://account.nicovideo.jp/login?x=1" } })
     await expect(page.locator("#host")).toHaveText("account.nicovideo.jp")
-    await request.post("/test/move", { data: { url: "https://accounts.example.com/" } })
+    await request.post("/login/test/move", { data: { url: "https://accounts.example.com/" } })
     await expect(page.locator("#host")).toHaveText("accounts.example.com")
   })
 
   test("中止すると一覧へ戻り、保存しない", async ({ page, request }) => {
     await open(page, request, "bilibili")
     await page.locator("#cancel").click()
-    await expect(page.locator("#note")).toContainText("何も保存していません")
-    await expect(tile(page, "bilibili")).toContainText("未保存")
+    await expect(page.locator("#notice")).toContainText("何も保存していません")
+    await expect(page.locator("#main")).toContainText("ログインなし")
   })
 
   test("キーボードのボタンで、直接入力を出し入れできる", async ({ page, request }) => {
@@ -283,8 +198,8 @@ test.describe("ID とパスワードの貼り付け", () => {
     await open(page, request)
     await fillCard(page)
     await page.locator("#cancel").click()
-    await expect(page.locator("#pick")).toBeVisible()
-    await tile(page, "youtube").click()
+    await page.locator('#main [data-a="back"]').click()
+    await login(page, "youtube")
     await page.locator("#pbtn").click()
     await expect(page.locator("#c1")).toHaveValue("")
     await expect(page.locator("#c2")).toHaveValue("")
@@ -335,5 +250,21 @@ test.describe("スマートフォン", () => {
     await expect(page.locator('[data-s="id"]')).toHaveClass("done")
     expect((await inputs(request)).some((i) => i.type === "touch")).toBe(true)
     await expect(page.locator("#kbd")).not.toBeFocused()
+  })
+})
+
+test.describe("英語", () => {
+  test.use({ locale: "en-US" })
+  test("ログイン中の画面も英語で表示する", async ({ page, request }) => {
+    await open(page, request)
+    await expect(page.locator("#commit")).toHaveText("Save")
+    await expect(page.locator("#cancel")).toHaveAttribute("title", "Stop")
+    await expect(page.locator("#badge")).toContainText("Time left")
+    await page.locator("#pbtn").click()
+    await expect(page.locator("#ok")).toHaveText("Done, send to the site")
+    await paste(page, "#c1", "user@example.com")
+    await paste(page, "#c2", "Dummy-1")
+    await expect(page.locator("#bar")).toContainText("Send password")
+    expect(await page.locator("#run").innerText()).not.toMatch(/[ぁ-んァ-ヶ一-龠]/)
   })
 })

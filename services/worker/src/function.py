@@ -14,7 +14,8 @@ COPY_TIMEOUT = int(os.environ.get("COPY_TIMEOUT", "120"))
 VIDEO_EXTS = {"avi", "flv", "mkv", "mov", "mp4", "webm"}
 AUDIO_EXTS = {"aac", "alac", "flac", "m4a", "mp3", "opus", "vorbis", "wav"}
 
-MAX_NAME_BYTES = 255
+# ファイル名の上限は 255 バイト。連番と、yt-dlp が付ける拡張子や途中のファイルの印の分を空ける
+MAX_NAME_BYTES = 200
 
 
 class InvalidDestinationError(ValueError):
@@ -41,9 +42,9 @@ def output_target(job: dict[str, Any]) -> tuple[Path, str]:
     # Ensure we never pass None into unicodedata.normalize
     safe_name = str(safe_name or "")
     safe_name = unicodedata.normalize("NFC", safe_name)
-    safe_name = Path(safe_name).name
     safe_name = re.sub(r'[\\/¥:*?"<>|]', "_", safe_name)
     safe_name = re.sub(r"\s+", " ", safe_name.replace("\u3000", " ")).strip()
+    safe_name = safe_name.encode()[:MAX_NAME_BYTES].decode(errors="ignore").rstrip()
     # 空の場合は job_id を使う
     return dest_dir, safe_name if safe_name else str(job.get("id"))
 
@@ -65,7 +66,8 @@ def run_yt_dlp(
     print("INFO: Filename: ", base_name)
 
     # 直接配置方式: 最終保存先に yt-dlp が直接出力する。拡張子は yt-dlp に決定させる
-    outtmpl = str(dest_dir / (base_name + ".%(ext)s"))
+    # 題名の中の % は、yt-dlp の書式として読まれないように重ねる
+    outtmpl = str(dest_dir / base_name).replace("%", "%%") + ".%(ext)s"
 
     try:
         # auth_profile 指定時は cookie の一時コピーを渡し、更新分はストアへ書き戻す

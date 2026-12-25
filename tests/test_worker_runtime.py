@@ -75,11 +75,28 @@ class RuntimeTest(unittest.TestCase):
             self.function.run_yt_dlp({"id": "j2", "url": "u", "savedir": "", "filename": ""})
             self.function.run_yt_dlp({"id": "j1", "url": "u", "savedir": "dir", "filename": "a/b:c"})
         outs = [c[c.index("-o") + 1] for c in seen]
-        self.assertEqual(outs[0], str(Path(self.download) / "dir" / "b_c.%(ext)s"))
+        self.assertEqual(outs[0], str(Path(self.download) / "dir" / "a_b_c.%(ext)s"))
         self.assertEqual(outs[1], str(Path(self.download) / "j2.%(ext)s"))
         self.assertEqual(outs[0], outs[2], "再実行でも同じ出力先を使う")
         self.assertNotIn("--no-continue", seen[0])
         self.assertTrue((Path(self.download) / "dir").is_dir())
+
+        with mock.patch("subprocess.Popen", Proc):
+            self.function.run_yt_dlp({"id": "j3", "url": "u", "savedir": "5%", "filename": "50%(title)s 100%"})
+        self.assertEqual(
+            seen[-1][seen[-1].index("-o") + 1],
+            str(Path(self.download) / "5%%" / "50%%(title)s 100%%.%(ext)s"), "% を書式として読ませない")
+
+    def test_file_name_keeps_whole_title(self) -> None:
+        def name(title: str) -> str:
+            return self.function.output_target({"id": "j", "filename": title})[1]
+
+        self.assertEqual(name("題名【7/10】"), "題名【7_10】", "/ より前を捨てない")
+        self.assertEqual(name("../../etc/x"), ".._.._etc_x")
+        long = name("a" + "あ" * 100)
+        self.assertEqual(long, "a" + "あ" * 66, "文字の途中で切らない")
+        # 連番と、yt-dlp の途中のファイルの印を付けても作れる
+        (Path(self.download) / f"{long} (12).f251-drc.webm.part-Frag1234.part").touch()
 
     def test_destination_outside_download_dir_is_rejected(self) -> None:
         root = Path(self.download) / "root"

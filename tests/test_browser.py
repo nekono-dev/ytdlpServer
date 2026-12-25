@@ -436,12 +436,6 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         await self.mgr.cancel()
         await self.client.close()
 
-    async def test_index_page(self) -> None:
-        r = await self.client.get("/")
-        self.assertEqual(r.status, 200)
-        self.assertIn("text/html", r.content_type)
-        self.assertIn("保存", await r.text())
-
     async def test_full_flow(self) -> None:
         self.assertEqual((await (await self.client.get("/session")).json())["state"], "idle")
         self.assertEqual((await self.client.post("/session", json=self.body)).status, 200)
