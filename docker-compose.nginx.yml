@@ -8,33 +8,76 @@ services:
     image: brainicism/bgutil-ytdlp-pot-provider
     restart: always
   nginx:
-    build: ./nginx
+    build: ./services/nginx
     depends_on:
       - api
     ports:
       - 443:443
     restart: always
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy
+    environment:
+      # dispatcher に許可する Docker API: コンテナの作成・起動・停止・一覧・inspect
+      # (CONTAINERS)、それらの実行 (POST)、終了の検知 (EVENTS) のみ。イメージ・
+      # exec・ボリューム・ネットワーク操作は許可しない (既定で拒否)。
+      CONTAINERS: 1
+      POST: 1
+      EVENTS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: always
   api:
-    build: ./apiServer
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
     depends_on:
       - redis
       - pot-provider
     environment:
       REDIS_URL: redis://redis
-      SERVER_TTL: 24
+      BROWSER_UI_URL: ${BROWSER_UI_URL:-}
+    volumes:
+      - ./cookies:/cookies
+      - ytdlp-bin:/opt/ytdlp:ro
     restart: always
-  worker:
-    build: ./workerServer
+  # dispatcher: ジョブがあるときだけ worker コンテナを起動する常駐サービス。
+  dispatcher:
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
     depends_on:
       - redis
       - pot-provider
+      - docker-proxy
     environment:
       REDIS_URL: redis://redis
       REDIS_TTL: 604800
       RETRY_COUNT: 5
+      BROWSER_UI_URL: ${BROWSER_UI_URL:-}
       DOWNLOAD_DIR: /download
+      DOCKER_HOST: tcp://docker-proxy:2375
+      WORKER_MAX: ${WORKER_MAX:-1}
     volumes:
       - /mnt:/download
+      - ./cookies:/cookies
+      - ytdlp-bin:/opt/ytdlp
+    restart: always
+  browser:
+    build:
+      context: .
+      dockerfile: services/browser/Dockerfile
+    environment:
+      SESSION_TIMEOUT: ${SESSION_TIMEOUT:-900}
+      # ブラウザのタイムゾーン・言語は、サーバの外向き IP の所在地に合わせる
+      # (食い違うと、X などでログインが制限される)
+      TZ: ${TZ:-Asia/Tokyo}
+      BROWSER_LANG: ${BROWSER_LANG:-ja,en-US,en}
+    volumes:
+      - ./cookies:/cookies
+    shm_size: 512m
+    init: true
+    ports:
+      - 8080:8080
     restart: always
   redis-insight:
     image: redislabs/redisinsight:latest
@@ -45,3 +88,6 @@ services:
     depends_on:
       - redis
     restart: always
+
+volumes:
+  ytdlp-bin:

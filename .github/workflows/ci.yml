@@ -1,0 +1,47 @@
+# 責務: 単体テスト・E2E の実行。ブランチ・タグへの push と、プルリクエストごとに動く。
+#   - test: Python の単体テスト、操作ページの E2E
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Playwright のブラウザ導入が対応する OS に固定する（ubuntu-latest が 26.04 になり、導入できなくなったため）
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            services/api/requirements.txt
+            services/worker/requirements.txt
+            services/browser/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
+
+      - run: npm ci
+
+      - name: Playwright のブラウザを導入
+        run: npx playwright install --with-deps chromium
+
+      - name: Python の単体テスト
+        run: python3 -m unittest discover -s tests
+
+      - name: 操作ページの E2E
+        run: npm run test:e2e

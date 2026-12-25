@@ -158,3 +158,32 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# cookie プロファイル(ログインセッション。パスワード同等のため絶対にコミットしない)
+/cookies/
+
+# install/setup.sh がリポジトリ直下 (INSTALL_DIR) に展開するランタイム成果物
+/bin/
+/pot-provider/
+/redisinsight/
+/ri-build*
+/ytdlp/
+/browsers/
+
+# Node.js / Playwright
+node_modules/
+test-results/
+playwright-report/
+/.agents/skills/openspec
+/.agents/skills/openspec-*
+/.agents/skills/.openspec-target
+/.claude/skills/openspec
+/.claude/skills/openspec-*
+/.claude/agents/openspec-*.md
+/.codex/agents/openspec_*.toml
+/.codex/config.toml
+/.openspec-bootstrap/*
+!/.openspec-bootstrap/settings.json
+!/.openspec-bootstrap/install.mjs
+!/.openspec-bootstrap/require-openspec-agent.mjs
+.worktree/
