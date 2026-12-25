@@ -9,6 +9,7 @@
 ├── docker-compose.yml             基本構成（HTTP）
 ├── docker-compose.nginx.yml       HTTPS の構成
 ├── docker-compose.cloudflare.yml  Cloudflare Tunnel の構成
+├── .env.template                  環境ごとの設定の見本（写して .env を作る）
 ├── services/
 │   ├── api/                       API サーバ
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新

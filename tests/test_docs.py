@@ -37,6 +37,12 @@ class DocsTest(unittest.TestCase):
             with self.subTest(file="landing/index.html", link=link):
                 self.assertTrue((ROOT / link).exists())
 
+    def test_env_template_matches_compose(self) -> None:
+        """設定の見本に、compose が読む変数がすべて載っていて、余分なものが無いこと。"""
+        compose = "".join(p.read_text(encoding="utf-8") for p in ROOT.glob("docker-compose*.yml"))
+        template = (ROOT / ".env.template").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"^#?([A-Z_]+)=", template, re.M)), set(re.findall(r"\$\{([A-Z_]+)", compose)))
+
 
 if __name__ == "__main__":
     unittest.main()

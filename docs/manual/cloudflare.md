@@ -19,7 +19,7 @@ Cloudflare Tunnel（サーバから Cloudflare へつなぎ、ポートを開け
 
 ## 2. Tunnel をつなぐ
 
-1. Tunnel を作り、トークンを `.env`（compose ファイルと同じ場所）に書く。トークンは秘密なので、他人に見せない。
+1. Tunnel を作り、トークンを `.env`（compose ファイルと同じ場所。無ければ `.env.template` を写して作る）に書く。トークンは秘密なので、他人に見せない。
 
    ```sh
    CLOUDFLARE_TUNNEL_TOKEN=<トークン>
