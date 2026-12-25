@@ -15,7 +15,7 @@
 │   ├── browser/                   ログイン用ブラウザ
 │   ├── web/                       操作画面と入口（nginx）
 │   └── common/                    api・worker・browser で共有するコード
-├── landing/                       ランディングページ（GitHub Pages で公開する）
+├── landing/                       ランディングページ（[説明](landing.md)）
 ├── tests/                         単体テスト。e2e/ は操作画面のテスト
 ├── docs/                          文書
 ├── openspec/                      変更の計画（作業用。恒久的な説明は docs/ に置く）
@@ -84,17 +84,22 @@ npm run test:e2e
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
+| `test_docs.py`                                   | 文書のリンク切れ                                  |
 | `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
 | `e2e/landing.spec.ts`                            | ランディングページの言語の切り替えと、画面の幅    |
 
 操作画面だけを見るときは、`.venv/bin/python tests/e2e/fake_web.py` を実行して `http://127.0.0.1:18081/` を開く。
-push すると、GitHub Actions で同じテストが動く。compose での起動と nginx の設定は自動テストに含まれないため、`Dockerfile`・compose・`web/nginx` を変えたときは、3 つの構成すべてで `docker compose -f <ファイル> build` を確かめる。
+コンテナの組み立てと起動は、`tests/compose-smoke.sh` で確かめる。`docker-compose.nginx.yml` で実際に起動し、終わっても止めないので、使っているサーバでは実行しない。
 
-## ランディングページ
+### 自動で動く検査
 
-`landing/index.html` をブラウザで直接開いて確かめる。日本語と英語の文章は同じファイルにあり、`lang` 属性で表示を切り替えるため、片方を直したらもう片方も直す。`send.png` は操作画面の写真で、画面の見た目を変えたら撮り直す。
+プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 3 つを同時に動かす。
 
-`main` に入ると、GitHub Actions（`.github/workflows/pages.yml`）が `landing/` を GitHub Pages へ公開する。リポジトリの設定の Pages で、公開元（Source）を「GitHub Actions」にしておく必要がある。
+| 名前      | 内容                                                     |
+| --------- | -------------------------------------------------------- |
+| `unit`    | 単体テスト（文書のリンク切れの検査を含む）               |
+| `e2e`     | 操作画面とランディングページのテスト                     |
+| `compose` | コンテナの組み立てと起動、入口から各サービスへの到達     |
 
 ## 変更の進め方
 

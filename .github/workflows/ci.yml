@@ -1,47 +1,65 @@
-# 責務: 単体テスト・E2E の実行。ブランチ・タグへの push と、プルリクエストごとに動く。
-#   - test: Python の単体テスト、操作ページの E2E
+# 責務: main へのマージ前と後の検査。3 つを同時に動かす。
+#   - unit:    Python の単体テストと、文書のリンク切れの検査
+#   - e2e:     操作画面とランディングページのテスト
+#   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
 name: ci
 
 on:
-  push:
-    branches: ["**"]
-    tags: ["v*"]
   pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# 同じプルリクエストに続けて push したら、古い方の検査は止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
-    # Playwright のブラウザ導入が対応する OS に固定する（ubuntu-latest が 26.04 になり、導入できなくなったため）
+  unit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: |
-            services/api/requirements.txt
-            services/worker/requirements.txt
-            services/browser/requirements.txt
+          cache-dependency-path: services/*/requirements.txt
+      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
+      - run: python3 -m unittest discover -s tests
 
+  e2e:
+    # Playwright のブラウザ導入が対応する OS に固定する（ubuntu-latest が 26.04 になり、導入できなくなったため）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/*/requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
-
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
 
-      - name: Playwright のブラウザを導入
-        run: npx playwright install --with-deps chromium
-
-      - name: Python の単体テスト
-        run: python3 -m unittest discover -s tests
-
-      - name: 操作ページの E2E
-        run: npm run test:e2e
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: 組み立てて起動し、入口を確かめる
+        run: tests/compose-smoke.sh
+      - name: 失敗したときの記録
+        if: failure()
+        run: docker compose -f docker-compose.nginx.yml logs --tail 100
