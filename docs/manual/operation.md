@@ -109,7 +109,7 @@ docker compose -f <ファイル> up -d --build --remove-orphans
 
 - `--remove-orphans` を必ず付ける。使わなくなった `nginx` のコンテナが残ると、443 番がふさがる。
 - cookie を保存する画面は、操作画面の「サイト」に移った。`cookies/` の中身はそのまま使える。
-- Cloudflare Tunnel の構成では、トークンを compose ファイルではなく `.env` に書く（[Tunnel をつなぐ](cloudflare.md#2-tunnel-をつなぐ)）。
+- Cloudflare Tunnel の構成では、トークンを compose ファイルではなく `.env` に書く。Cloudflare の画面で設定した行き先（`http://api:5000` や `https://nginx` など）も `http://web:80` に変える（[Tunnel をつなぐ](cloudflare.md#2-tunnel-をつなぐ)）。
 
 ## 削除する
 

@@ -15,6 +15,10 @@ docker compose -f <ファイル> logs --tail 50 web api
 - すべて `Up` なのに開かない: サーバの中で `curl -I http://localhost:8080/` を試す。`200` が返るなら、IP アドレスの間違いか、サーバのファイアウォールが 8080 番を止めている。
 - 画面は出るが「サーバにつながりません」や「エラー (502)」と出る: `api` の記録に理由が出ている。起動の直後なら、少し待って読み込み直す。
 
+## Cloudflare Tunnel で、認証の後に「Bad gateway」（502）と出る
+
+Tunnel の行き先が、今は無いコンテナを指していることが多い。Cloudflare の画面で、行き先を `http://web:80` にする（[Tunnel をつなぐ](cloudflare.md#2-tunnel-をつなぐ)）。
+
 ## `port is already allocated` と出て起動しない
 
 同じ番号のポートを、ほかのソフトウェアが使っている。
