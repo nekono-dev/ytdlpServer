@@ -1,13 +1,13 @@
 # ビルドコンテキストはリポジトリ直下 (updater.py を api と共有するため)。
 # docker-compose.yml の worker/dispatcher サービスの `build.context: .` を参照。
-FROM alpine:3.21
+FROM alpine:3.25
 
 WORKDIR /workspace
 ENV DEBIAN_FRONTEND=noninteractive
 # nodejs: yt-dlp が YouTube の JS チャレンジ(EJS)を解くために必要。
 # deno は、公式インストーラが Alpine(musl)で動作せず(curl も無い)、
 # apk 版(2.0.6)は yt-dlp から unsupported 扱いとなるため、node を使用する。
-RUN apk --no-cache --update add python3 py3-pip curl gcc ffmpeg mutagen~=1.47.0 nodejs
+RUN apk --no-cache --update add python3 py3-pip curl gcc ffmpeg mutagen nodejs
 
 COPY services/worker/requirements.txt .
 COPY services/worker/yt-dlp.conf /etc/yt-dlp.conf
