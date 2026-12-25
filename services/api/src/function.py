@@ -5,7 +5,6 @@ import re
 import subprocess
 import unicodedata
 import uuid
-from pathlib import Path
 
 import cookies
 from ytdlp_options import with_youtube_defaults, without_flag
@@ -18,7 +17,6 @@ UNIQUE_SUFFIX_BYTES = 9  # "-" と UUID の先頭 8 桁
 
 def _sanitize_name(value: str) -> str:
     normalized = unicodedata.normalize("NFC", str(value))
-    normalized = Path(normalized).name
     normalized = INVALID_FS_CHARS.sub("_", normalized)
     normalized = re.sub(r"\s+", " ", normalized.replace("\u3000", " ")).strip()
     return normalized

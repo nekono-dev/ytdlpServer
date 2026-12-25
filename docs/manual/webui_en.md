@@ -20,11 +20,11 @@ The web UI follows your browser's language and appears in Japanese or English. O
 ## Download a video
 
 1. Paste the video URL. The settings of the site that matches the URL appear below it.
-2. Press “Download”. The request is accepted right away, and its progress appears under “Recent”.
+2. Press “Download”. The request is accepted right away, and its progress appears under “Recent”, with the folder name if you set one.
 
 ### Change the settings for one download
 
-Press “Change” on the settings, edit them, then press “Apply”. They are used only for the next URL you send. The site settings stay the same.
+Press “Change” on the settings, edit them, then press “Apply”. They are used only for the next URL you send. The site settings stay the same. To keep the change, check “Also save to … settings” before you press “Apply”. It is then saved to the site settings and used from now on, except for “Login to use”.
 
 ### Run it later
 

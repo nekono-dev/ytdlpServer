@@ -67,7 +67,7 @@ function time(sec) {
 }
 function jobRow(j) {
   const failed = j.status === "failed", needsLogin = failed && j.error_code === "login_required";
-  const meta = [t(match(j.url)?.label ?? ""), time(j.finished_at || j.created_at)].filter(Boolean).join(SEP());
+  const meta = [t(match(j.url)?.label ?? ""), time(j.finished_at || j.created_at), j.savedir && t("保存先 {0}", j.savedir)].filter(Boolean).join(SEP());
   const error = t(j.error || "失敗しました");
   const reason = needsLogin ? t("ログインが必要です") : j.failed_count > 1 ? t("{0}（{1} 回失敗）", error, j.failed_count) : error;
   const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] ?? "sub"}">${esc(t(STATUS[j.status]?.[0] ?? j.status))}</span>`
@@ -132,8 +132,9 @@ ${fields(e)}${isDefault || e.isNew || e.preset ? "" : `<button class="full err" 
 const SHEETS = {
   once: () => {
     const logins = S.sites.filter((s) => s.login === "valid" || s.login === "expired");
-    return `<div class="top"><h1>${t("今回だけ変える")}</h1><button data-a="cancel">${t("キャンセル")}</button></div><p class="sub">${t("サイトの設定は変わりません。")}</p>${fields(S.once)}
+    return `<div class="top"><h1>${t("今回だけ変える")}</h1><button data-a="cancel">${t("キャンセル")}</button></div>${fields(S.once)}
 ${logins.length ? `<label for="f-auth">${t("使うログイン")}</label><select id="f-auth" data-k="auth"><option value="">${t("自動（URL のサイトから選ぶ）")}</option>${logins.map((s) => `<option value="${esc(s.name)}" ${S.once.auth === s.name ? "selected" : ""}>${esc(labelOf(s))}</option>`).join("")}</select>` : ""}
+<label class="row card check"><input id="f-keep" type="checkbox" data-k="keep" ${S.once.keep ? "checked" : ""}><span>${esc(t("{0} の設定にも反映する", labelOf(match(S.url))))}<span class="sub">${t(logins.length ? "次からも使います（使うログインは今回だけ）" : "次からも使います")}</span></span></label>
 <div class="btns"><button class="go wide" data-a="decide">${t("決定")}</button><button data-a="reset">${t("サイトの設定に戻す")}</button></div>`;
   },
   need: () => `<h1>${esc(t("{0} のログインが必要です", t(siteOf(S.need.name)?.label || hostOf(S.need.url))))}</h1><p>${t("ログインすると、送った URL をもう一度実行します。")}</p>
@@ -262,21 +263,42 @@ const openBrowser = (name, url) => run(async () => {
   hideNotice();
 });
 
+/** サイトの設定を保存する。「その他のサイト」にはドメインが無い。 */
+async function putSettings(name, o, domains) {
+  const body = { options: o.options.trim(), savedir: o.savedir.trim(), namefield: o.namefield.trim() };
+  if (name === DEFAULT) await api("PUT", "/settings/default", body);
+  else await api("PUT", "/settings/sites/" + encodeURIComponent(name), { ...body, domains });
+  await loadSettings();
+}
+/** 「今回だけ変える」の決定。印があれば、サイトの設定にも保存する。 */
+async function decide() {
+  const o = S.once;
+  if (!o.keep) { closeSheet(); draw(); return; }
+  await run(async () => {
+    await putSettings(o.name, o, o.domains);
+    // 保存を待つ間に閉じられていたら、画面はそのままにする
+    if (S.sheet === "once") {
+      S.once = o.auth ? { ...siteOf(o.name), auth: o.auth } : null;
+      closeSheet();
+    }
+    notice(t("保存しました。"));
+  });
+  if (S.sheet !== "once") draw();  // 断られたときは、欄をそのまま残す
+}
+
 async function saveSite() {
   let next = "";
   await run(async () => {
-    const e = S.edit, body = { options: e.options.trim(), savedir: e.savedir.trim(), namefield: e.namefield.trim() };
-    let path = "/settings/default";
+    const e = S.edit;
+    let domains;
     if (e.name !== DEFAULT) {
       const name = e.name.trim();
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) throw new Error(t("名前は、英数字・-・_ で 64 文字までにしてください。"));
       if (e.isNew && siteOf(name)) throw new Error(t("同じ名前のサイトがあります。"));
-      body.domains = splitDomains(e.domains);
-      if (!body.domains.length) throw new Error(t("対象のドメインを入れてください。"));
-      path = "/settings/sites/" + encodeURIComponent(name);
+      domains = splitDomains(e.domains);
+      if (!domains.length) throw new Error(t("対象のドメインを入れてください。"));
     }
-    await api("PUT", path, body);
-    await loadSettings();
+    await putSettings(e.name.trim(), e, domains);
     if (S.loginAfterSave) next = e.name.trim();
     close(); leaveEdit("sites");
     notice(t("保存しました。"));
@@ -328,7 +350,7 @@ const ACTIONS = {
   },
   clear: () => { S.url = ""; S.once = null; S.msg = ""; draw(); $("url").focus(); },
   once: () => { S.before = S.once && { ...S.once }; S.once ??= { ...match(S.url), auth: "" }; openSheet("once"); },
-  decide: () => { closeSheet(); draw(); },
+  decide,
   reset: () => { S.once = null; closeSheet(); draw(); },
   cancel: () => cancel(),
   back: () => cancel(),
@@ -380,7 +402,7 @@ $("app").addEventListener("input", (e) => {
     S.url = input.value.trim(); S.once = null; S.msg = "";
     $("line").innerHTML = siteLine(); $("msg").hidden = true; $("clear").hidden = !input.value;
   } else if (k) {
-    target()[k] = input.value;
+    target()[k] = input.type === "checkbox" ? input.checked : input.value;
     if (k === "options") for (const b of input.closest("#panel, #main").querySelectorAll("[data-a=quick]")) b.setAttribute("aria-checked", has(input.value, QUICK[b.dataset.v][1]));
   }
 });

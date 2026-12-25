@@ -84,7 +84,9 @@ export default {
   "対象のドメインを入れてください。": "Enter at least one domain.",
 
   "今回だけ変える": "Change for this one",
-  "サイトの設定は変わりません。": "The site settings stay the same.",
+  "{0} の設定にも反映する": "Also save to {0} settings",
+  "次からも使います": "Used from now on",
+  "次からも使います（使うログインは今回だけ）": "Used from now on (the login applies to this one only)",
   "使うログイン": "Login to use",
   "自動（URL のサイトから選ぶ）": "Automatic (from the URL)",
   "決定": "Apply",

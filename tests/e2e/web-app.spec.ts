@@ -84,6 +84,51 @@ test.describe("送信", () => {
     expect(s.sites.youtube).toEqual(before)
   })
 
+  test("チェックを付けて決定すると、サイトの設定にも保存する", async ({ page, request }) => {
+    await page.goto("/")
+    await page.locator("#url").fill("https://youtu.be/a")
+    await act(page, "once").click()
+    await expect(page.locator("#f-keep")).not.toBeChecked()
+    await page.locator("#f-savedir").fill("audio")
+    await page.locator("#f-auth").selectOption("niconico")
+    await page.getByLabel("YouTube の設定にも反映する").check()
+    // 切り替えを押して描き直しても、チェックは残る
+    await page.locator("#panel [data-a=quick]").nth(1).click()
+    await expect(page.locator("#f-keep")).toBeChecked()
+    // 断られたら、欄を開いたまま理由を示す
+    const options = await page.locator("#f-options").inputValue()
+    await page.locator("#f-options").fill("--exec ls")
+    await act(page, "decide").click()
+    await expect(page.locator("#notice")).toHaveText("--exec は使えません。")
+    expect(await page.locator("#notice").evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    }), "暗い幕の裏に隠れない").toBe(true)
+    await expect(page.locator("#f-options")).toHaveValue("--exec ls")
+    await page.locator("#f-options").fill(options)
+    await act(page, "decide").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+    await expect(page.locator("#shade")).toBeHidden()
+    await expect(page.locator("#line")).toContainText("保存先 audio")
+    const saved = (await state(request)).sites.youtube
+    expect(saved).toMatchObject({ savedir: "audio", options, domains: expect.arrayContaining(["youtu.be"]) })
+    expect(saved).not.toHaveProperty("auth")
+    expect(saved).not.toHaveProperty("keep")
+    // 使うログインだけは今回の分として残る
+    await act(page, "send").click()
+    await expect(page.locator("#notice")).toContainText("受け付けました")
+    expect((await state(request)).requests[0]).toMatchObject({ savedir: "audio", auth_profile: "niconico" })
+    // どのサイトにも合わない URL では「その他のサイト」に保存し、今回だけの変更は残さない
+    await page.locator("#url").fill("https://example.com/a")
+    await act(page, "once").click()
+    await page.locator("#f-savedir").fill("misc")
+    await page.getByLabel("その他のサイト の設定にも反映する").check()
+    await act(page, "decide").click()
+    await expect(page.locator("#line")).toContainText("保存先 misc")
+    await expect(page.locator("#line")).not.toContainText("今回だけ変更")
+    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: "" })
+  })
+
   test("断られたら理由を示し、入力を残す", async ({ page }) => {
     await page.goto("/")
     await page.locator("#url").fill("https://youtu.be/a")
@@ -120,7 +165,7 @@ test.describe("状況", () => {
     { status: "in_progress", title: "実行中の動画", url: "https://youtu.be/1" },
     { status: "failed", title: "<b>失敗</b>した動画", url: "https://x.com/1", error: "ERROR: not found", failed_count: 5 },
     { status: "failed", title: "ログイン待ち", url: "https://www.nicovideo.jp/1", error_code: "login_required", auth_profile: "niconico" },
-    { status: "completed", title: "完了した動画", url: "https://youtu.be/2" },
+    { status: "completed", title: "完了した動画", url: "https://youtu.be/2", savedir: "<i>music" },
   ]
 
   test("理由と件数を示し、絞り込みと再試行ができる", async ({ page, request }) => {
@@ -133,6 +178,8 @@ test.describe("状況", () => {
     await expect(rows.nth(1)).toContainText("<b>失敗</b>した動画")
     await expect(rows.nth(1)).toContainText("ERROR: not found（5 回失敗）")
     await expect(rows.nth(2)).toContainText("ログインが必要です")
+    await expect(rows.nth(3).locator(".sub")).toContainText("・保存先 <i>music")
+    await expect(rows.nth(0)).not.toContainText("保存先")
     await act(page, "filter", "failed").click()
     await expect(rows).toHaveCount(2)
     await act(page, "retry", "").click()
