@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ytdlp Server</title>
+<meta name="description" content="自宅で動画を簡単にダウンロード">
+<script>
+/* 選んだ言語を覚える。初めてのときはブラウザの言語に合わせる */
+(() => { let l; try { l = localStorage.getItem("lang"); } catch {}
+  document.documentElement.lang = l || (/^ja/.test(navigator.language) ? "ja" : "en"); })();
+</script>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1a1e24;--sub:#565f6b;--line:#d5dae1;--code:#f4f5f7;--red:#b23a34;--link:#b23a34}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14171c;--ink:#f1f4f8;--sub:#aab4c1;--line:#39414d;--code:#20252d;--red:#b5443d;--link:#e58b83}}
+:root[data-theme=dark]{--bg:#14171c;--ink:#f1f4f8;--sub:#aab4c1;--line:#39414d;--code:#20252d;--red:#b5443d;--link:#e58b83}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+[lang=ja]>body [lang=en],[lang=en]>body [lang=ja]{display:none}
+header,main{max-width:960px;margin:auto;padding:0 20px}
+header{display:flex;justify-content:flex-end;align-items:center;min-height:72px;font-weight:700}
+header div{display:flex}
+header button{min-height:44px;padding:0 10px;border:0;background:none;color:var(--sub);font:inherit;font-size:14px;font-weight:400;cursor:pointer}
+header button[aria-pressed=true]{color:var(--ink);font-weight:700;text-decoration:underline 2px var(--link);text-underline-offset:6px}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:32px 72px;align-items:center;padding-block:32px 72px}
+h1{margin:0 0 24px;font-size:clamp(30px,4.4vw,42px);line-height:1.3;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+.go{display:inline-flex;align-items:center;min-height:48px;margin-top:28px;padding:0 22px;border-radius:10px;background:var(--red);color:#fff;font-weight:700;text-decoration:none}
+footer{display:flex;justify-content:center;padding:16px 20px;border-top:1px solid var(--line)}footer a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);text-decoration:none}
+ul{margin:0;padding:0;list-style:none}li{padding:11px 0;border-top:1px solid var(--line)}li:last-child{border-bottom:1px solid var(--line)}
+img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:28px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);padding-block:16px 48px}img{max-width:290px;margin:auto}}
+</style>
+</head>
+<body>
+<header><div><button data-l="ja">日本語</button><button data-l="en">English</button></div></header>
+<main>
+<div>
+<h1>yt-dlp on your computer!</h1>
+<ul lang="ja">
+<li>自宅で動画を簡単にダウンロード</li>
+<li>サイトごとにログイン情報を保持</li>
+<li>自動再試行・キュー対応</li>
+<li>WebUI・iOSショートカット対応</li>
+</ul>
+<ul lang="en">
+<li>Download videos easily at home</li>
+<li>Keeps your login for each site</li>
+<li>Automatic retries and queueing</li>
+<li>Web UI and iOS Shortcuts support</li>
+</ul>
+<a class="go" lang="ja" href="https://github.com/nekono-dev/ytdlpServer/blob/main/docs/manual/install.md">導入方法</a>
+<a class="go" lang="en" href="https://github.com/nekono-dev/ytdlpServer/blob/main/docs/manual/install_en.md">Install guide</a>
+</div>
+<img src="send.png" width="780" height="1560" alt="動画の URL を入力して送る画面 / The screen for sending a video URL">
+</main>
+<footer><a href="https://github.com/nekono-dev/ytdlpServer"><svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a></footer>
+<script>
+const root = document.documentElement, buttons = [...document.querySelectorAll("[data-l]")];
+const show = (l) => { root.lang = l; buttons.forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === l)); };
+buttons.forEach((b) => b.onclick = () => { show(b.dataset.l); try { localStorage.setItem("lang", b.dataset.l); } catch {} });
+show(root.lang);
+</script>
+</body>
+</html>

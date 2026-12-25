@@ -1,11 +1,11 @@
 :root { color-scheme:light dark;
   /* iPhone の時計や下端の横棒に重ならないための余白。横棒は細いので、下は全部は空けない */
   --top:env(safe-area-inset-top,0px); --bottom:max(0px, env(safe-area-inset-bottom,0px) - 12px);
-  --bg:#f4f5f7; --panel:#fff; --ink:#1a1e24; --sub:#565f6b; --line:#c9cfd8; --mark:#845400; --field:#fff;
-  --done:#17713c; --donebg:#e3f3e8; --err:#a8231b; --go:#f2b84b; --goink:#1c1503; --screen:#888; --shade:#1a1e2430; }
+  --bg:#f4f5f7; --panel:#fff; --ink:#1a1e24; --sub:#565f6b; --line:#c9cfd8; --mark:#b23a34; --field:#fff;
+  --done:#17713c; --donebg:#e3f3e8; --err:#845400; --go:#b23a34; --goink:#fff; --screen:#888; --shade:#1a1e2430; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#14171c; --panel:#20252d; --ink:#f1f4f8; --sub:#aab4c1; --line:#39414d; --mark:#f2b84b; --field:#14171c;
-    --done:#7bd88f; --donebg:#1d3526; --err:#ff9a91; --screen:#444; --shade:#00000080; }
+  :root { --bg:#14171c; --panel:#20252d; --ink:#f1f4f8; --sub:#aab4c1; --line:#39414d; --mark:#e58b83; --field:#14171c;
+    --done:#7bd88f; --donebg:#1d3526; --err:#f2b84b; --go:#b5443d; --screen:#444; --shade:#00000080; }
 }
 * { box-sizing:border-box; min-width:0; }
 [hidden] { display:none !important; }

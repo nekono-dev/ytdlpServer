@@ -11,4 +11,5 @@
 
 - 利用者の操作や設定に関わることは `manual/`、仕組みと理由は `architecture.md`、開発の手順は `development.md` に書く。
 - 動作・設定・構成を変えるときは、同じ変更の中で該当する文書も直す。
-- 直下の [README.md](../README.md) は概要と最短の手順だけにし、詳細はここへ書く。
+- 直下の [README.md](../README.md) は概要だけにし、詳細はここへ書く。
+- 英語版があるのは、直下の README（[README_en.md](../README_en.md)）と[導入](manual/install.md)（[install_en.md](manual/install_en.md)）だけ。日本語版を直したら、英語版も直す。

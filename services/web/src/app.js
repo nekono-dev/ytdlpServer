@@ -15,7 +15,7 @@ const DEFAULT = "*";  // 「その他のサイト」を表す、画面の中だ�
 const POLL = 3000;
 const QUICK = [["mp4 にまとめる", "--merge-output-format mp4"], ["音声だけ保存する", "-x --audio-format m4a"],
   ["日本語字幕も保存する", "--write-subs --sub-langs ja"], ["サムネイルを埋め込む", "--embed-thumbnail"]];
-const STATUS = { probing: ["解析中", "sub"], queued: ["待機中", "sub"], in_progress: ["実行中", "mark"], completed: ["完了", "done"] };
+const STATUS = { probing: ["解析中", "sub"], queued: ["待機中", "sub"], in_progress: ["実行中", ""], completed: ["完了", "done"] };
 const FILTERS = [["all", "すべて"], ["busy", "進行中"], ["failed", "失敗"], ["completed", "完了"]];
 const KEYS = ["name", "domains", "options", "savedir", "namefield"];
 
@@ -65,7 +65,7 @@ function jobRow(j) {
   const failed = j.status === "failed", needsLogin = failed && j.error_code === "login_required";
   const meta = [match(j.url)?.label, time(j.finished_at || j.created_at)].filter(Boolean).join("・");
   const reason = needsLogin ? "ログインが必要です" : (j.error || "失敗しました") + (j.failed_count > 1 ? `（${j.failed_count} 回失敗）` : "");
-  const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] || "sub"}">${STATUS[j.status]?.[0] || esc(j.status)}</span>`
+  const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] ?? "sub"}">${STATUS[j.status]?.[0] || esc(j.status)}</span>`
     : needsLogin ? `<button class="act go" data-a="loginFor" data-v="${esc(j.id)}">ログイン</button>`
       : `<button class="act" data-a="retry" data-v="${esc(j.id)}">再試行</button>`;
   return `<div class="row" data-id="${esc(j.id)}"><div><b>${esc(j.title || j.url)}</b><span class="sub">${esc(meta)}</span>${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;

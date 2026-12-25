@@ -9,15 +9,19 @@ const servers = [
 
 export default defineConfig({
   testDir: "tests/e2e",
-  workers: servers.length,
+  workers: servers.length + 1,
   webServer: servers.map((s) => ({
     command: `${pythonCommand()} tests/e2e/fake_web.py ${s.port}`,
     url: `http://127.0.0.1:${s.port}/settings`,
     reuseExistingServer: false,
   })),
-  projects: servers.map((s) => ({
-    name: s.name,
-    testMatch: `${s.name}.spec.ts`,
-    use: { baseURL: `http://127.0.0.1:${s.port}` },
-  })),
+  projects: [
+    ...servers.map((s) => ({
+      name: s.name,
+      testMatch: `${s.name}.spec.ts`,
+      use: { baseURL: `http://127.0.0.1:${s.port}` },
+    })),
+    // ランディングページはファイルを直接開くため、サーバは要らない
+    { name: "landing", testMatch: "landing.spec.ts" },
+  ],
 })

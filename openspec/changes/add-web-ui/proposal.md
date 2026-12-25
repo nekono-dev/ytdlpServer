@@ -34,5 +34,6 @@
 - コード: `services/web`（新規。`services/nginx` を置き換える）、`services/api/src/main.py`、`services/common`、`services/browser`（画面の配信をやめる）
 - 構成: 3 つの compose。`settings/` を新しく作り、api だけが読み書きする
 - テスト: 画面のテストを新しい画面へ移す。api の単体テストを足す
+- 紹介: `landing/`（新規。GitHub Pages で公開するランディングページ）
 - 文書: `README.md`、`docs/architecture.md`、`docs/development.md`、`docs/manual/`
 - 既存の利用者: API の 5000 番、HTTPS の 443 番、`BROWSER_UI_URL` の値は、そのまま使える
