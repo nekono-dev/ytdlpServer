@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<!-- 元の絵。直したら npm run web:icons で PNG を作り直す。絵柄は、円に切り抜かれても欠けないよう、中央の直径 80% に収める -->
+<style>
+#back { fill:#fbf3ea; } #mark { fill:none; stroke:#b23a34; } #play { fill:#b23a34; }
+@media (prefers-color-scheme: dark) { #back { fill:#20252d; } #mark { stroke:#e58b83; } #play { fill:#e58b83; } }
+</style>
+<rect id="back" width="512" height="512"/>
+<g id="mark" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -8)">
+<path id="play" stroke-width="32" d="M212 142l128 80-128 80z"/>
+<path d="M132 292v56a36 36 0 0 0 36 36h176a36 36 0 0 0 36-36v-56"/>
+</g>
+</svg>

@@ -9,6 +9,7 @@ const REASONS = [
   [/Option (\S+) is written in an unsupported form/, "{0} は、値との間を空白で区切って書いてください。"],
   [/does not belong to any option/, "オプションに余分な語があります。値に空白は使えません。"],
   [/Domain '(.*)' is not a host name/, "「{0}」はドメインの形ではありません。example.com のように書いてください。"],
+  [/job is not finished/, "もう一度実行されているため、消せませんでした。"],
   [/savedir must not be/, "保存先に「.」と「..」は使えません。"],
 ];
 function translate(message) {
@@ -19,14 +20,15 @@ function translate(message) {
   return t(message);
 }
 
-export async function api(method, path, body) {
+/** options は fetch への追加の指定。認証の期限切れなら、Error に expired が付く。 */
+export async function api(method, path, body, options) {
   let r;
   try {
     // Cloudflare Access の期限が切れると、別のホストの認証画面へ転送される。たどらずに見分ける
     r = await fetch(path, { method, redirect: "manual", headers: body ? { "Content-Type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : undefined });
+      body: body ? JSON.stringify(body) : undefined, ...options });
   } catch { throw new Error(t("サーバにつながりません。")); }
-  if (r.type === "opaqueredirect") throw new Error(t("認証の期限が切れました。ページを読み込み直してください。"));
+  if (r.type === "opaqueredirect") throw Object.assign(new Error(t("認証の期限が切れました。ページを読み込み直してください。")), { expired: true });
   const data = await r.json().catch(() => null);
   if (!r.ok) throw Object.assign(new Error(data?.message ? translate(data.message) : t("エラー ({0})", r.status)), { status: r.status });
   return data;
