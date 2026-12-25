@@ -67,13 +67,17 @@ function time(sec) {
 }
 function jobRow(j) {
   const failed = j.status === "failed", needsLogin = failed && j.error_code === "login_required";
-  const meta = [t(match(j.url)?.label ?? ""), time(j.finished_at || j.created_at), j.savedir && t("保存先 {0}", j.savedir)].filter(Boolean).join(SEP());
+  const meta = [t(match(j.url)?.label ?? ""), time(j.finished_at || j.created_at), j.savedir ? t("保存先 {0}", j.savedir) : t("保存先の直下")].filter(Boolean)
+    .map((s, i, a) => `<span class="unit">${esc(s + (i < a.length - 1 ? SEP() : ""))}</span>`).join("");
   const error = t(j.error || "失敗しました");
   const reason = needsLogin ? t("ログインが必要です") : j.failed_count > 1 ? t("{0}（{1} 回失敗）", error, j.failed_count) : error;
   const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] ?? "sub"}">${esc(t(STATUS[j.status]?.[0] ?? j.status))}</span>`
     : needsLogin ? `<button class="act go" data-a="loginFor" data-v="${esc(j.id)}">${t("ログイン")}</button>`
       : `<button class="act" data-a="retry" data-v="${esc(j.id)}">${t("再試行")}</button>`;
-  return `<div class="row" data-id="${esc(j.id)}">${j.thumbnail ? `<img class="thumb" src="${esc(j.thumbnail)}" alt="" loading="lazy">` : ""}<div><b>${esc(j.title || j.url)}</b><span class="sub">${esc(meta)}</span>${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;
+  // URL でないもの (検索の指定など) は、リンクにしない
+  const link = hostOf(j.url) ? `<a class="link one" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.url.replace(/^https?:\/\/(www\.)?/i, ""))}</a>`
+    : `<span class="sub one">${esc(j.url)}</span>`;
+  return `<div class="row" data-id="${esc(j.id)}">${j.thumbnail ? `<img class="thumb" src="${esc(j.thumbnail)}" alt="" loading="lazy">` : ""}<div>${j.title ? `<b>${esc(j.title)}</b>` : ""}<span class="sub">${meta}</span>${link}${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;
 }
 const group = (j) => (j.status === "failed" || j.status === "completed" ? j.status : "busy");
 const countOf = (k) => { const c = S.counts, busy = (c.probing || 0) + (c.queued || 0) + (c.in_progress || 0);

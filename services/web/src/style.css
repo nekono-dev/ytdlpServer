@@ -52,6 +52,8 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 .list button.row:focus-visible { outline-offset:-3px; }
 .card { background:var(--panel); border-radius:14px; } #line .card { margin-top:10px; } [data-live=waiting] .card { margin-bottom:14px; }
 .one, .row .one { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.unit { display:inline-block; white-space:pre-wrap; }  /* 折り返すときは、項目の区切りで折り返す */
+.row .link { padding:4px 0; color:var(--sub); font-size:14px; text-underline-offset:3px; }
 .st { flex:none; font-size:14px; font-weight:700; white-space:nowrap; }
 .act { flex:none; min-height:44px; }
 
