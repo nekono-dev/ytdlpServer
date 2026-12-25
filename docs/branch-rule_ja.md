@@ -10,7 +10,7 @@
 作業場所（worktree）とは、元のフォルダとは別に、ブランチごとに用意する作業用のフォルダです。
 
 1. **始める**: `node .branch-manage-workflow/bmw.mjs start <名前>`
-   - `<名前>` は `feature/<名前>` として扱います（設定の `default`）。別の種類は完全名で指定します（例: `start dev/<名前>`）。
+   - `<名前>` は `feature/<名前>` として扱います（設定の `default`）。
    - リモートに同名のブランチがあれば、それを取得して作業を再開します。なければ、親ブランチ（切り出し元）の最新から新しく切ります。
    - 作業場所は `.worktree/feature-<名前>` に作られます。
 2. **作業する**: 作業場所の中で、好きなだけコミットします。この間は、ツールがリモートに触れることはありません。
@@ -28,7 +28,6 @@
 |---|---|---|---|
 | `main` | 不可 | - | - |
 | `feature/*`（`start` の既定） | 可 | `main` | 必ず作る |
-| `dev/*` | 可 | `main` | `--pr` を付けたときだけ作る |
 
 各線がブランチ、丸がコミット、合流が PR によるマージです（パターンのブランチは例）。
 
@@ -43,14 +42,6 @@ gitGraph
   commit
   checkout "main"
   merge "feature/example" tag: "PR"
-  checkout "main"
-  commit
-  branch "dev/example"
-  checkout "dev/example"
-  commit
-  commit
-  checkout "main"
-  merge "dev/example" tag: "PR"
 ```
 
 ## ルール

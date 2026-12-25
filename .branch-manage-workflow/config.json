@@ -6,10 +6,6 @@
     },
     "feature/*": {
       "parent": "main"
-    },
-    "dev/*": {
-      "parent": "main",
-      "pr": "optional"
     }
   }
 }
