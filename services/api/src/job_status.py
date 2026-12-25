@@ -19,7 +19,8 @@ COMPLETED_LIMIT = 100
 ERROR_LENGTH = 300
 BATCH = 500
 FIELDS = ("status", "url", "options", "savedir", "filename", "output_name", "created_at", "completed_at",
-          "failed_at", "failed_count", "error", "error_code", "auth_profile", "login_profile")
+          "failed_at", "failed_count", "error", "error_code", "auth_profile", "login_profile",
+          "thumbnail")
 # 値に認証情報を含みうるオプション。エラーの文に現れたら伏せる
 SECRET_OPTIONS = ("--video-password", "--proxy", "--add-headers")
 RANK = {"in_progress": 0, "probing": 1, "queued": 2, "failed": 3, "completed": 4}
@@ -128,6 +129,7 @@ def list_jobs(client: Redis) -> dict:
             "error": brief_error(d.get("error") or "", _options(d.get("options"))) if failed else "",
             "error_code": code if failed else "",
             "auth_profile": profile,
+            "thumbnail": d.get("thumbnail") or "",
         })
     counts = Counter(j["status"] for j in jobs)
     completed = sorted((j for j in jobs if j["status"] == "completed"), key=lambda j: -(j["finished_at"] or 0))

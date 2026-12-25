@@ -187,6 +187,23 @@ test.describe("状況", () => {
     expect((await state(request)).requests).toEqual([{ retry: ["<b>失敗</b>した動画-1"] }])
   })
 
+  test("サムネイルを出し、無いものと読めないものは文字だけにする", async ({ page, request }) => {
+    await page.route("**/jobs/thumbnails/*", (route) => route.request().url().endsWith("ok.svg")
+      ? route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="teal"/></svg>' })
+      : route.fulfill({ status: 404 }))
+    const [ok, lost] = ["ok.svg", "lost.jpg"].map((n) => "/jobs/thumbnails/" + n)
+    await setState(request, { jobs: [{ ...jobs[0], title: "とても長い題名の動画".repeat(6), thumbnail: ok }, { ...jobs[1], thumbnail: lost }, jobs[3]] })
+    await page.goto("/")
+    await tab(page, "jobs")
+    const rows = page.locator("[data-live=status] .list .row")
+    await expect(rows.nth(0).locator("img")).toBeVisible()
+    expect(await rows.nth(0).locator("img").boundingBox()).toMatchObject({ width: 80, height: 45 })
+    await expect(rows.nth(1).locator("img")).toBeHidden()
+    await expect(rows.nth(2).locator("img")).toHaveCount(0)
+    for (const i of [0, 1, 2]) await expect(rows.nth(i).locator("b")).toBeVisible()
+    expect(await page.locator("#main").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+  })
+
   test("操作しなくても更新され、入力中の URL とカーソルは変わらない", async ({ page, request }) => {
     await page.goto("/")
     await page.locator("#url").fill("https://youtu.be/typing")

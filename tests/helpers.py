@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "function", "cookies", "session", "browser", "netscape",
     "jobs", "updater", "dispatcher", "backends", "ytdlp_options",
-    "intakes", "job_status", "site_settings")
+    "intakes", "job_status", "site_settings", "thumbnails")
 
 
 class FakePipeline:
@@ -96,8 +96,8 @@ class FakeRedis:
     def expire(self, *_a: object) -> bool:
         return True
 
-    def exists(self, key: str) -> int:
-        return int(key in self.hashes or key in self.lists or key in self.strings)
+    def exists(self, *keys: str) -> int:
+        return sum(k in self.hashes or k in self.lists or k in self.strings for k in keys)
 
     def delete(self, *keys: str) -> int:
         n = 0
@@ -187,6 +187,7 @@ def load_service(service_dir: str, cookie_dir: str | None = None,
     """services/ 配下の api / worker / browser の main モジュールを新規に読み込んで返す。"""
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
     os.environ["SETTINGS_DIR"] = tempfile.mkdtemp(prefix="settings-test-")
+    os.environ["THUMBNAIL_DIR"] = tempfile.mkdtemp(prefix="thumbnails-test-")
     os.environ.setdefault("DEBUG", "1")  # API は Redis 無しでも起動できるようにする
     for n in _NAMES:
         sys.modules.pop(n, None)

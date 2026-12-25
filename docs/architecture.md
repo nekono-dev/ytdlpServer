@@ -92,6 +92,13 @@ sequenceDiagram
 - dispatcher は通知だけに頼らず、30 秒ごとにもキューを確かめる。通知を取りこぼしてもジョブは止まらない。
 - 同時に動く worker は `WORKER_MAX` まで。異常終了や起動の失敗が続くと、次の起動までの待ち時間を 5 秒から最大 60 秒まで延ばす。
 
+### サムネイル
+
+- 解析の結果にある画像の URL を、ジョブの記録に入れておく。`GET /jobs` で一覧に出たときに、api が裏で取得し、小さな JPEG（最大 320×180）に作り直す。動画サイトの画像を画面から直接読まないのは、期限切れや、ほかのサイトでの表示を断られるのを避けるため。
+- 置き場は api のコンテナの中だけで、動画の保存先は使わない。api を起動し直すと空になり、一覧を開いたときに取り直す。
+- 30 秒ごとに Redis を確かめ、記録が消えたジョブの画像を消す。
+- 取得先が LAN やほかのコンテナのアドレスなら、取得しない。失敗したものは、文字だけで示す。
+
 ### 保存するファイル名
 
 題名の中の `/` や `:` など、ファイル名に使えない文字は `_` に置き換える。長い題名は 200 バイト（日本語でおよそ 66 文字）で切る。
@@ -152,6 +159,7 @@ browser は、画面なしのモードではなく、仮想の画面の上で通
 
 | データ                   | 置き場                                      | 書く側             |
 | ------------------------ | ------------------------------------------- | ------------------ |
+| サムネイル               | api のコンテナの中（永続化しない）          | api                |
 | 動画                     | 保存先（コンテナ内の `/download`）          | worker             |
 | cookie                   | `cookies/<プロファイル名>.txt`              | browser・api・worker |
 | 利用者が追加したサイト   | `cookies/profiles.json`                     | browser            |
@@ -178,7 +186,7 @@ compose は Redis の保存先を指定していない。コンテナを作り�
 | `ytdlp:updater`                  | Hash    | yt-dlp の確認・更新の結果                                    |
 | `ytdlp:auth:profile:<名前>`      | Hash    | プロファイルの失効の印                                       |
 
-ジョブの記録の主な項目: `url`・`options`・`savedir`・`filename`・`output_name`（実際に使う名前）・`failed_count`・`error`・`error_code`（`login_required` / `interrupted`）・`login_url`・`worker_id`。
+ジョブの記録の主な項目: `url`・`options`・`savedir`・`filename`・`output_name`（実際に使う名前）・`failed_count`・`error`・`error_code`（`login_required` / `interrupted`）・`login_url`・`worker_id`・`thumbnail`（元の画像の URL）。
 
 ## 安全面の前提
 

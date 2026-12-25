@@ -42,7 +42,7 @@ def reset() -> None:
 def job(status: str, title: str, url: str, **kw: object) -> dict:
     return {"id": f"{title}-{len(STATE['jobs'])}", "status": status, "title": title, "url": url, "savedir": "",
             "created_at": time.time(), "finished_at": None, "failed_count": 0, "error": "", "error_code": "",
-            "auth_profile": "", **kw}
+            "auth_profile": "", "thumbnail": "", **kw}
 
 
 def fail(message: str) -> web.Response:

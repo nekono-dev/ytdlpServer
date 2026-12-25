@@ -115,14 +115,15 @@ class JobsTest(unittest.TestCase):
         self.jobs = self.m.jobs
 
     def test_take_from_queue_then_commit(self) -> None:
-        self.redis.rpush("ytdlp:queue", '{"id":"j1","url":"u"}')
+        self.redis.rpush("ytdlp:queue", '{"id":"j1","url":"u","thumbnail":"https://i/1"}')
         raw = self.jobs.take_from_queue(self.redis, "w1")
-        self.assertEqual(raw, '{"id":"j1","url":"u"}')
+        self.assertEqual(raw, '{"id":"j1","url":"u","thumbnail":"https://i/1"}')
         self.assertEqual(self.redis.lrange("ytdlp:processing:w1", 0, -1), [raw])
         key = self.jobs.commit_from_processing(
             self.redis, "w1", "j1", json.loads(raw), ttl=100)
         self.assertEqual(key, "ytdlp:jobs:in_progress:j1")
         self.assertEqual(self.redis.hgetall(key)["worker_id"], "w1")
+        self.assertEqual(self.redis.hgetall(key)["thumbnail"], "https://i/1")
         self.assertEqual(self.redis.lrange("ytdlp:processing:w1", 0, -1), [])
 
     def test_take_from_queue_empty_returns_none(self) -> None:

@@ -15,7 +15,11 @@ Cloudflare Tunnel（サーバから Cloudflare へつなぎ、ポートを開け
 1. Cloudflare の Zero Trust の画面で、`Access controls` → `Applications` → `Create new application` → `Self-hosted and private` を選ぶ。
 2. `Add public hostname` で、使うホスト名（例: `dl.example.com`）を指定する。パスは空にして、ホスト名の全体を対象にする。
 3. `Access policies` に、自分のメールアドレスだけを許可する（Allow）ポリシーを加える。
-4. 作成後、アプリケーションの AUD tag（どのアプリケーションへの証明かを示す値）を控える。
+4. 作成後、アプリケーションの AUD tag（どのアプリケーションへの証明かを示す 64 文字の値）を控える。見つからなければ、次のコマンドの `kid=` の後ろの値がそれにあたる。
+
+   ```sh
+   curl -s -o /dev/null -w "%{redirect_url}\n" https://<ホスト名>/ | grep -o "kid=[0-9a-f]*"
+   ```
 
 ## 2. Tunnel をつなぐ
 
@@ -26,7 +30,7 @@ Cloudflare Tunnel（サーバから Cloudflare へつなぎ、ポートを開け
    ```
 
 2. `Networking` → `Tunnels` → 対象の Tunnel → `Routes` で、1 で指定したホスト名の行き先を `http://web:80` にする。
-3. 同じ画面の `Additional application settings` で `Protect with Access` を有効にし、1 のアプリケーションを指定する。Access を通っていない通信を、Tunnel の出口（cloudflared）でも拒否するようになり、1 の設定に漏れがあっても素通しにならない。
+3. 同じ画面の `Additional application settings` → `Access` で `Protect with Access`（Access で保護）を有効にし、チーム名（`<チーム名>.cloudflareaccess.com` の前の部分）と、1 で控えた AUD tag を入れる。Access を通っていない通信を、Tunnel の出口（cloudflared）でも拒否するようになり、1 の設定に漏れがあっても素通しにならない。
 4. `.env` の `BROWSER_UI_URL` を `https://<ホスト名>` にすると、API が返す `login_url` も外から開ける。
 5. 起動する。
 

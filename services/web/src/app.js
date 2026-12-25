@@ -73,7 +73,7 @@ function jobRow(j) {
   const action = !failed ? `<span class="st ${STATUS[j.status]?.[1] ?? "sub"}">${esc(t(STATUS[j.status]?.[0] ?? j.status))}</span>`
     : needsLogin ? `<button class="act go" data-a="loginFor" data-v="${esc(j.id)}">${t("ログイン")}</button>`
       : `<button class="act" data-a="retry" data-v="${esc(j.id)}">${t("再試行")}</button>`;
-  return `<div class="row" data-id="${esc(j.id)}"><div><b>${esc(j.title || j.url)}</b><span class="sub">${esc(meta)}</span>${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;
+  return `<div class="row" data-id="${esc(j.id)}">${j.thumbnail ? `<img class="thumb" src="${esc(j.thumbnail)}" alt="" loading="lazy">` : ""}<div><b>${esc(j.title || j.url)}</b><span class="sub">${esc(meta)}</span>${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;
 }
 const group = (j) => (j.status === "failed" || j.status === "completed" ? j.status : "busy");
 const countOf = (k) => { const c = S.counts, busy = (c.probing || 0) + (c.queued || 0) + (c.in_progress || 0);
@@ -406,6 +406,8 @@ $("app").addEventListener("input", (e) => {
     if (k === "options") for (const b of input.closest("#panel, #main").querySelectorAll("[data-a=quick]")) b.setAttribute("aria-checked", has(input.value, QUICK[b.dataset.v][1]));
   }
 });
+// 読めなかったサムネイルは、壊れた印を出さずに隠す
+$("app").addEventListener("error", (e) => { if (e.target.matches("img.thumb")) e.target.hidden = true; }, true);
 addEventListener("keydown", (e) => {
   if (S.running || e.isComposing) return;
   if (e.key === "Escape" && S.sheet) cancel();

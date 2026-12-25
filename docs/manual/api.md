@@ -68,7 +68,8 @@ curl "http://<IPアドレス>:5000/jobs"
       "id": "jNQXAC9IVRw-ff9ed40d", "status": "completed", "title": "Me at the zoo",
       "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "savedir": "unsorted",
       "created_at": 1798174465.8, "finished_at": 1798174490.2,
-      "failed_count": 0, "error": "", "error_code": "", "auth_profile": ""
+      "failed_count": 0, "error": "", "error_code": "", "auth_profile": "",
+      "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg"
     }
   ]
 }
@@ -82,6 +83,7 @@ curl "http://<IPアドレス>:5000/jobs"
 | error_code   | `login_required`（ログインが必要）・`interrupted`（中断）。それ以外は空                                 |
 | auth_profile | 使ったプロファイル、またはログインが必要なプロファイル                                                  |
 
+- `thumbnail` は、小さくした画像を読むパス。取得する前と、取得できなかったときは空。画像は、ジョブの記録が消えると消える。
 - 新しい順。完了は新しい 100 件だけを返す（件数は全体の数）。
 - 時刻は 1970 年からの秒数。
 - `options` の値は、パスワードを含みうるため返さない。

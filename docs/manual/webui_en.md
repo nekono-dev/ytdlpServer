@@ -20,7 +20,7 @@ The web UI follows your browser's language and appears in Japanese or English. O
 ## Download a video
 
 1. Paste the video URL. The settings of the site that matches the URL appear below it.
-2. Press “Download”. The request is accepted right away, and its progress appears under “Recent”, with the folder name if you set one.
+2. Press “Download”. The request is accepted right away, and its progress appears under “Recent”, with the folder name if you set one, and a thumbnail when one is available.
 
 ### Change the settings for one download
 

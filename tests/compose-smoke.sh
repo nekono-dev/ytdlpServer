@@ -20,6 +20,7 @@ check() {  # check <期待する状態コード> <curl の引数...>
 check 200 http://localhost:8080/
 check 200 https://localhost/
 check 200 http://localhost:8080/jobs
+check 404 http://localhost:8080/jobs/thumbnails/none.jpg
 check 200 http://localhost:8080/login/session
 check 405 http://localhost:8080/download
 check 403 -X POST -H 'Origin: https://other.example' http://localhost:8080/download

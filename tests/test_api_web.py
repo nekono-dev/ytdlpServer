@@ -1,6 +1,7 @@
 """操作画面のための API: サイトの設定、解析を待たない受け付け、状況の一覧。"""
 from __future__ import annotations
 
+import io
 import json
 import tempfile
 import time
@@ -9,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import FakeRedis, load_service
+from PIL import Image
 
 JOB = {"id": "a-1", "url": "https://x.example/1", "options": [], "filename": "題名", "savedir": None}
 NICO = "https://www.nicovideo.jp/watch/sm9"
@@ -290,6 +292,106 @@ class JobsTest(Base):
         self.client.post("/download/retry", json={"ids": ["a"]})
         self.assertEqual(self.redis.hget("ytdlp:jobs:failed:a", "auth_profile"), "niconico")
         self.assertEqual(self.jobs()[0]["status"], "queued")
+
+
+class ThumbnailsTest(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        self.t = self.m.thumbnails
+        self.box = self.m.THUMBNAILS
+        self.box.executor = self.loads = HeldExecutor()
+
+    def image(self, size: tuple[int, int] = (1280, 720), fmt: str = "PNG", mode: str = "RGBA") -> bytes:
+        out = io.BytesIO()
+        Image.new(mode, size, "red").save(out, fmt)
+        return out.getvalue()
+
+    def queue(self, *ids: str) -> None:
+        self.redis.rpush("ytdlp:queue", *(json.dumps({**JOB, "id": i, "thumbnail": f"https://i.example/{i}"}) for i in ids))
+
+    def files(self) -> list[str]:
+        return [p.name for p in self.box.directory.iterdir()]
+
+    def test_small_image_is_served_until_the_record_is_gone(self) -> None:
+        self.queue("a", "b")
+        with mock.patch.object(self.t, "fetch", return_value=self.image()) as fetch:
+            self.assertEqual([j["thumbnail"] for j in self.jobs()], ["", ""], "取得を待たずに返す")
+            self.jobs()
+            self.loads.run()
+            self.assertEqual(fetch.call_count, 2, "同じものを何度も取りに行かない")
+        paths = {j["id"]: j["thumbnail"] for j in self.jobs()}
+        r = self.client.get(paths["a"])
+        self.assertEqual((r.status_code, r.mimetype), (200, "image/jpeg"))
+        self.assertIn("private", r.headers["Cache-Control"])
+        self.assertNotIn("no-cache", r.headers["Cache-Control"])
+        with Image.open(io.BytesIO(r.data)) as image:
+            self.assertEqual(image.size, (320, 180))
+        self.assertEqual(self.client.get("/jobs/thumbnails/..%2Fmain.py").status_code, 404)
+
+        # 状態が進んでも残り、記録が消えたものだけが消える
+        self.redis.delete("ytdlp:queue")
+        for status in ("in_progress", "failed", "completed"):
+            self.redis.hset(f"ytdlp:jobs:{status}:a", mapping={"status": status, "url": "u"})
+            self.box.prune(self.redis)
+            self.assertEqual(self.files(), [paths["a"].rpartition("/")[2]])
+            self.redis.delete(f"ytdlp:jobs:{status}:a")
+        self.box.prune(self.redis)
+        self.assertEqual((self.files(), self.box.names), ([], {}))
+        self.assertEqual(self.client.get(paths["a"]).status_code, 404)
+
+    def test_job_just_taken_from_the_queue_keeps_its_image(self) -> None:
+        self.box.names["a"] = ""
+        self.redis.rpush("ytdlp:processing:w", json.dumps({"id": "a"}), "broken")
+        self.box.prune(self.redis)
+        self.assertIn("a", self.box.names)
+
+    def test_record_gone_while_loading_leaves_no_file(self) -> None:
+        self.queue("a")
+        self.jobs()
+        self.redis.delete("ytdlp:queue")
+        self.box.prune(self.redis)
+        with mock.patch.object(self.t, "fetch", return_value=self.image()):
+            self.loads.run()
+        self.assertEqual(self.files(), [])
+
+    def test_failure_is_not_repeated_and_list_still_works(self) -> None:
+        self.queue("a")
+        with mock.patch.object(self.t, "fetch", return_value=b"<html>") as fetch:
+            for _ in range(2):
+                self.assertEqual(self.jobs()[0]["thumbnail"], "")
+                self.loads.run()
+        self.assertEqual((fetch.call_count, self.files()), (1, []))
+
+    def test_restart_clears_old_images(self) -> None:
+        (self.box.directory / "old.jpg").write_bytes(b"x")
+        self.t.Thumbnails(self.box.directory)
+        self.assertEqual(self.files(), [])
+
+    def test_private_addresses_are_refused(self) -> None:
+        for host in ("127.0.0.1", "192.168.0.1", "[::1]", "169.254.169.254", "172.18.0.2"):
+            with self.assertRaises(ValueError):
+                self.t.fetch(f"http://{host}/a.jpg")
+        with self.assertRaises(ValueError):
+            self.t.fetch("file:///etc/passwd")
+        with self.assertRaises(ValueError):
+            self.t._Redirects().redirect_request(None, None, 302, "", {}, "http://127.0.0.1/")  # noqa: SLF001
+
+    def test_image_formats(self) -> None:
+        for fmt, mode in (("JPEG", "RGB"), ("JPEG", "CMYK"), ("WEBP", "RGB"), ("GIF", "P"), ("PNG", "LA")):
+            with self.subTest(fmt=fmt, mode=mode):
+                self.assertTrue(self.t.shrink(self.image((90, 160), fmt, mode)).startswith(b"\xff\xd8"))
+
+    def test_url_is_chosen_from_probe_result(self) -> None:
+        def pick(*widths: int | None, **kw: object) -> str:
+            return self.t.pick_url({"thumbnails": [{"url": f"https://i/{w}", "width": w} for w in widths], **kw})
+
+        self.assertEqual(pick(1280, 168, 246, 336), "https://i/246", "足りる大きさのうち最も小さいもの")
+        self.assertEqual(pick(100, None, thumbnail="https://i/main"), "https://i/main")
+        self.assertEqual(pick(100, 120), "https://i/120")
+        self.assertEqual((self.t.pick_url({}), self.t.pick_url({"thumbnail": "file:///x"})), ("", ""))
+        out = json.dumps({"id": "v", "title": "t", "webpage_url": "https://x/v", "thumbnail": "https://i/t"})
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out)):
+            self.assertEqual(self.m.function.probe_and_build_jobs("u", [], None, None)[0]["thumbnail"], "https://i/t")
 
 
 if __name__ == "__main__":

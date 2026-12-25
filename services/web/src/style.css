@@ -45,6 +45,7 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 .list > * + * { border-top:1px solid var(--line); }
 .row { width:100%; display:flex; align-items:center; gap:12px; padding:12px 14px; text-align:left; }
 .row > :first-child { flex:1; }
+.row .thumb { flex:none; width:80px; height:45px; border-radius:6px; object-fit:cover; background:var(--line); } .thumb + div { flex:1; }
 .row b { display:block; line-height:1.4; overflow-wrap:anywhere; }
 .row .sub { display:block; overflow-wrap:anywhere; } .row .sub .err, .row .sub .done { display:inline; }
 .list button.row { border-width:0; border-radius:0; min-height:68px; } .list button.row + button.row { border-top-width:1px; }

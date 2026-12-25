@@ -94,6 +94,7 @@ def commit_from_processing(
         "failed_count": _to_str(job.get("failed_count") or 0),
         "filename": _to_str(job.get("filename") or job_id),
         "auth_profile": _to_str(job.get("auth_profile") or ""),
+        "thumbnail": _to_str(job.get("thumbnail") or ""),
         "worker_id": worker_id,
         "started_at": _to_str(time.time()),
     }

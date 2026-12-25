@@ -7,6 +7,7 @@ import unicodedata
 import uuid
 
 import cookies
+from thumbnails import pick_url
 from ytdlp_options import with_youtube_defaults, without_flag
 
 INVALID_FS_CHARS = re.compile(r'[\\/¥:*?"<>|]')
@@ -114,6 +115,10 @@ def probe_and_build_jobs(
         job: dict = {"options": options, "savedir": savedir}
         if auth_profile:
             job["auth_profile"] = auth_profile
+
+        thumbnail = pick_url(entry)
+        if thumbnail:
+            job["thumbnail"] = thumbnail
 
         template_context = dict(entry)
         template_context["id"] = fallback_id

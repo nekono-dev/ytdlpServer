@@ -10,7 +10,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 import redis
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request, send_from_directory
 from waitress import serve
 
 import cookies
@@ -18,6 +18,7 @@ import function
 import intakes
 import job_status
 import site_settings
+import thumbnails
 from ytdlp_options import check_options, check_url
 
 app = Flask(__name__)
@@ -31,6 +32,7 @@ PORT = int(os.environ.get("PORT", "5000"))
 # 解析を待たない依頼 ("async": true) を、同時に解析する数
 INTAKE_WORKERS = int(os.environ.get("INTAKE_WORKERS", "2"))
 EXECUTOR = ThreadPoolExecutor(max_workers=INTAKE_WORKERS, thread_name_prefix="intake")
+THUMBNAILS = thumbnails.Thumbnails()
 # 予約の一覧の先頭を取り出す処理どうしが重ならないようにする (取り出すのは api のプロセスだけ)
 REQUESTS_LOCK = threading.Lock()
 
@@ -654,10 +656,23 @@ def get_jobs() -> tuple[dict, int]:
     if redis_client is None:
         return jsonify({"message": "Redis not available."}), 500
     try:
-        return jsonify(job_status.list_jobs(redis_client)), 200
+        result = job_status.list_jobs(redis_client)
+        for job in result["jobs"]:
+            # 動画サイトの URL は返さず、小さくして保存したものの URL に変える
+            job["thumbnail"] = THUMBNAILS.path(job["id"], job["thumbnail"])
+        return jsonify(result), 200
     except Exception as e:
         print("ERROR: failed to list jobs:", e)
         return jsonify({"message": "Internal server error."}), 500
+
+
+@app.route("/jobs/thumbnails/<name>", methods=["GET"])
+def get_thumbnail(name: str) -> Response:
+    # 名前は 1 枚ごとに違うので、ブラウザに持たせておける
+    response = send_from_directory(THUMBNAILS.directory, name, max_age=7 * 24 * 3600)
+    response.cache_control.public = False
+    response.cache_control.private = True
+    return response
 
 
 # ---- サイトの設定 (画面が読んで /download に入れる。直接の呼び出しには適用しない) ----
@@ -713,5 +728,7 @@ if __name__ == "__main__":
     interrupted = intakes.recover(redis_client) if redis_client else 0
     if interrupted:
         print("WARNING: marked interrupted requests as failed:", interrupted)
+    if redis_client:
+        threading.Thread(target=THUMBNAILS.prune_forever, args=(redis_client,), daemon=True).start()
     print("INFO: Start ytdlpServer port:", PORT)
     serve(app, host="0.0.0.0", port=PORT)

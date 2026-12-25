@@ -92,7 +92,9 @@ API のパスを変えないので、443 番や Tunnel のホスト名で今 API
 
 ### 8. 状況の一覧は `GET /jobs` で返す
 
-`{"jobs": [...], "counts": {...}}` を返す。1 件は `id`・`status`（`probing`・`queued`・`in_progress`・`failed`・`completed`）・`title`・`url`・`savedir`・`created_at`・`finished_at`・`failed_count`・`error`・`error_code`・`auth_profile`。
+`{"jobs": [...], "counts": {...}}` を返す。1 件は `id`・`status`（`probing`・`queued`・`in_progress`・`failed`・`completed`）・`title`・`url`・`savedir`・`created_at`・`finished_at`・`failed_count`・`error`・`error_code`・`auth_profile`・`thumbnail`。
+
+`thumbnail` は、api が小さくしてコンテナの中に置いた画像のパス。一覧に出たときに裏で取得し、Redis の記録が消えたら消す。画面から動画サイトの画像を直接読むと、期限切れや外部からの表示の拒否で出ないことがあるため採らない。
 
 失敗の記録のうち、失敗回数が 0 でログイン待ちでないもの（再試行を指示した直後や、停止で中断したもの）は、すぐに再び実行されるため `queued` として返す。
 
