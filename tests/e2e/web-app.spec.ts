@@ -210,7 +210,9 @@ test.describe("状況", () => {
     await tab(page, "jobs")
     const rows = page.locator("[data-live=status] .list .row")
     await expect(rows.nth(0).locator("img")).toBeVisible()
-    expect(await rows.nth(0).locator("img").boundingBox()).toMatchObject({ width: 80, height: 45 })
+    // 一覧は描き直されるため、要素をつかんだまま測らない
+    await expect(rows.nth(0).locator("img")).toHaveCSS("width", "80px")
+    await expect(rows.nth(0).locator("img")).toHaveCSS("height", "45px")
     await expect(rows.nth(1).locator("img")).toBeHidden()
     await expect(rows.nth(2).locator("img")).toHaveCount(0)
     for (const i of [0, 1, 2]) await expect(rows.nth(i).locator("a")).toBeVisible()
