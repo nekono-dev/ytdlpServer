@@ -7,6 +7,7 @@ const REASONS = [
   [/Option (\S+) requires a value/, "$1 には値が必要です。"],
   [/Option (\S+) is written in an unsupported form/, "$1 は、値との間を空白で区切って書いてください。"],
   [/does not belong to any option/, "オプションに余分な語があります。値に空白は使えません。"],
+  [/Domain '(.*)' is not a host name/, "「$1」はドメインの形ではありません。example.com のように書いてください。"],
   [/savedir must not be/, "保存先に「.」と「..」は使えません。"],
 ];
 function translate(message) {

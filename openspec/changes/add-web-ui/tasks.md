@@ -9,25 +9,25 @@
 
 ## 2. サイトの設定の API
 
-- [ ] 2.1 `settings/sites.json` の読み書きと `GET /settings`・`PUT`・`DELETE` を作る。仕様 `site-settings` の一覧・保存・検査を `tests/test_api.py` で確かめる
-- [ ] 2.2 `docs/manual/api.md` に追記し、書いた例の要求と応答がテストと一致することを確かめる
+- [x] 2.1 `settings/sites.json` の読み書きと `GET /settings`・`PUT`・`DELETE` を作る。仕様 `site-settings` の一覧・保存・検査を `tests/test_api.py` で確かめる
+- [x] 2.2 `docs/manual/api.md` に追記し、書いた例の要求と応答がテストと一致することを確かめる
 
 ## 3. 受け付けと状況の API
 
-- [ ] 3.1 `"async": true` の受け付けを `/download` に作る。すぐに 202 が返ること、成功・失敗・ログイン要求・api の再起動の後の記録、`async` 無しの応答が変わらないことを単体テストで確かめる
-- [ ] 3.2 `/download/scheduled` と `/download/retry` を受け付けの記録に対応させ、仕様「受け付けの再試行」を単体テストで確かめる
-- [ ] 3.3 `GET /jobs` を作り、各状態、完了の 100 件の上限、オプションの値が含まれないことを単体テストで確かめる
-- [ ] 3.4 `docs/manual/api.md` と `docs/architecture.md` の Redis のキーの表に追記し、実装のキー名と一致することを確かめる
+- [x] 3.1 `"async": true` の受け付けを `/download` に作る。すぐに 202 が返ること、成功・失敗・ログイン要求・api の再起動の後の記録、`async` 無しの応答が変わらないことを単体テストで確かめる
+- [x] 3.2 `/download/scheduled` と `/download/retry` を受け付けの記録に対応させ、仕様「受け付けの再試行」を単体テストで確かめる
+- [x] 3.3 `GET /jobs` を作り、各状態、完了の 100 件の上限、オプションの値が含まれないことを単体テストで確かめる
+- [x] 3.4 `docs/manual/api.md` と `docs/architecture.md` の Redis のキーの表に追記し、実装のキー名と一致することを確かめる
 
 ## 4. 入口
 
-- [ ] 4.1 `services/web` の Dockerfile と nginx の設定（HTTP と自己署名の HTTPS）を作り、`services/nginx` を消す。`nginx -t` が通り、別の `Origin` の要求と WebSocket が 403、`Origin` 無しの POST が通ることを、起動したコンテナへの curl で確かめる
-- [ ] 4.2 3 つの compose を改め（`web` の追加、browser のポートの廃止、`settings/` の追加、`.gitignore`）、3 つとも `docker compose build` が通ることを確かめる
-- [ ] 4.3 browser から画面の配信と `index.html` を取り除き、残るテスト（制御 API）が通ることを確かめる
-- [ ] 4.4 `README.md`・`docs/architecture.md`・`docs/development.md`・`docs/manual/` を新しい画面と入口に合わせ、Access を必須とする Tunnel の手順とサービストークンの使い方を書く。文書のリンクが切れていないことを確かめる
+- [x] 4.1 `services/web` の Dockerfile と nginx の設定（HTTP と自己署名の HTTPS）を作り、`services/nginx` を消す。`nginx -t` が通り、別の `Origin` の要求と WebSocket が 403、`Origin` 無しの POST が通ることを、起動したコンテナへの curl で確かめる
+- [x] 4.2 3 つの compose を改め（`web` の追加、browser のポートの廃止、`settings/` の追加、`.gitignore`）、3 つとも `docker compose build` が通ることを確かめる
+- [x] 4.3 browser から画面の配信と `index.html` を取り除き、残るテスト（制御 API）が通ることを確かめる
+- [x] 4.4 `README.md`・`docs/architecture.md`・`docs/development.md`・`docs/manual/` を新しい画面と入口に合わせ、Access を必須とする Tunnel の手順とサービストークンの使い方を書く。文書のリンクが切れていないことを確かめる
 
 ## 5. 全体の確認
 
-- [ ] 5.1 検証サーバで 3 つの構成を起動し、画面から実際の動画 1 本の依頼・完了、設定の保存、後で実行、再起動後に設定が残ることを確かめる
+- [x] 5.1 検証サーバで 3 つの構成を起動し、画面から実際の動画 1 本の依頼・完了、設定の保存、後で実行、再起動後に設定が残ることを確かめる
 - [ ] 5.2 利用者が、普段のスマートフォンで、スワイプ、パスワードマネージャの自動入力、ログインから保存までを確かめる
 - [ ] 5.3 利用者が、Tunnel と Access を設定した環境で、許した相手だけが使えることと、ログイン中の画面が映ることを確かめる

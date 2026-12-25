@@ -14,7 +14,27 @@ import redis as redis_module
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "function", "cookies", "session", "browser", "netscape",
-    "jobs", "updater", "dispatcher", "backends", "ytdlp_options")
+    "jobs", "updater", "dispatcher", "backends", "ytdlp_options",
+    "intakes", "job_status", "site_settings")
+
+
+class FakePipeline:
+    """操作をためて、execute で順に実行する。"""
+
+    def __init__(self, client: FakeRedis) -> None:
+        self.client = client
+        self.calls: list[tuple] = []
+
+    def __getattr__(self, name: str) -> object:
+        getattr(self.client, name)  # 無い操作は、ここで分かるようにする
+        return lambda *a, **kw: self.calls.append((name, a, kw))
+
+    def reset(self) -> None:
+        self.calls = []
+
+    def execute(self) -> list:
+        calls, self.calls = self.calls, []
+        return [getattr(self.client, name)(*a, **kw) for name, a, kw in calls]
 
 
 class FakeRedis:
@@ -44,6 +64,12 @@ class FakeRedis:
 
     def hget(self, key: str, field: str) -> str | None:
         return self.hashes.get(key, {}).get(field)
+
+    def hmget(self, key: str, fields: tuple[str, ...]) -> list[str | None]:
+        return [self.hashes.get(key, {}).get(f) for f in fields]
+
+    def pipeline(self, transaction: bool = True) -> FakePipeline:  # noqa: ARG002, FBT001, FBT002
+        return FakePipeline(self)
 
     def hgetall(self, key: str) -> dict[str, str]:
         return dict(self.hashes.get(key, {}))
@@ -121,6 +147,10 @@ class FakeRedis:
             self.lists.pop(key, None)
         return v
 
+    def lindex(self, key: str, index: int) -> str | None:
+        lst = self.lists.get(key, [])
+        return lst[index] if index < len(lst) else None
+
     def llen(self, key: str) -> int:
         return len(self.lists.get(key, []))
 
@@ -156,6 +186,7 @@ def load_service(service_dir: str, cookie_dir: str | None = None,
                  fake_redis: FakeRedis | None = None) -> object:
     """services/ 配下の api / worker / browser の main モジュールを新規に読み込んで返す。"""
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
+    os.environ["SETTINGS_DIR"] = tempfile.mkdtemp(prefix="settings-test-")
     os.environ.setdefault("DEBUG", "1")  # API は Redis 無しでも起動できるようにする
     for n in _NAMES:
         sys.modules.pop(n, None)

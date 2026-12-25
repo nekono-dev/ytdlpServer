@@ -7,19 +7,19 @@
 ```text
 .
 ├── docker-compose.yml             基本構成（HTTP）
-├── docker-compose.nginx.yml       HTTPS（nginx）の構成
+├── docker-compose.nginx.yml       HTTPS の構成
 ├── docker-compose.cloudflare.yml  Cloudflare Tunnel の構成
 ├── services/
 │   ├── api/                       API サーバ
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新
 │   ├── browser/                   ログイン用ブラウザ
-│   ├── nginx/                     HTTPS の中継
-│   ├── web/                       操作画面（作成中。まだどの構成からも配信していない）
+│   ├── web/                       操作画面と入口（nginx）
 │   └── common/                    api・worker・browser で共有するコード
 ├── tests/                         単体テスト。e2e/ は操作画面のテスト
 ├── docs/                          文書
 ├── openspec/                      変更の計画（作業用。恒久的な説明は docs/ に置く）
-└── cookies/                       cookie の保存先（起動後にできる。コミットしない）
+├── cookies/                       cookie の保存先（起動後にできる。コミットしない）
+└── settings/                      サイトの設定（同上）
 ```
 
 `services/api`・`worker`・`browser` は、どれも `Dockerfile`・`requirements.txt`・`src/` を持つ。主なファイルは次のとおり。
@@ -28,30 +28,33 @@
 | ------------------------------- | ------------------------------------------------ |
 | `api/src/main.py`               | HTTP の入口                                      |
 | `api/src/function.py`           | URL の解析とジョブの組み立て                     |
+| `api/src/intakes.py`            | 解析を待たない受け付けの記録                     |
+| `api/src/job_status.py`         | 状況の一覧の組み立て                             |
+| `api/src/site_settings.py`      | サイトの設定の読み書き                           |
 | `worker/src/dispatcher.py`      | worker の起動の判断                              |
 | `worker/src/backends.py`        | worker コンテナの起動・停止                      |
 | `worker/src/main.py`            | worker 本体                                      |
 | `worker/src/jobs.py`            | ジョブの取り出し・状態の変更・異常終了の後始末   |
 | `worker/src/function.py`        | yt-dlp の実行と保存先の決定                      |
 | `worker/src/updater.py`         | yt-dlp の更新。api のイメージを作るときにも使う  |
-| `browser/src/main.py`           | 操作画面の HTTP と WebSocket の入口              |
+| `browser/src/main.py`           | ログイン操作の HTTP と WebSocket の入口          |
 | `browser/src/session.py`        | ログイン操作の開始・保存・時間切れ               |
 | `browser/src/browser.py`        | Chromium の起動、画面の配信、入力                |
 | `browser/src/netscape.py`       | cookie の絞り込みと形式の変換                    |
-| `browser/src/index.html`        | cookie 保存用の画面                              |
+| `web/nginx/default.conf`        | 入口の行き先と、別のサイトからの操作の拒否       |
 | `web/src/app.js`                | 操作画面。タブ、サイトの編集、下から開く欄       |
 | `web/src/login.js`              | 操作画面のうち、ログイン中の画面                 |
 | `web/src/gesture.js`            | スワイプと、ブラウザの戻る操作                   |
 | `web/src/api.js`                | サーバの呼び出し                                 |
 
 - イメージの中では、`common/` と各 `src/` の中身が同じ場所（`/workspace`）に置かれる。`common/` のファイルを各 `src/` に複製しない（テストで検査している）。
-- イメージを作るときの基準の場所（ビルドコンテキスト）は、nginx 以外はリポジトリの直下。単体で作る場合は `docker build -f services/api/Dockerfile .` のようにする。
+- イメージを作るときの基準の場所（ビルドコンテキスト）は、web 以外はリポジトリの直下。単体で作る場合は `docker build -f services/api/Dockerfile .` のようにする。
 
 ## 動かす
 
 ```sh
 docker compose up -d --build
-docker compose logs -f api dispatcher browser
+docker compose logs -f web api dispatcher browser
 ```
 
 コードを変えたら、もう一度 `up -d --build` を実行する。
@@ -73,17 +76,17 @@ npm run test:e2e
 | ファイル                                         | 対象                                              |
 | ------------------------------------------------ | ------------------------------------------------- |
 | `test_api.py`                                    | API の入口                                        |
+| `test_api_web.py`                                | 画面のための API（設定・受け付け・状況）          |
 | `test_cookies.py`                                | `common/` の cookie 処理、複製が無いことの検査    |
 | `test_options.py`                                | 使えるオプションの検査、使い方の一覧との一致      |
 | `test_worker.py`・`test_worker_runtime.py`       | ジョブの実行・記録・停止・保存先                  |
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
-| `test_browser.py`                                | ログイン操作、入力の変換、操作画面の入口          |
-| `e2e/browser-server.spec.ts`                     | cookie 保存用の画面                               |
+| `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
 | `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
 
 操作画面だけを見るときは、`.venv/bin/python tests/e2e/fake_web.py` を実行して `http://127.0.0.1:18081/` を開く。
-push すると、GitHub Actions で同じテストが動く。compose での起動は自動テストに含まれないため、`Dockerfile` や compose を変えたときは、3 つの構成すべてで `docker compose -f <ファイル> build` を確かめる。
+push すると、GitHub Actions で同じテストが動く。compose での起動と nginx の設定は自動テストに含まれないため、`Dockerfile`・compose・`web/nginx` を変えたときは、3 つの構成すべてで `docker compose -f <ファイル> build` を確かめる。
 
 ## 変更の進め方
 

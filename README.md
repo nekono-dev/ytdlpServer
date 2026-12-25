@@ -1,12 +1,13 @@
 # ytdlp Server
 
-ネットワーク内から yt-dlp を実行する API サーバ。URL を POST すると動画をダウンロードして保存する。
+ネットワーク内のサーバで yt-dlp を実行し、動画をダウンロードして保存する。ブラウザの画面と API のどちらからでも使える。
 
+- サイトごとにオプションや保存先を決めておくと、画面から URL を送るだけで使われる。
 - 複数の要求を順番に（設定により同時に）処理し、失敗したものは自動で再試行する。
 - ログインが必要なサイトは、サーバ上のブラウザでログインした cookie を使って取得する。
 - yt-dlp は自動で最新版に更新される。
 
-> **注意**: API に認証は無い。LAN の中だけで使う（[公開範囲](docs/manual/operation.md#公開範囲)）。
+> **注意**: 画面にも API にも認証は無い。LAN の中だけで使う（[公開範囲](docs/manual/operation.md#公開範囲)）。外部から使うときは、Cloudflare Access で利用者を必ず制限する（[手順](docs/manual/cloudflare.md)）。
 
 ## すぐに試す
 
@@ -19,7 +20,7 @@ Docker と docker-compose が必要（[導入](docs/manual/install.md)）。
    docker-compose up -d --build
    ```
 
-3. 動画の URL を送る。
+3. ブラウザで `http://<IPアドレス>:8080/` を開き、動画の URL を送る（[画面で操作する](docs/manual/webui.md)）。API なら次のとおり。
 
    ```sh
    curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/download" \

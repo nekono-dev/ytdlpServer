@@ -1,4 +1,4 @@
-"""操作ページの E2E 用。実ブラウザの代わりに偽のブラウザで、制御 API を起動する。
+"""操作画面の E2E 用。実ブラウザの代わりに偽のブラウザをつないだ制御 API (fake_web.py が `/login` に載せる)。
 
 `/test/*` はテスト専用。偽のブラウザの振る舞いを変え、受け取った入力を読み出す。
 """
@@ -15,8 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aiohttp import web
 from helpers import load_service
 from test_browser import FakeBrowser, reset_fake
-
-PORT = 18080
 
 
 class ScriptedBrowser(FakeBrowser):
@@ -68,11 +66,3 @@ def create_fake_app() -> web.Application:
     app = module.create_app(manager)
     app.add_routes([web.post("/test/config", configure), web.get("/test/inputs", inputs), web.post("/test/move", move)])
     return app
-
-
-def main() -> None:
-    web.run_app(create_fake_app(), host="127.0.0.1", port=PORT, print=None)
-
-
-if __name__ == "__main__":
-    main()

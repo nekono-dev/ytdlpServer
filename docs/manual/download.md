@@ -1,8 +1,8 @@
-# 動画をダウンロードする
+# API でダウンロードする
 
 [使い方の目次](README.md)
 
-`/download` に POST する。
+`/download` に POST する。ブラウザから使う場合は[画面で操作する](webui.md)を参照。
 
 ```sh
 curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/download" \
@@ -102,6 +102,6 @@ curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/d
   -d '{"ids": ["<ジョブ id>"]}'
 ```
 
-- ジョブ id は、Redis Insight で見える失敗ジョブのキー `ytdlp:jobs:failed:<ジョブ id>` の末尾。
+- ジョブ id は、[状況の一覧](api.md#状況の一覧)（`GET /jobs`）の `id`。
 - 応答の `count` は、再試行の対象に戻した件数。失敗ジョブに無い id は無視される。
 - ログイン待ちのジョブは、cookie を更新するまで実行されない。

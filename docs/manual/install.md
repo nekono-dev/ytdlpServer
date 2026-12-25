@@ -40,16 +40,18 @@ sudo mount -a
 
 用途に応じて、使う compose ファイルを 1 つ選ぶ。以降の手順の `<ファイル>` に、選んだファイル名を指定する。
 
-| 構成              | `<ファイル>`                    | API の URL                          |
-| ----------------- | ------------------------------- | ----------------------------------- |
-| HTTP（基本）      | `docker-compose.yml`            | `http://<IPアドレス>:5000/download` |
-| HTTPS（nginx）    | `docker-compose.nginx.yml`      | `https://<IPアドレス>/download`     |
-| Cloudflare Tunnel | `docker-compose.cloudflare.yml` | Cloudflare で設定したホスト名       |
+| 構成              | `<ファイル>`                    | 画面の URL                                            | API の URL                          |
+| ----------------- | ------------------------------- | ----------------------------------------------------- | ----------------------------------- |
+| HTTP（基本）      | `docker-compose.yml`            | `http://<IPアドレス>:8080/`                           | `http://<IPアドレス>:5000/download` |
+| HTTPS（nginx）    | `docker-compose.nginx.yml`      | `https://<IPアドレス>/`、`http://<IPアドレス>:8080/`  | `https://<IPアドレス>/download`     |
+| Cloudflare Tunnel | `docker-compose.cloudflare.yml` | Cloudflare で設定したホスト名、`http://<IPアドレス>:8080/` | 同左の `/download`             |
+
+どの構成でも、API は画面と同じホスト名とポートの `/download` などでも呼べる。
 
 - HTTPS（nginx）は自己署名証明書を使う。
-- Cloudflare Tunnel は、ファイル内の `<YOUR_CLOUDFLARE_TUNNEL_TOKEN>` をトークンに書き換える。LAN 向けの 5000 番も公開されたままになる。
+- Cloudflare Tunnel は、起動する前に[外部から使う](cloudflare.md)の手順で Access を設定する。LAN 向けの 5000 番と 8080 番も公開されたままになる。
 
-> **注意**: API とログイン画面には認証が無い。Cloudflare Tunnel を使う場合は、Cloudflare Access などで利用者を必ず制限する。詳しくは[公開範囲](operation.md#公開範囲)。
+> **注意**: 画面と API には認証が無い。Cloudflare Tunnel を使う場合は、Cloudflare Access で利用者を必ず制限する。詳しくは[公開範囲](operation.md#公開範囲)。
 
 ## 1. Docker をインストールする
 
@@ -84,6 +86,8 @@ dispatcher:
 docker-compose -f <ファイル> up -d --build
 ```
 
+操作画面が無かった版から更新するときは、`--remove-orphans` も付ける。使わなくなったコンテナ（`nginx`）が残り、443 番がふさがるのを防ぐ。
+
 同時に動く worker の最大数は `WORKER_MAX`（既定 1）で指定する。
 
 ```sh
@@ -96,7 +100,7 @@ WORKER_MAX=4 docker-compose -f <ファイル> up -d --build
 docker-compose -f <ファイル> ps
 ```
 
-全サービスが `Up` になっていることを確認する。  
+全サービスが `Up` になっていることを確認し、ブラウザで画面の URL を開く。  
 `405` が返れば API は動作している（HTTPS の場合は URL を `https://...` にし、`-k` を付ける）。
 
 ```sh
@@ -105,4 +109,4 @@ curl -s -o /dev/null -w "%{http_code}\n" http://<IPアドレス>:5000/download
 
 Redis のキューは `http://<IPアドレス>:5540`（Redis Insight）で確認できる。
 
-次は[動画をダウンロードする](download.md)。設定できる項目は[運用と設定](operation.md)を参照。
+次は[画面で操作する](webui.md)、または [API でダウンロードする](download.md)。設定できる項目は[運用と設定](operation.md)を参照。
