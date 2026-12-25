@@ -34,7 +34,7 @@ class Config:
     def __init__(self) -> None:
         self.redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379")
         self.retry_count = _env_int("RETRY_COUNT", 5)
-        self.redis_ttl = _env_int("REDIS_TTL", 7 * 24 * 60 * 60)
+        self.redis_ttl = _env_int("REDIS_TTL", 30 * 24 * 60 * 60)
         self.worker_max = _env_int("WORKER_MAX", 1)
         self.scan_interval = _env_int("DISPATCH_SCAN_INTERVAL", 30)
         self.lease_ttl = _env_int("LEASE_TTL", 60)

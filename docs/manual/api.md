@@ -12,6 +12,8 @@
 | POST     | `/download/scheduled` | 保存した要求を実行する。`count` に件数か `"all"`（省略時は全件）。本文は省略できない（全件なら `{}`） |
 | POST     | `/download/retry`     | 失敗したジョブを再試行の対象に戻す。`ids` で対象を絞れる（本文は省略可） |
 | GET      | `/jobs`               | [状況の一覧](#状況の一覧)                                              |
+| DELETE   | `/jobs/<id>`          | 完了か失敗の[記録を消す](#記録を消す)                                  |
+| DELETE   | `/jobs?status=completed` | 完了の[記録をすべて消す](#記録を消す)                               |
 | GET      | `/auth/profiles`      | cookie を保存済みのプロファイルの一覧                                  |
 | GET      | `/settings`           | [サイトの設定](#サイトの設定)の一覧                                    |
 | PUT      | `/settings/default`   | 既定の設定を保存する                                                   |
@@ -71,13 +73,15 @@ curl "http://<IPアドレス>:5000/jobs"
       "failed_count": 0, "error": "", "error_code": "", "auth_profile": "",
       "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg"
     }
-  ]
+  ],
+  "ttl": 2592000
 }
 ```
 
 | 項目         | 内容                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------- |
 | counts       | 状態ごとの件数                                                                                          |
+| ttl          | 記録を残す秒数（[`REDIS_TTL`](operation.md#設定)）                                                      |
 | status       | `probing`（解析中）・`queued`（待機中）・`in_progress`（実行中）・`failed`（失敗）・`completed`（完了） |
 | error        | 失敗の理由。yt-dlp の `ERROR:` の行だけを短くしたもの                                                   |
 | error_code   | `login_required`（ログインが必要）・`interrupted`（中断）。それ以外は空                                 |
@@ -87,6 +91,26 @@ curl "http://<IPアドレス>:5000/jobs"
 - 新しい順。完了は新しい 100 件だけを返す（件数は全体の数）。
 - 時刻は 1970 年からの秒数。
 - `options` の値は、パスワードを含みうるため返さない。
+
+## 記録を消す
+
+完了か失敗の記録を、期限を待たずに消す。保存した動画は消えない。
+
+```sh
+curl -X DELETE "http://<IPアドレス>:5000/jobs/jNQXAC9IVRw-ff9ed40d"
+curl -X DELETE "http://<IPアドレス>:5000/jobs?status=completed"
+```
+
+| 状況                                         | ステータス | 本文                                        |
+| -------------------------------------------- | ---------- | ------------------------------------------- |
+| 消した                                       | 200        | `message`（すべて消すときは、件数の `count` も） |
+| `/jobs` に `status=completed` が付いていない | 400        | `message`。何も消えない                     |
+| 記録が無い                                   | 404        | `message`                                   |
+| 解析中・待機中・実行中                       | 409        | `message`。何も変わらない                   |
+
+- `<id>` は、状況の一覧の `id`。`/` などの記号を含むときは、URL 用に変換する（`/` は `%2F`）。
+- 自動の再試行を待っている失敗を消すと、再試行もされない。
+- 「すべて消す」は、一覧に出ない 100 件より古い完了も対象にする。
 
 ## サイトの設定
 

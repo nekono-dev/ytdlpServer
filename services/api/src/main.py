@@ -666,6 +666,37 @@ def get_jobs() -> tuple[dict, int]:
         return jsonify({"message": "Internal server error."}), 500
 
 
+@app.route("/jobs", methods=["DELETE"])
+def delete_completed_jobs() -> tuple[dict, int]:
+    # 対象を必ず書かせる。id を付け忘れた呼び出しで、すべてが消えるのを防ぐ
+    if request.args.get("status") != "completed":
+        return jsonify({"message": "status must be completed."}), 400
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
+    try:
+        count = job_status.remove_completed(redis_client)
+    except Exception as e:
+        print("ERROR: failed to remove completed jobs:", e)
+        return jsonify({"message": "Internal server error."}), 500
+    return jsonify({"message": "Removed.", "count": count}), 200
+
+
+@app.route("/jobs/<path:job_id>", methods=["DELETE"])
+def delete_job(job_id: str) -> tuple[dict, int]:
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
+    try:
+        removed = job_status.remove(redis_client, job_id)
+    except Exception as e:
+        print("ERROR: failed to remove job:", job_id, e)
+        return jsonify({"message": "Internal server error."}), 500
+    if removed is None:
+        return jsonify({"message": "No such job."}), 404
+    if not removed:
+        return jsonify({"message": "The job is not finished."}), 409
+    return jsonify({"message": "Removed."}), 200
+
+
 @app.route("/jobs/thumbnails/<name>", methods=["GET"])
 def get_thumbnail(name: str) -> Response:
     # 名前は 1 枚ごとに違うので、ブラウザに持たせておける

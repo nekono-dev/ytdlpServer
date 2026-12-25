@@ -62,6 +62,8 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 
 画面は、組み立ての工程が無い素の HTML・CSS・JavaScript（[services/web/src](../services/web/src)）。サイトの設定は画面が URL に当てはめ、`/download` の項目に入れて送る。api が自動で当てはめないのは、送る前に内容を見せるためと、API を直接呼ぶ人の結果を変えないため。
 
+画面は、端末にアプリとしてインストールできる（PWA）。名前とアイコンは `manifest.json` で示す。Service Worker（ページの裏で通信を代行し、画面を端末に保存する仕組み）は置かない。サーバにつながらないと使えない画面なので利点が小さく、古い画面が残ることや、Cloudflare Access の認証画面へ正しく移れないことの元になるため。
+
 ## ダウンロードの流れ
 
 ```mermaid
@@ -122,6 +124,13 @@ stateDiagram-v2
 - ログインが必要で失敗したジョブは、cookie が更新されるまで再試行しない。
 - 停止の指示で中断したジョブは、失敗回数に数えない。
 
+### 記録を消すとき
+
+- 消せるのは、一覧で完了か失敗と出るものだけ。画面と API の答えがずれないよう、一覧と同じ判定を使う。
+- 失敗の記録は、worker が再試行のために同時に取り出すことがある。worker は記録の名前を変える操作で取り出し、api は 1 回の削除で消すため、どちらか一方だけが成功する。実行中の記録は消えない。
+- そのジョブのファイル名の予約も解く。残すと、同じ動画を送り直したときに番号が付く。
+- 画面の「取り消す」は、サーバへ送るのを 6 秒遅らせて実現する。画面が隠れるときは、すぐに送る。
+
 ### worker が途中で落ちたとき
 
 worker は動いている間、有効期限付きの印（リース、60 秒）を Redis に置いて更新し続ける。印が消えたジョブは「実行する worker がいなくなった」とみなし、dispatcher が失敗として記録して再試行へ回す（失敗回数に数える）。
@@ -173,11 +182,11 @@ compose は Redis の保存先を指定していない。コンテナを作り�
 
 | キー                             | 型      | 内容                                                         |
 | -------------------------------- | ------- | ------------------------------------------------------------ |
-| `ytdlp:intakes:<id>`             | Hash    | 受け付けの記録。`probing`（解析中）か `failed`（解析の失敗）。解析に成功すると消える。失敗は 7 日で消える |
+| `ytdlp:intakes:<id>`             | Hash    | 受け付けの記録。`probing`（解析中）か `failed`（解析の失敗）。解析に成功すると消える。失敗は 30 日で消える |
 | `ytdlp:queue`                    | List    | 実行待ちのジョブ（JSON）                                     |
 | `ytdlp:queue:dead`               | List    | 読めなかったジョブ                                           |
 | `ytdlp:processing:<worker>`      | List    | 取り出した直後のジョブ                                       |
-| `ytdlp:jobs:<状態>:<ジョブ id>`  | Hash    | ジョブの記録。状態が変わるとキーごと移る。7 日で消える       |
+| `ytdlp:jobs:<状態>:<ジョブ id>`  | Hash    | ジョブの記録。状態が変わるとキーごと移る。30 日で消える      |
 | `ytdlp:workers:<worker>`         | String  | worker が動いている印（リース）                              |
 | `ytdlp:names:<ハッシュ>`         | String  | 保存するファイル名の予約                                     |
 | `ytdlp:requests`                 | List    | `/schedule` の予約                                           |
@@ -185,6 +194,8 @@ compose は Redis の保存先を指定していない。コンテナを作り�
 | `ytdlp:events`                   | Pub/Sub | dispatcher への通知（`queued`・`check_update`）              |
 | `ytdlp:updater`                  | Hash    | yt-dlp の確認・更新の結果                                    |
 | `ytdlp:auth:profile:<名前>`      | Hash    | プロファイルの失効の印                                       |
+
+記録の期限は `REDIS_TTL`（既定は 30 日）で、api と dispatcher に同じ値を渡す。worker は dispatcher の環境を引き継ぐ。
 
 ジョブの記録の主な項目: `url`・`options`・`savedir`・`filename`・`output_name`（実際に使う名前）・`failed_count`・`error`・`error_code`（`login_required` / `interrupted`）・`login_url`・`worker_id`・`thumbnail`（元の画像の URL）。
 
