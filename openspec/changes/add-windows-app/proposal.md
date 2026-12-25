@@ -1,0 +1,43 @@
+# Proposal
+
+## Why
+
+ytdlp Server は Docker と Linux を前提にしており、Windows PC だけでは使えない。Windows で常駐する 1 つのアプリとして動かし、Docker を用意しなくても LAN の端末から使えるようにする。
+
+## What Changes
+
+- Windows 用のアプリ（exe 一式）を設ける。操作画面・API・ダウンロードの実行・ログイン用ブラウザの操作を、1 つのアプリと 1 つのポートで提供する。Docker・Redis・nginx・Python の導入は要らない。
+- サインインすると自動で起動し、通知領域（タスクバー右端）のアイコンから、画面を開く・設定・再起動・終了ができる。
+- yt-dlp は同梱も自動取得もしない。利用者が用意した `yt-dlp.exe` のパスを設定ファイルに書く。ffmpeg と deno も同じ扱いにし、パスを指定できる。
+- LAN 専用とする。LAN の外のアドレスからの接続と、LAN 用でないホスト名での要求を拒否する。
+- 動画サイトへのログインは、PC に入っている Chrome か Edge を使い、今と同じ操作画面から行う。
+- 自動の検査に Windows を加え、配布用の zip を作る。
+
+Docker 版の動作・API・設定は変えない。
+
+### 含めないもの
+
+- Cloudflare Tunnel、HTTPS、Windows サービスとしての動作
+- YouTube 向けの証明用トークン（PO Token）の発行。これが必要な動画は、取得に失敗するか、選べる画質が減ることがある
+- yt-dlp・ffmpeg・deno の更新、アプリ自身の自動更新、exe へのデジタル署名
+- Docker 版からの記録の引き継ぎ（cookie と設定のファイルは、手でコピーすれば使える）
+
+## Capabilities
+
+### New Capabilities
+
+- `windows-host`: Windows での常駐、設定ファイル、記録の保存、配布物の動作
+- `external-ytdlp`: 利用者が用意した yt-dlp などを使ってダウンロードを実行する動作
+- `lan-access`: 入口で LAN の端末だけを通す動作
+- `windows-login`: PC のブラウザを使って動画サイトにログインし、cookie を保存する動作
+
+### Modified Capabilities
+
+なし（`openspec/specs/` に既存の仕様は無い）。
+
+## Impact
+
+- コード: `services/windows`（新規）。`services/api`・`services/worker`・`services/browser`・`services/common` は、Docker 版と共用できるように一部のファイル名と起動部分を分ける
+- 依存: Windows 版だけに、通知領域の表示（pystray）と exe の作成（PyInstaller）を加える
+- テスト: 既存の単体テストを Windows でも動かす。`.github/workflows/ci.yml` に Windows の検査を足す
+- 文書: `README.md`・`README_en.md`、`docs/architecture.md`、`docs/development.md`、`docs/manual/`（Windows 版の導入を新設）
