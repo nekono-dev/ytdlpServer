@@ -38,7 +38,8 @@ SESSION_TIMEOUT = 1800   # ロックや画面が消えるのを待てるよう�
 LOG = DATA / "diagnostic.log"
 PAGE_STATE = ("JSON.stringify([document.readyState, document.visibilityState, "
               "document.body ? document.body.innerText.length : -1, innerWidth, innerHeight, navigator.webdriver])")
-EMPTY = {"options": "", "savedir": "", "namefield": ""}
+# services/api/src/site_settings.py の INITIAL と同じ内容 (test_api_web.py で確かめる)
+INITIAL = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
@@ -161,7 +162,10 @@ async def lan_only(request: web.Request, handler: Handler) -> web.StreamResponse
             or (changes and origin
                 and urlsplit(origin).netloc.lower() != request.host.lower())):
         return web.json_response({"message": "この接続元からは使えません。"}, status=403)
-    return await handler(request)
+    response = await handler(request)
+    if not response.prepared:   # 新しい exe に替えたとき、前の画面のファイルと混ざらないようにする
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 async def index(_: web.Request) -> web.FileResponse:
@@ -173,9 +177,9 @@ async def settings(_: web.Request) -> web.Response:
     for e in cookies.profile_entries():
         path = cookies.cookie_path(e["name"])
         saved = path.stat().st_mtime if path.is_file() else None
-        sites.append({**e, **EMPTY, "login": "valid" if saved else "missing",
+        sites.append({**e, **INITIAL, "login": "valid" if saved else "missing",
                       "updated_at": saved})
-    return web.json_response({"default": EMPTY, "sites": sites})
+    return web.json_response({"initial": INITIAL, "default": INITIAL, "sites": sites})
 
 
 async def jobs(_: web.Request) -> web.Response:

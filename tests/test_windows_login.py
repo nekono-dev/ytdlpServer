@@ -212,6 +212,7 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("javascript", r.content_type)
         status, body = await self.call("GET", "/settings")
         self.assertEqual((status, body["sites"][0]["name"]), (200, "youtube"))
+        self.assertEqual(set(body), {"initial", "default", "sites"}, "操作画面が使う項目")
         for headers in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}):
             self.assertEqual((await self.call("DELETE", "/login/session", **headers))[0], 403, headers)
         with self.assertRaises(aiohttp.WSServerHandshakeError):

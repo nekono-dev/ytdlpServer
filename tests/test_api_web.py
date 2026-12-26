@@ -60,8 +60,10 @@ class SettingsTest(Base):
         r = self.client.get("/settings")
         initial = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
         self.assertEqual((r.json["initial"], r.json["default"]), (initial, initial))
-        self.assertIn(f"INITIAL = {json.dumps(initial)}\n",
-                      (Path(__file__).parent / "e2e/fake_web.py").read_text(encoding="utf-8"), "E2E の偽の応答と同じ")
+        root = Path(__file__).resolve().parent.parent
+        for other in ("tests/e2e/fake_web.py", "services/windows/src/login_check.py"):
+            self.assertIn(f"INITIAL = {json.dumps(initial)}\n", (root / other).read_text(encoding="utf-8"),
+                          f"{other} の応答と同じ")
         self.assertEqual(self.client.put("/settings/default", json=initial).status_code, 200, "そのまま保存できる")
         self.assertEqual([s["name"] for s in r.json["sites"]], ["youtube", "niconico", "instagram", "x", "bilibili"])
         self.assertEqual(self.site("niconico"), {
