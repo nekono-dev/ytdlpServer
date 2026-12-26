@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode, urlsplit
 
+import files
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -60,13 +62,7 @@ def save_profile(profile: str, data: bytes) -> Path:
     読み手(yt-dlp を動かす API/Worker)に書きかけの内容を見せない。
     """
     dst = cookie_path(profile)
-    COOKIE_DIR.mkdir(parents=True, exist_ok=True)
-    staging = dst.with_name(f".{dst.name}.tmp")
-    fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
-    staging.chmod(0o600)  # 既存の一時ファイルが残っていた場合も権限を揃える
-    staging.replace(dst)
+    files.write_private(dst, data)
     return dst
 
 
@@ -160,9 +156,12 @@ def profile_state(client: Redis | None, profile: str) -> str:
 def mark_expired(client: Redis | None, profile: str) -> None:
     if client is None:
         return
+    now = time.time()
+    # Windows の時計は刻みが粗く、直前に書き戻した cookie ファイルより前の時刻になることがある
+    with contextlib.suppress(OSError):
+        now = max(now, cookie_path(profile).stat().st_mtime)
     try:
-        client.hset(_profile_key(profile), mapping={
-            "status": "expired", "expired_at": str(time.time())})
+        client.hset(_profile_key(profile), mapping={"status": "expired", "expired_at": str(now)})
     except Exception as e:
         print("WARNING: Failed to mark profile expired:", e)
 
@@ -277,14 +276,8 @@ def _write_history(entries: list[dict]) -> None:
     data = {"profiles": [
         {k: e[k] for k in ("name", "label", "start_url", "domains")}
         for e in entries]}
-    dst = COOKIE_DIR / HISTORY_FILE_NAME
-    COOKIE_DIR.mkdir(parents=True, exist_ok=True)
-    staging = dst.with_name(f".{dst.name}.tmp")
-    fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    staging.chmod(0o600)
-    staging.replace(dst)
+    files.write_private(
+        COOKIE_DIR / HISTORY_FILE_NAME, json.dumps(data, ensure_ascii=False, indent=2).encode())
 
 
 def add_history(name: str, start_url: str, domains: list[str]) -> dict:

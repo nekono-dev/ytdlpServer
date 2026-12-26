@@ -94,7 +94,9 @@ class SessionManager:
                 print("ERROR: failed to start browser:", e)
                 await self._stop_browser(browser)
                 self._state = "idle"
-                raise SessionError(500, "ブラウザを起動できませんでした") from None
+                # 利用者が直せる理由 (Windows 版で、ブラウザが見つからないなど) は、そのまま示す
+                raise SessionError(500, getattr(e, "user_message", "")
+                                   or "ブラウザを起動できませんでした") from None
             self.browser = browser
             self._profile, self._start_url = name, str(start_url)
             self._domains, self._is_new = list(domains), is_new

@@ -3,8 +3,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from helpers import ROOT, FakeRedis, load_service
+from helpers import ROOT, FakeRedis, is_private, load_service
 
 NICO_ERR = (
     "ERROR: [niconico] sm46845740: Sensitive content, login required. Use --cookies, "
@@ -24,16 +25,16 @@ class CookiesTest(unittest.TestCase):
 
     def test_shared_code_has_single_source(self) -> None:
         shared = {p.name for p in (ROOT / "services" / "common").iterdir() if p.is_file()}
-        self.assertLessEqual({"cookies.py", "presets.json", "ytdlp_options.py"}, shared)
+        self.assertLessEqual({"cookies.py", "presets.json", "ytdlp_options.py", "ytdlp_process.py"}, shared)
         for app in ("api", "worker", "browser"):
             own = {p.name for p in (ROOT / "services" / app / "src").iterdir() if p.is_file()}
             self.assertEqual(shared & own, set(), f"{app}/src に services/common/ の複製を置かないこと")
             dockerfile = (ROOT / "services" / app / "Dockerfile").read_text(encoding="utf-8")
             self.assertIn("COPY services/common/ .", dockerfile)
-        for app in ("api", "worker"):
-            source = (ROOT / "services" / app / "src/function.py").read_text(encoding="utf-8")
-            self.assertIn("from ytdlp_options import", source)
-            self.assertNotIn("def with_youtube_defaults", source)
+        for path in ("api/src/probe.py", "worker/src/download.py"):
+            source = (ROOT / "services" / path).read_text(encoding="utf-8")
+            self.assertIn("ytdlp_process.command(", source)
+            self.assertNotIn('"yt-dlp",', source)
 
     def test_classify(self) -> None:
         for ok in (NICO_ERR, "ERROR: [niconico] sm1: Invalid session, re-login required",
@@ -67,10 +68,10 @@ class CookiesTest(unittest.TestCase):
         store = self.put()
         with self.c.cookie_file("nico") as tmp:
             self.assertNotEqual(tmp, str(store))
-            self.assertEqual(oct(Path(tmp).stat().st_mode & 0o777), "0o600")
+            self.assertTrue(is_private(tmp))
             Path(tmp).write_bytes(b"# Netscape\nUPDATED\n")  # yt-dlp による更新を模擬
         self.assertEqual(store.read_bytes(), b"# Netscape\nUPDATED\n")
-        self.assertEqual(oct(store.stat().st_mode & 0o777), "0o600")
+        self.assertTrue(is_private(store))
         self.assertFalse(Path(tmp).exists(), "一時ファイルは削除される")
         self.assertEqual([p.name for p in Path(self.dir).iterdir()], ["nico.txt"])
 
@@ -125,16 +126,24 @@ class CookiesTest(unittest.TestCase):
         self.assertEqual(self.c.login_url(None, "file:///etc/passwd"), "http://h:8080/")
         self.assertEqual(self.c.login_url("a", "not a url"), "http://h:8080/?profile=a")
 
+    def test_expired_even_if_the_clock_is_behind_the_file(self) -> None:
+        """Windows の時計は刻みが粗く、書き戻した直後の cookie ファイルより前の時刻になる。"""
+        redis = FakeRedis()
+        path = self.c.save_profile("nico", b"ONE")
+        with mock.patch.object(self.c.time, "time", return_value=path.stat().st_mtime - 0.01):
+            self.c.mark_expired(redis, "nico")
+        self.assertEqual(self.c.profile_state(redis, "nico"), "expired")
+
     def test_save_profile(self) -> None:
         dst = self.c.save_profile("nico", b"ONE")
-        self.assertEqual((dst.read_bytes(), oct(dst.stat().st_mode & 0o777)), (b"ONE", "0o600"))
+        self.assertEqual((dst.read_bytes(), is_private(dst)), (b"ONE", True))
         # 以前の一時ファイルが緩い権限で残っていても、保存後は 0600 で、一時ファイルは残らない
         stale = Path(self.dir) / ".nico.txt.tmp"
         stale.write_bytes(b"x")
         stale.chmod(0o644)
         self.c.save_profile("nico", b"TWO")
         self.assertEqual(dst.read_bytes(), b"TWO")
-        self.assertEqual(oct(dst.stat().st_mode & 0o777), "0o600")
+        self.assertTrue(is_private(dst))
         self.assertEqual([p.name for p in Path(self.dir).iterdir()], ["nico.txt"])
         with self.assertRaises(ValueError):
             self.c.save_profile("../x", b"x")
@@ -175,7 +184,7 @@ class ProfileEntriesTest(unittest.TestCase):
         e = self.c.add_history("vimeo", "https://vimeo.com/log_in", ["vimeo.com"])
         self.assertEqual((e["label"], e["preset"]), ("vimeo", False))
         hist = Path(self.dir) / "profiles.json"
-        self.assertEqual(oct(hist.stat().st_mode & 0o777), "0o600")
+        self.assertTrue(is_private(hist))
         self.assertEqual(self.c.resolve_profile("https://player.vimeo.com/video/1"), "vimeo")
         self.assertEqual([x["name"] for x in self.c.profile_entries()][-1], "vimeo")
         # 同名(プリセット・履歴)は追加できない

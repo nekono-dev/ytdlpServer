@@ -17,6 +17,7 @@ SRC = str(ROOT / "services" / "worker" / "src")
 NEW = "2099.01.01"
 
 
+@unittest.skipIf(os.name == "nt", "Docker 版だけの機能 (Windows 版の yt-dlp は利用者が更新する)")
 class UpdateTest(unittest.TestCase):
     def setUp(self) -> None:
         for n in ("updater", "jobs", "dispatcher", "backends", "cookies"):

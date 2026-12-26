@@ -15,7 +15,7 @@ LOGIN_ERR = "ERROR: Sensitive content, login required. Use --cookies, --cookies-
 
 def make_proc(returncode: int = 0, stdout: str = "ok", stderr: str = "",
               communicate_side_effect: object = None) -> mock.Mock:
-    """subprocess.Popen の戻り値を模したモック (function.run_yt_dlp 用)。"""
+    """subprocess.Popen の戻り値を模したモック (download.run_yt_dlp 用)。"""
     proc = mock.Mock()
     proc.returncode = returncode
     if communicate_side_effect is not None:
@@ -30,7 +30,7 @@ def make_proc(returncode: int = 0, stdout: str = "ok", stderr: str = "",
 
 
 class FunctionTest(unittest.TestCase):
-    """function.run_yt_dlp (Popen ベース) の単体テスト。"""
+    """download.run_yt_dlp (Popen ベース) の単体テスト。"""
 
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
@@ -42,10 +42,10 @@ class FunctionTest(unittest.TestCase):
         os.environ["DOWNLOAD_DIR"] = self.dir
 
     def run_job(self, proc: mock.Mock, **job: object) -> tuple[tuple, mock.Mock]:
-        import function
-        function.SAVEDIR = Path(self.dir)
+        import download
+        download.SAVEDIR = Path(self.dir)
         with mock.patch("subprocess.Popen", return_value=proc) as popen:
-            result = function.run_yt_dlp({
+            result = download.run_yt_dlp({
                 "url": "https://x/1", "options": [], "filename": "f", "id": "i",
                 **job})
         return result, popen
@@ -84,10 +84,10 @@ class FunctionTest(unittest.TestCase):
             captured["cmd"] = cmd
             return proc
 
-        import function
-        function.SAVEDIR = Path(self.dir)
+        import download
+        download.SAVEDIR = Path(self.dir)
         with mock.patch("subprocess.Popen", side_effect=popen_factory):
-            ok, out = function.run_yt_dlp({
+            ok, out = download.run_yt_dlp({
                 "url": "https://x/1", "options": [], "filename": "f", "id": "i",
                 "auth_profile": "nico"})
         self.assertEqual((ok, out), (False, "boom"))
@@ -96,10 +96,10 @@ class FunctionTest(unittest.TestCase):
     def test_on_process_start_receives_popen(self) -> None:
         proc = make_proc(stdout="ok")
         holder: dict[str, object] = {}
-        import function
-        function.SAVEDIR = Path(self.dir)
+        import download
+        download.SAVEDIR = Path(self.dir)
         with mock.patch("subprocess.Popen", return_value=proc):
-            function.run_yt_dlp(
+            download.run_yt_dlp(
                 {"url": "https://x/1", "options": [], "filename": "f", "id": "i"},
                 on_process_start=lambda p: holder.setdefault("proc", p))
         self.assertIs(holder["proc"], proc)
@@ -250,7 +250,7 @@ class JobsTest(unittest.TestCase):
 
 
 class MainRecordFailureTest(unittest.TestCase):
-    """main.py の cookie 連携部分 (record_failure) の単体テスト。"""
+    """worker_run.py の cookie 連携部分 (record_failure) の単体テスト。"""
 
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
@@ -300,14 +300,14 @@ class MainRecordFailureTest(unittest.TestCase):
 
 
 class RunOnceTest(unittest.TestCase):
-    """main.run_once (取得 → 実行 → 記録) の一連の流れ。"""
+    """worker_run.run_once (取得 → 実行 → 記録) の一連の流れ。"""
 
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp()
         self.redis = FakeRedis()
         os.environ["DOWNLOAD_DIR"] = self.dir
         self.m = load_service("worker", self.dir, self.redis)
-        sys.modules["function"].SAVEDIR = Path(self.dir)
+        sys.modules["download"].SAVEDIR = Path(self.dir)
 
     def run_once_with(self, ok: bool, output: str = "out") -> object:
         stop = self.m.threading.Event()

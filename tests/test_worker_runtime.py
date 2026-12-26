@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sys
 import tempfile
 import threading
 import time
@@ -21,7 +22,7 @@ class RuntimeTest(unittest.TestCase):
         os.environ["DOWNLOAD_DIR"] = self.download
         self.redis = FakeRedis()
         self.m = load_service("worker", self.dir, self.redis)
-        self.function = __import__("function")
+        self.download_module = __import__("download")
 
     def test_stop_request_terminates_ytdlp_and_kills_after_grace(self) -> None:
         stop = threading.Event()
@@ -71,9 +72,9 @@ class RuntimeTest(unittest.TestCase):
                 return "ok", ""
 
         with mock.patch("subprocess.Popen", Proc):
-            self.function.run_yt_dlp({"id": "j1", "url": "u", "savedir": "dir", "filename": "a/b:c"})
-            self.function.run_yt_dlp({"id": "j2", "url": "u", "savedir": "", "filename": ""})
-            self.function.run_yt_dlp({"id": "j1", "url": "u", "savedir": "dir", "filename": "a/b:c"})
+            self.download_module.run_yt_dlp({"id": "j1", "url": "u", "savedir": "dir", "filename": "a/b:c"})
+            self.download_module.run_yt_dlp({"id": "j2", "url": "u", "savedir": "", "filename": ""})
+            self.download_module.run_yt_dlp({"id": "j1", "url": "u", "savedir": "dir", "filename": "a/b:c"})
         outs = [c[c.index("-o") + 1] for c in seen]
         self.assertEqual(outs[0], str(Path(self.download) / "dir" / "a_b_c.%(ext)s"))
         self.assertEqual(outs[1], str(Path(self.download) / "j2.%(ext)s"))
@@ -82,14 +83,14 @@ class RuntimeTest(unittest.TestCase):
         self.assertTrue((Path(self.download) / "dir").is_dir())
 
         with mock.patch("subprocess.Popen", Proc):
-            self.function.run_yt_dlp({"id": "j3", "url": "u", "savedir": "5%", "filename": "50%(title)s 100%"})
+            self.download_module.run_yt_dlp({"id": "j3", "url": "u", "savedir": "5%", "filename": "50%(title)s 100%"})
         self.assertEqual(
             seen[-1][seen[-1].index("-o") + 1],
             str(Path(self.download) / "5%%" / "50%%(title)s 100%%.%(ext)s"), "% を書式として読ませない")
 
     def test_file_name_keeps_whole_title(self) -> None:
         def name(title: str) -> str:
-            return self.function.output_target({"id": "j", "filename": title})[1]
+            return self.download_module.output_target({"id": "j", "filename": title})[1]
 
         self.assertEqual(name("題名【7/10】"), "題名【7_10】", "/ より前を捨てない")
         self.assertEqual(name("../../etc/x"), ".._.._etc_x")
@@ -100,7 +101,7 @@ class RuntimeTest(unittest.TestCase):
 
     def test_destination_outside_download_dir_is_rejected(self) -> None:
         root = Path(self.download) / "root"
-        self.function.SAVEDIR = root
+        self.download_module.SAVEDIR = root
         outside = str(Path(self.download) / "outside")
         for i, savedir in enumerate(("..", "../outside", "a/../../outside", outside)):
             self.redis.rpush("ytdlp:queue", json.dumps(
@@ -114,12 +115,38 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(record["failed_count"], "1")
         self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
 
+    def test_unavailable_destination_is_recorded_and_retried(self) -> None:
+        """保存先につながらなければ理由付きの失敗にし、つながった後の再試行で保存する。"""
+        blocked = Path(self.download) / "nas"
+        blocked.write_text("")   # フォルダを作れない状態
+        self.download_module.SAVEDIR = blocked
+        self.redis.rpush("ytdlp:queue", json.dumps(
+            {"id": "n", "url": "u", "options": [], "savedir": "d", "filename": "f"}))
+        self.assertEqual(self.m.run("w1", threading.Event()), 0)
+        failed = self.redis.hgetall("ytdlp:jobs:failed:n")
+        self.assertIn("保存先のフォルダを使えません", failed["error"])
+        self.assertEqual((failed["failed_count"], failed["error_code"]), ("1", ""))
+
+        # 保存名が決まった後の再試行で、また切れていた場合
+        self.redis.hset("ytdlp:jobs:failed:n", mapping={"output_name": "f"})
+        self.assertEqual(self.m.run("w1", threading.Event()), 0)
+        self.assertEqual(self.redis.hgetall("ytdlp:jobs:failed:n")["failed_count"], "2")
+
+        blocked.unlink()
+        with mock.patch("subprocess.Popen") as popen:
+            popen.return_value.communicate.return_value = ("ok", "")
+            popen.return_value.returncode = 0
+            self.assertEqual(self.m.run("w1", threading.Event()), 0)
+        self.assertIn("ytdlp:jobs:completed:n", self.redis.hashes)
+        self.assertTrue((blocked / "d").is_dir())
+
     def test_job_with_disallowed_options_is_not_executed(self) -> None:
         with mock.patch("subprocess.Popen") as popen:
             self.redis.rpush("ytdlp:queue", json.dumps(
                 {"id": "q", "url": "u", "options": ["--exec", "id"], "savedir": "d", "filename": "f"}))
             self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
-            queued = self.redis.hashes.pop("ytdlp:jobs:failed:q")
+            queued = self.redis.hgetall("ytdlp:jobs:failed:q")
+            self.redis.delete("ytdlp:jobs:failed:q")
             # 失敗ジョブの再試行 (保存名が決まっているもの) でも検査する
             self.redis.hset("ytdlp:jobs:failed:r", mapping={
                 "failed_count": "1", "url": "u", "options": '["--password", "TOPSECRET"]',
@@ -149,9 +176,9 @@ class RuntimeTest(unittest.TestCase):
         (Path(self.download) / "nas").mkdir()
         root.mkdir()
         (root / "link").symlink_to(Path(self.download) / "nas")
-        self.function.SAVEDIR = root
+        self.download_module.SAVEDIR = root
         self.assertEqual(
-            self.function.output_target({"id": "j", "savedir": "link", "filename": "f"}),
+            self.download_module.output_target({"id": "j", "savedir": "link", "filename": "f"}),
             (root / "link", "f"))
 
     def test_failed_job_is_retried_with_same_destination(self) -> None:
@@ -168,11 +195,11 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual((jobs_seen[0]["savedir"], jobs_seen[0]["filename"]), ("dir", "f"))
 
     def test_youtube_defaults_added_and_explicit_choice_kept(self) -> None:
-        added = self.function.with_youtube_defaults(["-f", "b"])
+        added = sys.modules["ytdlp_options"].with_youtube_defaults(["-f", "b"])
         self.assertEqual(added[-2:], ["--extractor-args", "youtube:player_client=default,mweb"])
         explicit = ["--extractor-args", "youtube:player_client=ios"]
-        self.assertEqual(self.function.with_youtube_defaults(explicit), explicit)
-        merged = self.function.with_youtube_defaults(["--extractor-args", "youtube:lang=ja"])
+        self.assertEqual(sys.modules["ytdlp_options"].with_youtube_defaults(explicit), explicit)
+        merged = sys.modules["ytdlp_options"].with_youtube_defaults(["--extractor-args", "youtube:lang=ja"])
         self.assertEqual(merged, ["--extractor-args", "youtube:lang=ja;player_client=default,mweb"])
 
     def reserve(self, base: str, job_id: str) -> str:
@@ -212,12 +239,21 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(jobs_seen[1]["output_name"], "y (1)", "再実行では記録された名前を使う")
 
     def test_worker_id_comes_from_environment(self) -> None:
+        main = load_service("worker", self.dir, entry=True)
         with mock.patch.dict(os.environ, {"WORKER_ID": "w-fixed"}), \
-                mock.patch.object(self.m.jobs, "acquire_lease") as acquire, \
-                mock.patch.object(self.m, "run_once", return_value=0), \
-                mock.patch.object(self.m.signal, "signal"):
-            self.m.main()
-        self.assertEqual(acquire.call_args.args[1], "w-fixed")
+                mock.patch("redis.Redis.from_url", return_value=self.redis), \
+                mock.patch.object(main.worker_run.jobs, "acquire_lease") as acquire, \
+                mock.patch.object(main.worker_run, "run_once", return_value=0), \
+                mock.patch.object(main.signal, "signal"):
+            self.assertEqual(main.main(), 0)
+        self.assertEqual(acquire.call_args.args, (self.redis, "w-fixed", 60))
+
+    def test_exit_code_when_redis_is_down(self) -> None:
+        main = load_service("worker", self.dir, entry=True)
+        with mock.patch("redis.Redis.from_url", side_effect=OSError("down")), \
+                mock.patch.object(main.worker_run, "run") as run:
+            self.assertEqual(main.main(), 1)
+        run.assert_not_called()
 
     def test_default_settings(self) -> None:
         self.assertEqual((self.m.STOP_GRACE, self.m.HEARTBEAT_INTERVAL, self.m.LEASE_TTL), (20, 10, 60))

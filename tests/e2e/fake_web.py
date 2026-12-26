@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18081
 STATE: dict = {}
 # services/api/src/site_settings.py の INITIAL と同じ内容 (test_api_web.py で確かめる)
-INITIAL = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
+INITIAL = {"options": "--format bv*+ba/best --merge-output-format mp4", "savedir": "", "namefield": "%(title)s [%(id)s]"}
 
 
 def setting(options: str = "", savedir: str = "", namefield: str = "") -> dict:

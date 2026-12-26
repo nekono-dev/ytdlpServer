@@ -10,6 +10,7 @@ const REASONS = [
   [/does not belong to any option/, "オプションに余分な語があります。値に空白は使えません。"],
   [/Domain '(.*)' is not a host name/, "「{0}」はドメインの形ではありません。example.com のように書いてください。"],
   [/job is not finished/, "もう一度実行されているため、消せませんでした。"],
+  [/savedir must not be only dots/, "保存先に、点だけの名前は使えません。"],
   [/savedir must not be/, "保存先に「.」と「..」は使えません。"],
 ];
 function translate(message) {

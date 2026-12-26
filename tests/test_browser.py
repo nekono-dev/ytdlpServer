@@ -4,9 +4,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
-from helpers import load_service
+from helpers import is_private, load_service
 
 
 def ck(domain: str, name: str = "n", value: str = "v", **kw: object) -> dict:
@@ -200,7 +201,6 @@ class LaunchTest(unittest.TestCase):
         import contextlib
         import io
         import os
-        from unittest import mock
         for tz, warned in (("Asia/Tokyo", False), ("UTC", True), ("", True)):
             out = io.StringIO()
             with mock.patch.dict(os.environ, {"TZ": tz}), contextlib.redirect_stdout(out):
@@ -286,6 +286,84 @@ class TabsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.sent, [b"JPEG"])
         self.assertEqual(self.calls[-1][:2], ("Page.screencastFrameAck", {"sessionId": 7}))
 
+    async def test_screencast_timeout_is_not_repeated(self) -> None:
+        """1 回に 15 秒かかるため、答えないときは繰り返さず、読み込みの完了時に任せる。"""
+        await self.b.switch("t1")
+        original = self.b.send
+
+        async def send(method: str, *a: object) -> dict:
+            await original(method, *a)
+            if method == "Page.startScreencast":
+                raise sys.modules["browser"].CdpTimeoutError(method)
+            return {}
+        self.b.send = send
+        self.calls.clear()
+        await self.b._start_screencast()
+        self.assertEqual(self.names(), ["Page.startScreencast"])
+        self.assertFalse(self.b._casting)
+
+
+class NoReplyTest(unittest.IsolatedAsyncioTestCase):
+    """ブラウザが答えないとき。"""
+
+    async def asyncSetUp(self) -> None:
+        import shutil
+        load_service("browser", tempfile.mkdtemp())
+        self.m = sys.modules["browser"]
+        self.m.CALL_TIMEOUT = 0.05
+        self.b = self.m.ChromiumBrowser(mobile=True)
+        self.addCleanup(shutil.rmtree, self.b.profile_dir, True)
+        self.silent = "Page.navigate"
+        test = self
+
+        class Ws:
+            async def send_str(self, text: str) -> None:
+                call = json.loads(text)
+                if call["method"] != test.silent:
+                    result = {"targetInfos": [{"targetId": "t1", "type": "page"}], "sessionId": "s",
+                              "targetInfo": {}}
+                    test.b.pending[call["id"]].set_result({"result": result})
+
+            async def close(self) -> None:
+                pass
+
+            def __aiter__(self) -> "Ws":
+                return self
+
+            async def __anext__(self) -> None:
+                raise StopAsyncIteration
+
+        async def connect(*_: object, **__: object) -> Ws:
+            return Ws()
+
+        class Reply:
+            async def __aenter__(self) -> "Reply":
+                return self
+
+            async def __aexit__(self, *_: object) -> None:
+                pass
+
+            async def json(self) -> dict:
+                return {"webSocketDebuggerUrl": "ws://x"}
+
+        async def launch() -> None:
+            pass
+        self.b._launch = launch
+        http = mock.Mock(get=lambda _: Reply(), ws_connect=connect)
+        http.close = mock.AsyncMock()
+        patcher = mock.patch.object(self.m.aiohttp, "ClientSession", return_value=http)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def test_slow_site_does_not_fail_the_start(self) -> None:
+        await self.b.start("https://slow.example/")
+        self.assertEqual(self.b.session_id, "s")
+
+    async def test_other_calls_fail_with_their_name(self) -> None:
+        self.silent = "Target.attachToTarget"
+        with self.assertRaisesRegex(RuntimeError, "Target.attachToTarget: no reply"):
+            await self.b.start("https://x.example/")
+
 
 class SessionTest(unittest.IsolatedAsyncioTestCase):
     URL = "https://account.nicovideo.jp/login"
@@ -346,7 +424,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         text = self.store().read_text()
         self.assertIn("#HttpOnly_.nicovideo.jp\tTRUE\t/\tTRUE", text)
         self.assertNotIn("google", text)
-        self.assertEqual(oct(self.store().stat().st_mode & 0o777), "0o600")
+        self.assertTrue(is_private(self.store()))
         self.assertEqual((self.mgr.state, b.stopped, self.mgr.browser), ("idle", 1, None))
         self.assertNotIn("TOPSECRETVALUE", str(res))
 
@@ -398,6 +476,15 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.mgr.state, FakeBrowser.instances[0].stopped), ("idle", 1))
         FakeBrowser.fail_start = False
         await self.mgr.start("nico", self.URL)
+
+    async def test_start_failure_shows_reason_for_user(self) -> None:
+        """利用者が直せる理由があれば、それを示す。"""
+        error = RuntimeError("detail")
+        error.user_message = "理由"
+        with mock.patch.object(FakeBrowser, "start", side_effect=error), \
+                self.assertRaises(self.s.SessionError) as cm:
+            await self.mgr.start("nico", self.URL)
+        self.assertEqual((cm.exception.status, cm.exception.message, self.mgr.state), (500, "理由", "idle"))
 
     async def test_cancel_saves_nothing(self) -> None:
         await self.mgr.start("nico", self.URL)

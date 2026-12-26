@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from helpers import FakeRedis, load_service
+from helpers import FakeRedis, is_private, load_service
 from PIL import Image
 
 JOB = {"id": "a-1", "url": "https://x.example/1", "options": [], "filename": "題名", "savedir": None}
@@ -41,7 +41,7 @@ class Base(unittest.TestCase):
         self.client = self.m.app.test_client()
 
     def probe(self, **kw: object):  # noqa: ANN202
-        return mock.patch.object(self.m.function, "probe_and_build_jobs", **kw)
+        return mock.patch.object(self.m.probe, "probe_and_build_jobs", **kw)
 
     def jobs(self) -> list[dict]:
         r = self.client.get("/jobs")
@@ -58,10 +58,12 @@ class SettingsTest(Base):
 
     def test_initial_list_has_presets_and_initial_settings(self) -> None:
         r = self.client.get("/settings")
-        initial = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
+        initial = {"options": "--format bv*+ba/best --merge-output-format mp4", "savedir": "", "namefield": "%(title)s [%(id)s]"}
         self.assertEqual((r.json["initial"], r.json["default"]), (initial, initial))
-        self.assertIn(f"INITIAL = {json.dumps(initial)}\n",
-                      (Path(__file__).parent / "e2e/fake_web.py").read_text(encoding="utf-8"), "E2E の偽の応答と同じ")
+        root = Path(__file__).resolve().parent.parent
+        for other in ("tests/e2e/fake_web.py", "services/windows/src/login_check.py"):
+            self.assertIn(f"INITIAL = {json.dumps(initial)}\n", (root / other).read_text(encoding="utf-8"),
+                          f"{other} の応答と同じ")
         self.assertEqual(self.client.put("/settings/default", json=initial).status_code, 200, "そのまま保存できる")
         self.assertEqual([s["name"] for s in r.json["sites"]], ["youtube", "niconico", "instagram", "x", "bilibili"])
         self.assertEqual(self.site("niconico"), {
@@ -81,7 +83,7 @@ class SettingsTest(Base):
         self.assertEqual(s["domains"], ["www.example.com", "xn--wgv71a119e.jp"])
         self.assertEqual((s["preset"], s["login"], s["start_url"]), (False, "missing", None))
         self.assertEqual(self.client.get("/settings").json["default"]["options"], "--no-mtime")
-        self.assertEqual((saved / "sites.json").stat().st_mode & 0o777, 0o600)
+        self.assertTrue(is_private(saved / "sites.json"))
 
     def test_same_name_is_merged_and_cookie_is_hidden(self) -> None:
         self.m.cookies.add_history("nico", "https://nico.example/", ["nico.example"])
@@ -169,14 +171,14 @@ class IntakeTest(Base):
                  (ValueError("Invalid namefield: missing keys a"), "Invalid namefield: missing keys a"),
                  (OSError("secret detail"), "サーバの内部でエラーが起きました。")]
         for error, expected in cases:
-            self.redis.hashes.clear()
+            self.redis.delete(*self.redis.hashes)
             with self.probe(side_effect=error):
                 self.send()
                 self.held.run()
             (j,) = self.jobs()
             self.assertEqual((j["status"], j["error"], j["error_code"]), ("failed", expected, ""))
             self.assertIsNotNone(j["finished_at"])
-        self.redis.hashes.clear()
+        self.redis.delete(*self.redis.hashes)
         with self.probe(return_value=[]):
             self.send()
             self.held.run()
@@ -395,6 +397,7 @@ class ThumbnailsTest(Base):
         self.assertNotIn("no-cache", r.headers["Cache-Control"])
         with Image.open(io.BytesIO(r.data)) as image:
             self.assertEqual(image.size, (320, 180))
+        r.close()   # Windows では、開いている間は消せない
         # 置き場の外は読めない (/jobs/<id> の形になり、GET は受け付けない)
         self.assertEqual(self.client.get("/jobs/thumbnails/..%2Fmain.py").status_code, 405)
 
@@ -408,6 +411,24 @@ class ThumbnailsTest(Base):
         self.box.prune(self.redis)
         self.assertEqual((self.files(), self.box.names), ([], {}))
         self.assertEqual(self.client.get(paths["a"]).status_code, 404)
+
+    def test_image_in_use_is_removed_later(self) -> None:
+        """Windows では、送っている途中の画像は消せない。ほかの画像は消し、次の回でもう一度消す。"""
+        for job_id in ("a", "b"):
+            (self.box.directory / f"{job_id}.jpg").write_bytes(b"x")
+            self.box.names[job_id] = f"{job_id}.jpg"
+        unlink = Path.unlink
+
+        def in_use(path: Path, **kwargs: bool) -> None:
+            if path.name == "a.jpg":
+                raise PermissionError
+            unlink(path, **kwargs)
+
+        with mock.patch.object(Path, "unlink", in_use):
+            self.box.prune(self.redis)
+        self.assertEqual((self.files(), self.box.names), (["a.jpg"], {"a": "a.jpg"}))
+        self.box.prune(self.redis)
+        self.assertEqual((self.files(), self.box.names), ([], {}))
 
     def test_job_just_taken_from_the_queue_keeps_its_image(self) -> None:
         self.box.names["a"] = ""
@@ -460,8 +481,8 @@ class ThumbnailsTest(Base):
         self.assertEqual(pick(100, 120), "https://i/120")
         self.assertEqual((self.t.pick_url({}), self.t.pick_url({"thumbnail": "file:///x"})), ("", ""))
         out = json.dumps({"id": "v", "title": "t", "webpage_url": "https://x/v", "thumbnail": "https://i/t"})
-        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out)):
-            self.assertEqual(self.m.function.probe_and_build_jobs("u", [], None, None)[0]["thumbnail"], "https://i/t")
+        with mock.patch("ytdlp_process.run", return_value=out):
+            self.assertEqual(self.m.probe.probe_and_build_jobs("u", [], None, None)[0]["thumbnail"], "https://i/t")
 
 
 if __name__ == "__main__":

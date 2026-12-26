@@ -13,6 +13,7 @@
 
 ## 詳しい情報
 
-- [導入](docs/manual/install.md)
+- [導入](docs/manual/install.md)（Docker）
+- [Windows 版](docs/manual/windows.md)（Docker 不要のアプリ）
 - [画面で操作する](docs/manual/webui.md)
 - [すべての文書](docs/README.md)

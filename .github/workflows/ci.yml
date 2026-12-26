@@ -1,7 +1,10 @@
-# 責務: main へのマージ前と後の検査。3 つを同時に動かす。
+# 責務: main へのマージ前と後の検査。4 つを同時に動かす。
 #   - unit:    Python の単体テストと、文書のリンク切れの検査
 #   - e2e:     操作画面とランディングページのテスト
 #   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
+#   - windows-unit: Windows での単体テスト。yt-dlp の起動と停止は、偽の yt-dlp.exe で確かめる
+#   - release: v* のタグで、windows が作った zip を付けた Release を公開する
+#   - windows: Windows 用の exe を作り、ライセンス文がそろっていることと、本物のブラウザで動くことの確認
 name: ci
 
 on:
@@ -23,6 +26,11 @@ jobs:
   unit:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,6 +40,9 @@ jobs:
           cache-dependency-path: services/*/requirements.txt
       - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
       - run: python3 -m unittest discover -s tests
+        env:
+          # 記録の保存先のテスト (test_store.py) を、本物の Redis にも実行する
+          REDIS_TEST_URL: redis://127.0.0.1:6379
 
   e2e:
     # Playwright のブラウザ導入が対応する OS に固定する（ubuntu-latest が 26.04 になり、導入できなくなったため）
@@ -63,3 +74,138 @@ jobs:
       - name: 失敗したときの記録
         if: failure()
         run: docker compose -f docker-compose.nginx.yml logs --tail 100
+
+  windows-unit:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+          cache: pip
+          cache-dependency-path: services/**/requirements*.txt
+      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt -r services/windows/requirements.txt -r services/windows/requirements-build.txt
+      - name: 偽の yt-dlp.exe を作る
+        run: pyinstaller --onefile --console --name fake-ytdlp --distpath build/fake --workpath build/fake/work --specpath build/fake tests/fake_ytdlp.py
+      - run: python -m unittest discover -s tests
+        env:
+          FAKE_YTDLP: ${{ github.workspace }}\build\fake\fake-ytdlp.exe
+          SCREENSHOTS: ${{ github.workspace }}\build\screenshots
+      - name: 設定画面の写しを残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-window-${{ github.run_number }}
+          path: build/screenshots
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # 同梱する Python の版。変えるときは services/windows/licenses/bundled.json も合わせる
+          python-version: "3.12.10"
+          cache: pip
+          cache-dependency-path: services/windows/requirements*.txt
+      - run: pip install -r services/windows/requirements.txt -r services/windows/requirements-build.txt
+      - name: ライセンス文の検査のテスト
+        run: python -m unittest -v tests/test_licensing.py
+      - name: exe を作り、ライセンス文を付けて zip にする
+        run: |
+          python services/windows/tools/build.py login_check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python services/windows/tools/build.py ytdlp_server
+      - name: 偽の yt-dlp.exe を作る
+        run: pyinstaller --onefile --console --name fake-ytdlp --distpath build/fake --workpath build/fake/work --specpath build/fake tests/fake_ytdlp.py
+      - name: アプリの exe を、偽の yt-dlp で確かめる
+        run: python -m unittest discover -v -s tests -p test_windows_app.py
+        env:
+          APP_EXE: ${{ github.workspace }}\build\windows\dist\ytdlp-server\ytdlp-server.exe
+          FAKE_YTDLP: ${{ github.workspace }}\build\fake\fake-ytdlp.exe
+      - name: アプリの exe でのログインを、Edge で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_APP: "1"
+          CHECK_EXE: ${{ github.workspace }}\build\windows\dist\ytdlp-server\ytdlp-server.exe
+      - name: exe を Edge で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_EXE: build\windows\dist\login-check\login-check.exe
+      - name: 画面をロックした状態で、exe を Edge で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_LOCKED: "1"
+          CHECK_EXE: build\windows\dist\login-check\login-check.exe
+      - name: 画面をロックした状態で、exe を Chrome で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_LOCKED: "1"
+          CHECK_EXE: build\windows\dist\login-check\login-check.exe
+          CHECK_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          # GitHub がこの中身を zip にするため、できた zip ではなくフォルダを渡す
+          name: ytdlp-server-${{ github.run_number }}
+          path: build/windows/dist/ytdlp-server
+          if-no-files-found: error
+          retention-days: 14
+      - name: Release に付ける zip を渡す
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: build/windows/ytdlp-server.zip
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          # 展開したフォルダの名前で、どの実行の exe かを見分けられるようにする
+          name: login-check-${{ github.run_number }}
+          # GitHub がこの中身を zip にする。できた zip や親フォルダを渡すと、展開したときに二重になる
+          path: build/windows/dist/login-check
+          if-no-files-found: error
+          retention-days: 14
+
+  # v* のタグだけで動く。ほかの検査がすべて成功してから、そこで検査した zip をそのまま公開する
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unit, e2e, compose, windows-unit, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: タグが main の本線にあることを確かめる
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          python3 services/windows/tools/check_tag.py "$TAG"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zip
+      - name: 下書きに zip を付けてから公開する
+        run: |
+          zip="ytdlp-server-windows-x64-$TAG.zip"
+          mv ytdlp-server.zip "$zip"
+          # 途中で失敗した後のやり直しでは、残った下書きを使う。公開済みなら書き換えない
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$draft" in
+            none) gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes ;;
+            true) ;;
+            *) echo "ERROR: $TAG の Release は、すでに公開されています。" >&2; exit 1 ;;
+          esac
+          gh release upload "$TAG" "$zip" --clobber
+          gh release edit "$TAG" --draft=false

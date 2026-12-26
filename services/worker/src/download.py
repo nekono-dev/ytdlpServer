@@ -1,13 +1,13 @@
 # https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/YoutubeDL.py
 import os
 import re
-import subprocess
 import unicodedata
 from pathlib import Path
 from typing import Any
 
 import cookies
-from ytdlp_options import with_youtube_defaults
+import file_names
+import ytdlp_process
 
 SAVEDIR = Path(os.environ.get("DOWNLOAD_DIR", "/download"))
 COPY_TIMEOUT = int(os.environ.get("COPY_TIMEOUT", "120"))
@@ -16,6 +16,11 @@ AUDIO_EXTS = {"aac", "alac", "flac", "m4a", "mp3", "opus", "vorbis", "wav"}
 
 # ファイル名の上限は 255 バイト。連番と、yt-dlp が付ける拡張子や途中のファイルの印の分を空ける
 MAX_NAME_BYTES = 200
+
+
+# 状況の一覧にそのまま出る文。英語の対訳は services/web/src/en.js
+DESTINATION_UNAVAILABLE = (
+    "ERROR: 保存先のフォルダを使えません。接続と、書き込みの権限を確かめてください。")
 
 
 class InvalidDestinationError(ValueError):
@@ -46,7 +51,7 @@ def output_target(job: dict[str, Any]) -> tuple[Path, str]:
     safe_name = re.sub(r"\s+", " ", safe_name.replace("\u3000", " ")).strip()
     safe_name = safe_name.encode()[:MAX_NAME_BYTES].decode(errors="ignore").rstrip()
     # 空の場合は job_id を使う
-    return dest_dir, safe_name if safe_name else str(job.get("id"))
+    return dest_dir, file_names.file_name(dest_dir, safe_name) or file_names.file_name(dest_dir, str(job.get("id")))
 
 
 def run_yt_dlp(
@@ -55,12 +60,18 @@ def run_yt_dlp(
     """yt-dlp を実行する。
 
     `on_process_start` が渡されれば、起動した `subprocess.Popen` を渡して呼ぶ。
-    停止の指示 (SIGTERM 等) を子プロセスへ転送するために、呼び出し側 (main.py) が
+    停止の指示 (SIGTERM 等) を子プロセスへ転送するために、呼び出し側 (worker_run.py) が
     そのプロセスへ signal を送れるようにする。
     """
     url = job.get("url")
     options = job.get("options") or []
-    dest_dir, base_name = output_target(job)
+    try:
+        dest_dir, base_name = output_target(job)
+    except file_names.NameTooLongError as e:
+        return False, str(e)
+    except OSError as e:
+        print("ERROR: destination unavailable:", e)
+        return False, DESTINATION_UNAVAILABLE
     # 競合回避で選んだ名前 (output_name) があれば、再実行でも同じ名前を使う
     base_name = job.get("output_name") or base_name
     print("INFO: Filename: ", base_name)
@@ -73,17 +84,14 @@ def run_yt_dlp(
         # auth_profile 指定時は cookie の一時コピーを渡し、更新分はストアへ書き戻す
         with cookies.cookie_file(job.get("auth_profile")) as cookie_path:
             cookie_opts = ["--cookies", cookie_path] if cookie_path else []
-            cmd = [
-                "yt-dlp", "--no-progress", *cookie_opts,
-                *with_youtube_defaults(options),
-                "-o", outtmpl, "--no-playlist", url,
-            ]
+            cmd = ytdlp_process.command(
+                ["--no-progress", *cookie_opts], options,
+                ["-o", outtmpl, "--no-playlist", url])
             print("INFO: Running yt-dlp:", " ".join(cookies.mask_command(cmd)))
-            proc = subprocess.Popen(  # noqa: S603
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            proc = ytdlp_process.start(cmd)
             if on_process_start is not None:
                 on_process_start(proc)
-            stdout, stderr = proc.communicate()
+            stdout, stderr = ytdlp_process.communicate(proc)
         if proc.returncode != 0:
             print("ERROR: yt-dlp failed (rc=", proc.returncode, "):", stderr)
             return False, stderr or stdout or f"yt-dlp exited with {proc.returncode}"
@@ -92,12 +100,11 @@ def run_yt_dlp(
         print("ERROR:", e)
         return False, str(e)
     except FileNotFoundError:
-        msg = "yt-dlp not found in PATH"
-        print("ERROR:", msg)
-        return False, msg
+        print(ytdlp_process.NOT_FOUND)
+        return False, ytdlp_process.NOT_FOUND
     except OSError as e:
         print("ERROR: Unexpected error running yt-dlp:", e)
-        return False, str(e)
+        return False, f"ERROR: {e}"
 
     # 旧二段階方式（tmp -> copy）は無効化。実行成功をそのまま成功として返す。
     return True, stdout

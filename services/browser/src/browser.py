@@ -2,6 +2,7 @@
 
 画面は CDP の Page.startScreencast で受け取り、WebSocket の接続先(操作画面)へ送る。
 CDP(9222)はコンテナ内の loopback のみ。LAN へは出さない。
+Windows 版(services/windows)は、起動・停止(_launch・_debug_port・_kill)だけを差し替えて使う。
 """
 from __future__ import annotations
 
@@ -160,13 +161,17 @@ def _clamp(value: object, lo: float, hi: float, default: float) -> float:
         return default
 
 
+class CdpTimeoutError(RuntimeError):
+    """ブラウザが、呼び出しに時間内に答えなかった。"""
+
+
 class ChromiumBrowser:
     """Chromium 1 つと、表示中タブへの CDP セッション。"""
 
     def __init__(self, *, mobile: bool) -> None:
         self.mobile = mobile
         self.procs: list[subprocess.Popen] = []
-        self.profile_dir = tempfile.mkdtemp(prefix="profile-")
+        self.profile_dir = tempfile.mkdtemp(prefix="profile-", dir=self._profile_root())
         self.http: aiohttp.ClientSession | None = None
         self.ws: aiohttp.ClientWebSocketResponse | None = None
         self.reader: asyncio.Task | None = None
@@ -181,8 +186,14 @@ class ChromiumBrowser:
         self._tasks: set[asyncio.Task] = set()
         self._casting = False   # 表示中タブの画面配信が動いているか
 
-    # ---- 起動・終了 ------------------------------------------------------
-    async def start(self, start_url: str) -> None:
+    # ---- 起動・終了(OS ごとに異なる部分) ----------------------------------
+    @staticmethod
+    def _profile_root() -> str | None:
+        """利用者データを置くフォルダ。None なら OS の一時フォルダ。"""
+        return None
+
+    async def _launch(self) -> None:
+        """ブラウザを起動する。"""
         # 強制終了で残った Xvfb のロックを除く
         await asyncio.to_thread(_remove_x_locks)
         # ヘッドレスは Turnstile に弾かれるため、Xvfb を表示先にしてヘッドありで動かす
@@ -198,12 +209,28 @@ class ChromiumBrowser:
             self.profile_dir, mobile=self.mobile, lang=os.environ.get(
                 "BROWSER_LANG", DEFAULT_LANG)))
 
+    def _debug_port(self) -> int | None:
+        """CDP のポート。まだ分からなければ None。"""
+        return CDP_PORT
+
+    async def _kill(self) -> None:
+        """起動したプロセスを、子も含めて止める。"""
+        for proc in reversed(self.procs):
+            with contextlib.suppress(Exception):
+                os.killpg(proc.pid, signal.SIGTERM)
+        for proc in self.procs:
+            await asyncio.to_thread(self._reap, proc)
+
+    # ---- 起動・終了 ------------------------------------------------------
+    async def start(self, start_url: str) -> None:
+        await self._launch()
         self.http = aiohttp.ClientSession()
         info = None
         for _ in range(START_TIMEOUT * 3):
             with contextlib.suppress(Exception):
+                port = await asyncio.to_thread(self._debug_port)
                 async with self.http.get(
-                        f"http://127.0.0.1:{CDP_PORT}/json/version") as r:
+                        f"http://127.0.0.1:{port}/json/version") as r:
                     info = await r.json()
                     break
             await asyncio.sleep(0.3)
@@ -217,7 +244,11 @@ class ChromiumBrowser:
         targets = (await self.send("Target.getTargets"))["targetInfos"]
         page = next(t for t in targets if t["type"] == "page")
         await self.switch(page["targetId"])
-        await self.send("Page.navigate", {"url": start_url}, self.session_id)
+        try:
+            await self.send("Page.navigate", {"url": start_url}, self.session_id)
+        except CdpTimeoutError as e:
+            # 応答はサイトが返事をするまで来ない。遅いだけなら、読み込みは続いている
+            print("WARNING: the site is slow to respond:", e)
 
     def _spawn(self, cmd: list[str]) -> None:
         # 一時ファイルもプロファイルの中へ置き、終了時にまとめて消す
@@ -245,11 +276,7 @@ class ChromiumBrowser:
         for fut in self.pending.values():
             if not fut.done():
                 fut.cancel()
-        for proc in reversed(self.procs):
-            with contextlib.suppress(Exception):
-                os.killpg(proc.pid, signal.SIGTERM)
-        for proc in self.procs:
-            await asyncio.to_thread(self._reap, proc)
+        await self._kill()
         self.procs = []
         # 終了間際の子プロセスが書き込むことがあるため、消えるまで数回試す
         for _ in range(5):
@@ -287,6 +314,9 @@ class ChromiumBrowser:
         try:
             await self.ws.send_str(json.dumps(message))
             reply = await asyncio.wait_for(fut, CALL_TIMEOUT)
+        except TimeoutError:
+            msg = f"{method}: no reply in {CALL_TIMEOUT} seconds"
+            raise CdpTimeoutError(msg) from None
         finally:
             self.pending.pop(msg_id, None)
         if "error" in reply:
@@ -394,6 +424,8 @@ class ChromiumBrowser:
                 return
             try:
                 await self.send("Page.startScreencast", params, sid)
+            except CdpTimeoutError:
+                break   # 待っても変わらないため、読み込みの完了時に任せる
             except RuntimeError:
                 await asyncio.sleep(0.3)
                 continue
