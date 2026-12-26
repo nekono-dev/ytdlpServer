@@ -39,7 +39,7 @@ retry_count = 5
 # この PC を、IP アドレスと PC の名前のほかに呼ぶ名前。例: ['media.example.com']
 allowed_hosts = []
 
-# yt-dlp などに新しい版が出たら知らせるか。1 日 1 回、GitHub と gyan.dev に問い合わせる。止めるなら false
+# ytdlp Server の新しい版が出たら知らせるか。1 日 1 回、GitHub に問い合わせる。止めるなら false
 check_updates = true
 
 # winget で入れた yt-dlp などを、ダウンロードしていないときに自動で更新するか。するなら true

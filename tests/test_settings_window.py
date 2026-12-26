@@ -345,17 +345,32 @@ class SettingsWindowTest(unittest.TestCase):
             self.until(w, lambda: not w.address.winfo_ismapped())
             self.assertEqual(w.root.geometry(), size)
 
-    def test_nothing_is_told_when_the_check_is_off(self) -> None:
-        self.tool("yt-dlp", "ffmpeg", "deno")
+    def test_only_the_app_is_not_told_when_the_check_is_off(self) -> None:
+        self.have = {"yt_dlp": "1.0", "deno": "1.0"}
+        self.with_winget("yt-dlp", "ffmpeg")
+        self.tool("deno")
         self.file.write_text("check_updates = false\n", encoding="utf-8")
-        with mock.patch.object(self.w.update_check, "installed", return_value="1.0"):
-            w = self.open(latest={"yt_dlp": "1.1"})
-            self.until(w, lambda: self.note(w, "yt_dlp") == "自動で見つけました 1.0")
+        w = self.open(latest=dict.fromkeys(("yt_dlp", "deno", "app"), "1.1"), version="1.0")
+        self.until(w, lambda: self.note(w, "yt_dlp") == "新しい版 1.1 があります（今は 1.0）")   # winget の分は出す
+        self.until(w, lambda: self.note(w, "deno") == "自動で見つけました 1.0")   # winget 以外は、古い記録があっても出さない
+        self.assertIn("winget で更新", self.buttons(w))
+        self.assertEqual(w.app_note["text"].strip(), "ytdlp Server: 1.0")
         w.check.set(True)
         w.auto.set(True)
         w.save()
         saved = self.c.read_for_edit(self.file)
         self.assertEqual((saved["check_updates"], saved["auto_update"]), (True, True))
+
+    def test_tabs_are_large_and_can_be_pressed_anywhere(self) -> None:
+        w = self.open()
+        area = [(x, y) for x in range(0, w.root.winfo_width(), 2) for y in range(w.px(60)) if w.book.identify(x, y)]
+        for tab in (1, 0):
+            mine = [(x, y) for x, y in area if str(w.root.tk.call(w.book, "index", f"@{x},{y}")) == str(tab)]   # 端では、番号が返らないことがある
+            top, bottom = min(y for _, y in mine), max(y for _, y in mine)
+            self.assertGreaterEqual(bottom - top + 1, w.px(30))
+            w.book.event_generate("<Button-1>", x=min(x for x, _ in mine) + w.px(6), y=top + w.px(5))   # 文字の周りの余白
+            w.root.update()
+            self.assertEqual(w.book.index("current"), tab)
 
     def test_broken_file_opens_with_defaults(self) -> None:
         self.file.write_text("port = \n", encoding="utf-8")

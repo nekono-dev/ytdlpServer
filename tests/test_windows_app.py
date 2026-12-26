@@ -210,9 +210,12 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.log().count("INFO: open settings"), 1, "無いまま使うと決めたのに、また開く")
 
     def test_new_version_is_told_once(self) -> None:
-        latest = {"latest": "2026.12.12", "at": time.time()}   # 配布元には問い合わせない
-        same = {"latest": "0.1", "at": time.time()}
-        (self.data / "updates.json").write_text(json.dumps({"yt_dlp": latest, "ffmpeg": same, "deno": same, "app": same}))
+        version = Path(EXE).parent / "_internal/version.txt"   # 試すための exe には、版の番号が入っていない
+        self.addCleanup(version.write_bytes, version.read_bytes())
+        version.write_text("v1.3", encoding="utf-8")
+        latest = {"latest": "1.4", "at": time.time()}   # 配布元には問い合わせない
+        old = {"latest": "2099.12.12", "at": time.time()}   # 前の版が残した記録
+        (self.data / "updates.json").write_text(json.dumps({"yt_dlp": old, "app": latest}))
         self.config("check_updates = false\n")
         self.env["YTDLP_UPDATE_DELAY"] = "0.1"
         self.launch()
@@ -224,9 +227,10 @@ class AppTest(unittest.TestCase):
             self.send("restart")
             time.sleep(1)
             self.until((self.data / "port").exists, "起動し直さない")
-            self.until(lambda: "update available: yt-dlp 2026.10.26 -> 2026.12.12" in self.log(), "知らせない")
+            self.until(lambda: "update available: ytdlp Server 1.3 -> 1.4" in self.log(), "知らせない")
         time.sleep(3)
-        self.assertEqual(self.log().count("update available"), 1, "同じ版を 2 回知らせた")
+        self.assertEqual(self.log().count("update available"), 1, "同じ版を 2 回知らせたか、yt-dlp の版を知らせた")
+        self.assertEqual(json.loads((self.data / "updates.json").read_text())["yt_dlp"], {})
         self.assertNotIn("Traceback", self.log())
 
     def test_settings_window_opens_once_and_closes_with_the_app(self) -> None:
