@@ -18,6 +18,7 @@ A workspace (worktree) is a separate working folder, prepared per branch, alongs
    - Pushes all accumulated commits at once.
    - For kinds that need a PR (see the table below), creates a PR to its PR target.
    - Deletes the workspace and the local branch. Everything is already pushed, so the content stays on the remote.
+   - Fast-forwards your local protected branches to the latest remote state (`start` does this too). If one cannot be fast-forwarded, it only prints a warning and leaves it unchanged.
 4. **Continue**: run `start` again. Work resumes from the remote branch.
 
 To pause work, run `git push -u origin <branch>` inside the workspace. To resume, run `start` with the same branch name.
@@ -50,6 +51,17 @@ gitGraph
 - A branch with a fixed name pattern (e.g. `feature/*`) can only be cut from its designated parent. A direct-commit branch (one that creates no PR) cannot be cut from another direct-commit branch.
 - Work branches may be merged into each other freely.
 - These rules are enforced by the agent hook. Operations that violate them are rejected before they run.
+
+## Stacking on an unmerged work branch
+
+Use this only to continue with work that depends on a branch still under review. It applies to `feature/*`, and both branches must be of the same kind.
+
+1. Push the base branch with `finish`.
+2. Start with `node .branch-manage-workflow/bmw.mjs start <name> --on <base branch>`.
+3. `finish` opens a PR against the base branch. Merge the PR of the base branch first.
+4. Once the base is merged, run `start <name>` and `finish` again. The PR target changes to the branch the base was merged into.
+
+If the commits of the base remain (e.g. after a squash merge), `finish` in step 4 stops without pushing and prints a `git rebase --onto` command. Run it in the workspace, check that everything works, then run `finish` again.
 
 ## Catching up with the remote
 
