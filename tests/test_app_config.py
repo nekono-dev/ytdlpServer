@@ -1,0 +1,141 @@
+"""Windows 版の設定ファイル (app_config.py)、ログ (log_file.py)。"""
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from helpers import ROOT
+
+SRC = str(ROOT / "services/windows/src")
+
+
+class Case(unittest.TestCase):
+    def setUp(self) -> None:
+        sys.path.insert(0, SRC)
+        self.addCleanup(sys.path.remove, SRC)
+        self.tmp = Path(tempfile.mkdtemp(prefix="設定 "))
+
+
+class ConfigTest(Case):
+    def setUp(self) -> None:
+        super().setUp()
+        self.c = __import__("app_config")
+        self.file = self.tmp / "config.toml"
+        self.exe = self.tmp / "yt-dlp.exe"
+        self.exe.write_text("")
+        self.base = f"yt_dlp = '{self.exe}'\ndownload_dir = '{self.tmp / '保存先'}'\n"
+
+    def load(self, extra: str = "", encoding: str = "utf-8", base: str | None = None) -> object:
+        self.file.write_bytes(((self.base if base is None else base) + extra).encode(encoding))
+        with mock.patch("shutil.which", return_value=None):
+            return self.c.load(self.file)
+
+    def problems(self, extra: str = "", **options: str) -> str:
+        with self.assertRaises(self.c.ConfigError) as e:
+            self.load(extra, **options)
+        return str(e.exception)
+
+    def test_template_is_created_once_and_asks_for_required_items(self) -> None:
+        self.assertTrue(self.c.create_template(self.file))
+        with self.assertRaises(self.c.ConfigError) as e:
+            self.c.load(self.file)
+        self.assertEqual([x.split(":")[0] for x in str(e.exception).split("\n")], ["yt_dlp", "download_dir"])
+        # ひな形のうち 2 か所を埋めれば動く
+        text = self.file.read_text(encoding="utf-8")
+        text = text.replace("yt_dlp = ''", f"yt_dlp = '{self.exe}'").replace("download_dir = ''", f"download_dir = '{self.tmp}'")
+        config = self.load(text, base="")
+        self.assertEqual((config.port, config.max_downloads, config.retry_count, config.allowed_hosts), (8080, 1, 5, ()))
+        self.file.write_text("mine", encoding="utf-8")
+        self.assertFalse(self.c.create_template(self.file))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "mine", "書いた設定を上書きしない")
+
+    def test_bom_crlf_and_japanese_paths(self) -> None:
+        self.base = self.base.replace("\n", "\r\n")
+        config = self.load(encoding="utf-8-sig")
+        self.assertEqual(config.yt_dlp, str(self.exe))
+        self.assertEqual(config.download_dir, str(self.tmp / "保存先"), "無くても、後からつながることがある")
+
+    def test_all_problems_are_shown_with_names(self) -> None:
+        missing = self.tmp / "無い.exe"
+        found = self.problems(
+            f"ffmpeg = '{missing}'\nbrowser = '{missing}'\nport = 0\nmax_downloads = true\nretry_count = '5'\n"
+            "allowed_hosts = ['http://x']\ndowload = 1\n", base=f"yt_dlp = '{missing}'\n").split("\n")
+        self.assertEqual({x.split(":")[0] for x in found}, {
+            "yt_dlp", "download_dir", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "dowload"})
+        self.assertIn(f"yt_dlp: ファイルがありません: {missing}", found)
+
+    def test_paths_must_be_absolute_text(self) -> None:
+        self.assertIn("yt_dlp: ", self.problems(base="yt_dlp = 'yt-dlp.exe'\ndownload_dir = 5\n"))
+        self.assertIn("一重引用符", self.problems(base='yt_dlp = "C:\\Tools\\yt-dlp.exe"\n'), "\\T は読めない書き方")
+        self.assertIn("一重引用符", self.problems(base='yt_dlp = "C:\\tools\\new.exe"\n'), "\\t と \\n は別の文字になる")
+
+    @unittest.skipUnless(os.name == "nt", "Windows のパスの形")
+    def test_windows_paths(self) -> None:
+        for path, ok in ((r"D:\Videos", True), (r"\\nas\share", True), ("D:/Videos", True), (r"\Videos", False),
+                         ("D:Videos", False)):
+            with self.subTest(path=path):
+                self.assertEqual(self.c._problem("download_dir", path) == "", ok)
+
+    def test_broken_files(self) -> None:
+        self.assertIn("UTF-8", self.problems("# 日本語", encoding="cp932", base=""))
+        self.assertIn("line 1", self.problems(base="yt_dlp\n"))
+        self.file.unlink()
+        self.file.mkdir()
+        with self.assertRaisesRegex(self.c.ConfigError, "開けません"):
+            self.c.load(self.file)
+
+    def test_tools_are_found_in_path(self) -> None:
+        self.file.write_text(self.base, encoding="utf-8")
+        with mock.patch("shutil.which", lambda name: f"/bin/{name}"):
+            config = self.c.load(self.file)
+        self.assertEqual((config.ffmpeg, config.deno), ("/bin/ffmpeg", "/bin/deno"))
+
+    def test_environment_overwrites_everything(self) -> None:
+        """再起動では前の環境変数が引き継がれるため、空の項目も上書きする。"""
+        env = self.c.environment(self.load("max_downloads = 3\nallowed_hosts = ['a.example']"), self.tmp)
+        self.assertEqual((env["FFMPEG_PATH"], env["DENO_PATH"], env["BROWSER_PATH"]), ("", "", ""))
+        self.assertEqual((env["WORKER_MAX"], env["RETRY_COUNT"]), ("3", "5"))
+        self.assertTrue(all(isinstance(v, str) for v in env.values()))
+
+
+class LogTest(Case):
+    def setUp(self) -> None:
+        super().setUp()
+        self.l = __import__("log_file")
+
+    def test_lines_have_time_and_old_files_are_removed(self) -> None:
+        log = self.l.LogFile(self.tmp, max_bytes=1000, files=3)
+        for i in range(200):
+            print("行", i, file=log)
+        files = sorted(self.tmp.iterdir())
+        self.assertEqual([f.name for f in files], [self.l.FILE_NAME, f"{self.l.FILE_NAME}.1", f"{self.l.FILE_NAME}.2"])
+        self.assertLessEqual(sum(f.stat().st_size for f in files), 3000)
+        lines = files[0].read_text(encoding="utf-8").splitlines()
+        self.assertRegex(lines[-1], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d 行 199$")
+
+    def test_threads_do_not_mix_lines(self) -> None:
+        log = self.l.LogFile(self.tmp)
+
+        def work(n: int) -> None:
+            for _ in range(50):
+                print(n, n, n, file=log)
+        threads = [threading.Thread(target=work, args=(n,)) for n in range(5)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        lines = log.path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual({x[20:] for x in lines}, {f"{n} {n} {n}" for n in range(5)})
+        self.assertEqual(len(lines), 250)
+
+    def test_unwritable_log_does_not_stop_the_app(self) -> None:
+        log = self.l.LogFile(self.tmp)
+        log.path.mkdir()
+        print("x", file=log)
+
+
+if __name__ == "__main__":
+    unittest.main()

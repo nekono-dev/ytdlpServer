@@ -32,6 +32,8 @@ def main() -> None:
     if "broken" in url:
         sys.stderr.buffer.write("ERROR: 壊れた文字 ".encode() + b"\xff\xfe\n")
         sys.exit(1)
+    if "slowsave" in url and not os.environ.get("FAKE_FAST"):   # 保存に時間がかかる
+        time.sleep(120)
     path = args[args.index("-o") + 1].replace("%(ext)s", "mp4").replace("%%", "%")
     with open(path, "w", encoding="utf-8") as f:
         f.write("video")

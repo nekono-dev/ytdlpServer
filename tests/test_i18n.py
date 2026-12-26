@@ -45,9 +45,11 @@ class I18nTest(unittest.TestCase):
         """画面にそのまま出る、サーバの日本語の理由にも対訳がある。"""
         source = "".join((ROOT / p).read_text(encoding="utf-8") for p in (
             "services/browser/src/session.py", "services/api/src/intakes.py", "services/worker/src/download.py",
-            "services/common/ytdlp_process.py", "services/common/file_names.py"))
+            "services/common/ytdlp_process.py", "services/common/file_names.py",
+            "services/windows/src/windows_browser.py"))
         source = re.sub(r'"\n\s*"', "", source)  # 行をまたぐ文をつなぐ
         found = [m for m in re.findall(r'SessionError\(\s*\d+,\s*"([^"]+)"', source) if JA.search(m)]
+        found += re.findall(r'user_message = "([^"]+)"', source)
         found += [m for m in re.findall(r'"ERROR: ([^"]+)"', source) if JA.search(m)]
         self.assertGreaterEqual(len(found), 10)
         for sentence in found:

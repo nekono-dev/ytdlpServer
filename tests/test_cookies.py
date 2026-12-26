@@ -3,6 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from helpers import ROOT, FakeRedis, is_private, load_service
 
@@ -124,6 +125,14 @@ class CookiesTest(unittest.TestCase):
                          {"start_url": ["http://a:81/"]})
         self.assertEqual(self.c.login_url(None, "file:///etc/passwd"), "http://h:8080/")
         self.assertEqual(self.c.login_url("a", "not a url"), "http://h:8080/?profile=a")
+
+    def test_expired_even_if_the_clock_is_behind_the_file(self) -> None:
+        """Windows の時計は刻みが粗く、書き戻した直後の cookie ファイルより前の時刻になる。"""
+        redis = FakeRedis()
+        path = self.c.save_profile("nico", b"ONE")
+        with mock.patch.object(self.c.time, "time", return_value=path.stat().st_mtime - 0.01):
+            self.c.mark_expired(redis, "nico")
+        self.assertEqual(self.c.profile_state(redis, "nico"), "expired")
 
     def test_save_profile(self) -> None:
         dst = self.c.save_profile("nico", b"ONE")

@@ -156,9 +156,12 @@ def profile_state(client: Redis | None, profile: str) -> str:
 def mark_expired(client: Redis | None, profile: str) -> None:
     if client is None:
         return
+    now = time.time()
+    # Windows の時計は刻みが粗く、直前に書き戻した cookie ファイルより前の時刻になることがある
+    with contextlib.suppress(OSError):
+        now = max(now, cookie_path(profile).stat().st_mtime)
     try:
-        client.hset(_profile_key(profile), mapping={
-            "status": "expired", "expired_at": str(time.time())})
+        client.hset(_profile_key(profile), mapping={"status": "expired", "expired_at": str(now)})
     except Exception as e:
         print("WARNING: Failed to mark profile expired:", e)
 

@@ -3,9 +3,11 @@
 CHECK_EXE に exe のパスがあればそれを、無ければソースのまま動かす。
 CHECK_BROWSER にブラウザのパスがあればそれを使う(無ければ Edge)。
 CHECK_LOCKED があれば、PC の画面をロックしてから確かめる。
+CHECK_APP があれば、CHECK_EXE は確認用ではなく本番のアプリ(ytdlp-server.exe)とみなす。
 """
 import asyncio
 import ctypes
+import importlib
 import json
 import os
 import socket
@@ -15,11 +17,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import aiohttp
 from aiohttp import web
 
 ROOT = Path(__file__).resolve().parent.parent
+APP = bool(os.environ.get("CHECK_APP"))
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;height:4000px;background:#0a0">
 <input id="i" style="position:absolute;left:0;top:0;width:300px;height:100px">
@@ -69,6 +73,12 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
         self.env = {**os.environ, "PORT": str(port), "YTDLP_DATA_DIR": str(self.data),
                     "BROWSER_PATH": os.environ.get("CHECK_BROWSER", EDGE),
                     "PYTHONPATH": os.pathsep.join(paths)}
+        if APP:
+            self.env["YTDLP_NO_OPEN"] = "1"
+            browser = self.env["BROWSER_PATH"]
+            (self.data / "config.toml").write_text(   # yt-dlp は使わないため、ある exe なら何でもよい
+                f"yt_dlp = '{browser}'\ndownload_dir = '{self.data}'\nport = {port}\nbrowser = '{browser}'\n",
+                encoding="utf-8")
         self.http = aiohttp.ClientSession()
         self.addAsyncCleanup(self.http.close)
 
@@ -180,8 +190,9 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
         saved = (self.data / "cookies/local.txt").read_bytes()
         self.assertIn(b"\tuser_session\tSECRET\n", saved)
         self.assertNotIn(b"\r", saved)
-        record = (self.data / "diagnostic.log").read_text(encoding="utf-8")
-        self.assertIn(f"locked: {bool(os.environ.get('CHECK_LOCKED'))}", record)
+        record = (self.data / ("logs/ytdlp-server.log" if APP else "diagnostic.log")).read_text(encoding="utf-8")
+        if not APP:
+            self.assertIn(f"locked: {bool(os.environ.get('CHECK_LOCKED'))}", record)
         for secret in ("Abc-1", "日本語", "SECRET", "typed?"):
             self.assertNotIn(secret, record)
         await self.assert_clean()
@@ -192,6 +203,21 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_login_from_pc(self) -> None:
         await self.login(mobile=False)
+
+    async def test_usual_browser_is_not_touched(self) -> None:
+        """普段のブラウザを開いたままログインしても、その窓とデータはそのまま残る。"""
+        usual = Path(tempfile.mkdtemp(prefix="usual-"))
+        browser = subprocess.Popen([self.env["BROWSER_PATH"], f"--user-data-dir={usual}", "--no-first-run",
+                                    f"http://127.0.0.1:{self.site_port}/"])
+        self.addCleanup(subprocess.run, ["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
+        await self.until(lambda: hasattr(self, "seen"), "普段のブラウザが開かない")
+        await self.start(mobile=False)
+        status, body = await self.call("POST", "/login/session/commit")
+        self.assertEqual((status, body["saved"]), (200, 1), body)
+        await self.assert_clean()
+        self.assertIsNone(browser.poll())
+        self.assertIn(str(browser.pid), processes_using(str(usual)))
+        self.assertTrue(list(usual.iterdir()))
 
     async def test_cancel(self) -> None:
         await self.start(mobile=True)
@@ -209,6 +235,7 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
         await self.launch()
         self.assertFalse((self.data / "browser-tmp").exists())         # 次の起動で消える
 
+    @unittest.skipIf(APP, "確認用の exe だけの表示。本番のものは test_windows_app.py で確かめる")
     async def test_second_start_tells_why(self) -> None:
         """古い exe が動いたまま新しい exe を開いても、気づけること。"""
         second = await asyncio.to_thread(
@@ -230,6 +257,45 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.call("DELETE", "/login/session", **headers))[0], 403, headers)
         with self.assertRaises(aiohttp.WSServerHandshakeError):
             await self.http.ws_connect(self.url + "/login/ws", headers={"Origin": "http://evil.example"})
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows だけで動く")
+class BrowserChoiceTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.data = Path(tempfile.mkdtemp())
+        paths = [str(ROOT / "services" / p) for p in ("windows/src", "browser/src", "common")]
+        names = ("windows_browser", "session", "browser", "cookies", "netscape")
+        for patch in (mock.patch.object(sys, "path", [*paths, *sys.path]),
+                      mock.patch.dict(sys.modules), mock.patch.dict(os.environ, {
+                          "YTDLP_DATA_DIR": str(self.data), "COOKIE_DIR": str(self.data), "BROWSER_PATH": ""})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        for name in names:
+            sys.modules.pop(name, None)
+        self.w = importlib.import_module("windows_browser")
+        self.session = importlib.import_module("session")
+
+    def test_configured_browser_comes_first(self) -> None:
+        mine = self.data / "mine.exe"
+        mine.write_text("")
+        self.assertEqual(self.w.find_browser(str(mine)), str(mine))
+        with self.assertRaises(self.w.BrowserNotFoundError):
+            self.w.find_browser(str(self.data / "none.exe"))   # 書いた場所に無ければ、ほかを使わない
+
+    def test_chrome_comes_before_edge(self) -> None:
+        with mock.patch.object(self.w, "_registered", lambda exe: exe):
+            self.assertEqual(self.w.find_browser(), "chrome.exe")
+        with mock.patch.object(self.w, "_registered", lambda exe: exe if exe == "msedge.exe" else None), \
+                mock.patch.dict(os.environ, {v: "" for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")}):
+            self.assertEqual(self.w.find_browser(), "msedge.exe")
+
+    async def test_reason_is_shown_when_no_browser_is_found(self) -> None:
+        manager = self.session.SessionManager(self.w.WindowsBrowser)
+        with mock.patch.object(self.w, "BROWSERS", ()), self.assertRaises(self.session.SessionError) as e:
+            await manager.start("youtube")
+        self.assertIn("設定ファイルの browser", e.exception.message)
+        self.assertEqual(manager.state, "idle")
+        self.assertEqual(list((self.data / "browser-tmp").iterdir()), [])
 
 
 if __name__ == "__main__":

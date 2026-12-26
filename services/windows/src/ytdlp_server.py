@@ -1,0 +1,232 @@
+"""Windows 版の起動。通知領域に常駐し、設定が正しければサーバを始める。
+
+--quit・--restart は、動いているアプリを終わらせる・起動し直す (自動テストや、入れ替えの手順に使う)。
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+import traceback
+from pathlib import Path
+
+import app_config
+from autostart import Autostart
+from gateway import is_lan
+from log_file import LogFile
+from single_instance import SIGNALS, SingleInstance
+from tray import Tray
+from winjob import child_environment
+
+RESTARTED = "--restarted"
+RESTART_WAIT = 40   # 前のプロセスが、ダウンロードなどを止めて終わるまで
+FROZEN = getattr(sys, "frozen", False)
+COMMAND = [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
+PORT_FILE = "port"   # 動いている間だけある。2 つ目の起動が、開くポートを知るため
+
+
+def data_dir() -> Path:
+    return Path(os.environ.get("YTDLP_DATA_DIR") or Path(os.environ["LOCALAPPDATA"]) / "ytdlpServer")
+
+
+def open_target(target: str) -> None:
+    """ページやフォルダを、利用者の既定のアプリで開く。"""
+    print("INFO: open:", target)
+    if os.environ.get("YTDLP_NO_OPEN"):   # 自動テストで、窓を開かずに確かめるため
+        return
+    try:
+        os.startfile(target)
+    except OSError as e:
+        print("ERROR: could not open:", target, e)
+
+
+def edit(path: Path) -> None:
+    """メモ帳で開く。.toml を開くアプリは、決まっていないことが多い。"""
+    print("INFO: edit:", path)
+    if os.environ.get("YTDLP_NO_OPEN"):
+        return
+    notepad = Path(os.environ["SystemRoot"]) / "System32" / "notepad.exe"
+    subprocess.Popen([str(notepad), str(path)], env=child_environment())  # noqa: S603
+
+
+def lan_url(port: int) -> str:
+    """スマートフォンで開くアドレス。分からなければ、この PC で開くアドレス。"""
+    import socket  # noqa: PLC0415
+    try:
+        found = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        found = []
+    address = next((a for a in found if is_lan(a) and not a.startswith(("127.", "169.254."))), "127.0.0.1")
+    return f"http://{address}:{port}/"
+
+
+class App:
+    def __init__(self, data: Path, instance: SingleInstance, *, restarted: bool) -> None:
+        self.data, self.instance, self.restarted = data, instance, restarted
+        self.config_file = data / app_config.FILE_NAME
+        self.port_file = data / PORT_FILE
+        self.config: app_config.Config | None = None
+        self.server = None
+        self.autostart = Autostart(subprocess.list2cmdline(COMMAND), data) if FROZEN else None
+        self._lock = threading.Lock()
+        self._ending = False
+        icons = Path(getattr(sys, "_MEIPASS", "")) / "web" if FROZEN else Path(__file__).parents[2] / "web/src"
+        self.tray = Tray(icons / "icons/icon-192.png", self)
+
+    # ---- 起動と終了 --------------------------------------------------------
+    def run(self) -> None:
+        threading.Thread(target=self._wait_signals, daemon=True).start()
+        self.tray.run(self._start)
+
+    def _start(self) -> None:
+        with self._lock:
+            if self._ending:
+                return
+            try:
+                self.port_file.unlink(missing_ok=True)
+                if app_config.create_template(self.config_file):
+                    edit(self.config_file)
+                    self._failed("設定が必要です", "開いた設定ファイルに yt-dlp と保存先のパスを書いて保存し、"
+                                                   "このアイコンのメニューから「再起動」を選んでください。")
+                    return
+                config = app_config.load(self.config_file)
+                from server import Server  # noqa: PLC0415 (設定を確かめるまで、共用のモジュールを読み込まない)
+                server = Server(config, self.data, port_wait=10 if self.restarted else 0)
+                server.start()
+            except app_config.ConfigError as e:
+                self._failed("設定に誤りがあります", str(e))
+                return
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                self._failed("起動できませんでした", f"{e}\n詳しくは、メニューの「ログを開く」を見てください。")
+                return
+            self.config, self.server = config, server
+            self.port_file.write_text(str(config.port), encoding="utf-8")
+        self._started()
+
+    def _started(self) -> None:
+        url = lan_url(self.config.port)
+        self.tray.show(url)
+        first = False
+        if self.autostart:
+            try:
+                first = self.autostart.prepare()
+            except OSError as e:
+                print("WARNING: could not register autostart:", e)
+            self.tray.show(url)
+        if first:
+            self.tray.notify(f"動き始めました。スマートフォンでは {url} を開いてください。"
+                             "次からは、サインインすると自動で動きます。")
+
+    def _failed(self, title: str, reason: str) -> None:
+        print(f"ERROR: {title}:", reason.replace("\n", " / "))
+        self.tray.show(f"{title}: {reason}", error=True)
+        self.tray.notify(reason, title)
+
+    def _wait_signals(self) -> None:
+        while True:
+            {"quit": self.quit, "restart": self.restart}[self.instance.wait_signal()]()
+
+    def _end(self, *, restart: bool) -> None:
+        with self._lock:   # 起動の途中なら、終わるのを待つ
+            if self._ending:
+                return
+            self._ending = True
+            self.tray.show("終了しています")
+            try:
+                self.port_file.unlink(missing_ok=True)
+                if self.server:
+                    self.server.stop()
+            except Exception:  # noqa: BLE001 (止めきれなくても、プロセスの終了で一緒に止まる)
+                traceback.print_exc()
+            if restart:   # 新しいプロセスは、このプロセスが終わるのを待ってから始まる
+                subprocess.Popen([*COMMAND, RESTARTED], env=child_environment())  # noqa: S603
+        self.tray.stop()
+
+    def quit(self) -> None:
+        threading.Thread(target=self._end, kwargs={"restart": False}).start()
+
+    def restart(self) -> None:
+        threading.Thread(target=self._end, kwargs={"restart": True}).start()
+
+    def session_ended(self) -> int:
+        """サインアウトか PC の終了。この後すぐにプロセスが止められるため、待たずに終わる。
+
+        記録は途中で切れても壊れず、途切れたダウンロードは次の起動で続きから行う。
+        """
+        print("INFO: the session is ending")
+        self.port_file.unlink(missing_ok=True)
+        os._exit(0)
+
+    # ---- メニューの操作 ----------------------------------------------------
+    @property
+    def running(self) -> bool:
+        return self.server is not None and not self._ending
+
+    @property
+    def autostart_enabled(self) -> bool:
+        return self.autostart is not None and self.autostart.enabled()
+
+    def toggle_autostart(self) -> None:
+        try:
+            if self.autostart.enabled():
+                self.autostart.disable()
+            else:
+                self.autostart.enable()
+            self.autostart.mark.touch()   # 選んだ後は、起動のたびに有効へ戻さない
+        except OSError as e:
+            print("ERROR: could not change autostart:", e)
+            self.tray.notify(f"自動起動を変更できませんでした: {e}")
+
+    def open_page(self) -> None:
+        if self.config:
+            open_target(f"http://127.0.0.1:{self.config.port}/")
+
+    def open_config(self) -> None:
+        app_config.create_template(self.config_file)
+        edit(self.config_file)
+
+    def open_downloads(self) -> None:
+        if self.config:
+            open_target(self.config.download_dir)
+
+    def open_log(self) -> None:
+        open_target(str(self.data / "logs"))
+
+
+def open_running(data: Path) -> None:
+    """2 つ目の起動。動いているアプリの画面を開く。設定の誤りで止まっているなら、設定ファイルを開く。"""
+    try:
+        port = int((data / PORT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        edit(data / app_config.FILE_NAME)
+    else:
+        open_target(f"http://127.0.0.1:{port}/")
+
+
+def main(args: list[str]) -> int:
+    data = data_dir()
+    data.mkdir(parents=True, exist_ok=True)
+    instance = SingleInstance(data)
+    for signal in SIGNALS:
+        if f"--{signal}" in args:
+            return 0 if instance.send(signal) else 1
+    restarted = RESTARTED in args
+    log = LogFile(data / "logs")
+    if not instance.acquire(RESTART_WAIT if restarted else 0):
+        if sys.stdout is None:
+            sys.stdout = sys.stderr = log
+        open_running(data)
+        return 0
+    sys.stdout = sys.stderr = log
+    print("INFO: ---- ytdlp Server", " ".join(COMMAND))
+    App(data, instance, restarted=restarted).run()
+    print("INFO: ---- ended")
+    return 0
+
+
+if __name__ == "__main__":
+    code = main(sys.argv[1:])
+    # 解析を待っているスレッドが残っていても終わる。残った yt-dlp は、組のハンドルが閉じて一緒に止まる
+    os._exit(code)

@@ -477,6 +477,15 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         FakeBrowser.fail_start = False
         await self.mgr.start("nico", self.URL)
 
+    async def test_start_failure_shows_reason_for_user(self) -> None:
+        """利用者が直せる理由があれば、それを示す。"""
+        error = RuntimeError("detail")
+        error.user_message = "理由"
+        with mock.patch.object(FakeBrowser, "start", side_effect=error), \
+                self.assertRaises(self.s.SessionError) as cm:
+            await self.mgr.start("nico", self.URL)
+        self.assertEqual((cm.exception.status, cm.exception.message, self.mgr.state), (500, "理由", "idle"))
+
     async def test_cancel_saves_nothing(self) -> None:
         await self.mgr.start("nico", self.URL)
         await self.mgr.cancel()

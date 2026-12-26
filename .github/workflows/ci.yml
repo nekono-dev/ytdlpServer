@@ -86,7 +86,7 @@ jobs:
           python-version: "3.12.10"
           cache: pip
           cache-dependency-path: services/**/requirements*.txt
-      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt -r services/windows/requirements-build.txt
+      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt -r services/windows/requirements.txt -r services/windows/requirements-build.txt
       - name: 偽の yt-dlp.exe を作る
         run: pyinstaller --onefile --console --name fake-ytdlp --distpath build/fake --workpath build/fake/work --specpath build/fake tests/fake_ytdlp.py
       - run: python -m unittest discover -s tests
@@ -110,7 +110,22 @@ jobs:
       - name: ライセンス文の検査のテスト
         run: python -m unittest -v tests/test_licensing.py
       - name: exe を作り、ライセンス文を付けて zip にする
-        run: python services/windows/tools/build.py login_check
+        run: |
+          python services/windows/tools/build.py login_check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python services/windows/tools/build.py ytdlp_server
+      - name: 偽の yt-dlp.exe を作る
+        run: pyinstaller --onefile --console --name fake-ytdlp --distpath build/fake --workpath build/fake/work --specpath build/fake tests/fake_ytdlp.py
+      - name: アプリの exe を、偽の yt-dlp で確かめる
+        run: python -m unittest discover -v -s tests -p test_windows_app.py
+        env:
+          APP_EXE: ${{ github.workspace }}\build\windows\dist\ytdlp-server\ytdlp-server.exe
+          FAKE_YTDLP: ${{ github.workspace }}\build\fake\fake-ytdlp.exe
+      - name: アプリの exe でのログインを、Edge で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_APP: "1"
+          CHECK_EXE: ${{ github.workspace }}\build\windows\dist\ytdlp-server\ytdlp-server.exe
       - name: exe を Edge で確かめる
         run: python -m unittest -v tests/test_windows_login.py
         env:

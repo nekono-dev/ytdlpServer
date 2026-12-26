@@ -38,6 +38,9 @@ KEEP_RENDERING = (
 class BrowserNotFoundError(RuntimeError):
     """使えるブラウザが無い。"""
 
+    # 操作画面にそのまま出る文。英語の対訳は services/web/src/en.js
+    user_message = "ブラウザが見つかりません。Chrome か Edge を入れるか、設定ファイルの browser に場所を書いてください。"
+
 
 def data_dir() -> Path:
     """アプリのデータの置き場。"""
