@@ -1,0 +1,18 @@
+{
+  "comment": "Python の部品の配布物からはライセンス文を得られないソフトウェアの表。版は、Python 3.12.10 の PCbuild/get_externals.bat と Modules/ による。files に合うファイルが組み込まれると対象になる(always は常に対象)。",
+  "python": "3.12.10",
+  "components": [
+    {"id": "openssl", "name": "OpenSSL", "version": "3.0.16", "license": "Apache-2.0", "source": "https://github.com/openssl/openssl/tree/openssl-3.0.16", "texts": ["openssl.txt"], "files": ["libcrypto-3*.dll", "libssl-3*.dll"]},
+    {"id": "libffi", "name": "libffi", "version": "3.4.4", "license": "MIT", "source": "https://github.com/libffi/libffi/tree/v3.4.4", "texts": ["libffi.txt"], "files": ["libffi-8.dll"]},
+    {"id": "sqlite", "name": "SQLite", "version": "3.49.1", "license": "Public domain", "source": "https://www.sqlite.org/", "texts": ["sqlite.txt"], "files": ["sqlite3.dll"]},
+    {"id": "bzip2", "name": "bzip2", "version": "1.0.8", "license": "bzip2-1.0.6", "source": "https://sourceware.org/bzip2/", "texts": ["bzip2.txt"], "files": ["_bz2.pyd"]},
+    {"id": "xz", "name": "XZ Utils (liblzma)", "version": "5.2.5", "license": "Public domain", "source": "https://github.com/tukaani-project/xz/tree/v5.2.5", "texts": ["xz.txt"], "files": ["_lzma.pyd"]},
+    {"id": "zlib", "name": "zlib", "version": "1.3.1", "license": "Zlib", "source": "https://github.com/madler/zlib/tree/v1.3.1", "texts": ["zlib.txt"], "files": ["python312.dll"]},
+    {"id": "expat", "name": "Expat", "version": "2.7.1", "license": "MIT", "source": "https://github.com/libexpat/libexpat/tree/R_2_7_1", "texts": ["expat.txt"], "files": ["pyexpat.pyd"]},
+    {"id": "libmpdec", "name": "libmpdec", "version": "2.5.1", "license": "BSD-2-Clause", "source": "https://www.bytereef.org/mpdecimal/", "texts": ["libmpdec.txt"], "files": ["_decimal.pyd"]},
+    {"id": "microsoft-runtime", "name": "Microsoft Visual C++ Runtime", "version": "", "license": "Microsoft Distributable Code", "source": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files", "texts": ["microsoft-runtime.txt"], "files": ["vcruntime140*.dll", "msvcp140*.dll", "ucrtbase.dll", "api-ms-win-*.dll"], "always": true}
+  ],
+  "python_packages": {
+    "certifi": {"extra_texts": ["mpl-2.0.txt"], "source": "https://github.com/certifi/python-certifi/tree/{version}"}
+  }
+}

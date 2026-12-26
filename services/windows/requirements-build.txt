@@ -1,0 +1,3 @@
+# exe を作るための道具。起動部分(bootloader)だけが exe に組み込まれる。
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11

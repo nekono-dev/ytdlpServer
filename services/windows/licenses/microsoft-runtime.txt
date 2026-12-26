@@ -1,0 +1,40 @@
+Microsoft Visual C++ ランタイムの利用条件
+Terms for the Microsoft Distributable Code
+
+この配布物には、Microsoft Corporation が著作権を持つ「再頒布可能コード」
+(vcruntime140.dll など、および exe・dll・pyd に組み込まれた実行時の部品) が含まれます。
+この条件は、その部分だけに適用されます。ytdlp Server 本体のライセンス (0BSD) や、
+他のソフトウェアのライセンスを変えるものではありません。
+
+この配布物を使う方、および再配布する方は、再頒布可能コードについて次に同意するものとします。
+
+- 著作権・商標・特許の表示を変えないこと
+- Microsoft の商標を、自分のプログラムの名前に使ったり、Microsoft が提供・推奨していると
+  受け取られる形で使ったりしないこと
+- Microsoft のプラットフォーム以外で動かすために配布しないこと
+- 悪意のある、人をだます、または違法なプログラムに含めないこと
+- 再配布するときは、受け取る方にも、これと同等以上に再頒布可能コードを保護する条件への
+  同意を求めること
+
+This distribution contains Microsoft Distributable Code, copyrighted by
+Microsoft Corporation (vcruntime140.dll and similar files, and the run-time
+code embedded in the .exe, .dll and .pyd files). These terms apply only to
+that code. They do not change the license of ytdlp Server (0BSD) or of any
+other software in this distribution.
+
+By using or redistributing this distribution you agree, as to the Microsoft
+Distributable Code, that you will not:
+
+- alter any copyright, trademark or patent notice in it;
+- use Microsoft's trademarks in your programs' names or in a way that suggests
+  your programs come from or are endorsed by Microsoft;
+- distribute it to run on a platform other than Microsoft operating systems,
+  run-time technologies or application platforms; or
+- include it in malicious, deceptive or unlawful programs;
+
+and that, if you redistribute it, you will require distributors and end users
+to agree to terms that protect it at least as much as these terms.
+
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+Python に付く条件の原文は、licenses/python/LICENSE.txt の
+"Additional Conditions for this Windows binary build" にあります。

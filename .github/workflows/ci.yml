@@ -1,7 +1,8 @@
-# 責務: main へのマージ前と後の検査。3 つを同時に動かす。
+# 責務: main へのマージ前と後の検査。4 つを同時に動かす。
 #   - unit:    Python の単体テストと、文書のリンク切れの検査
 #   - e2e:     操作画面とランディングページのテスト
 #   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
+#   - windows: Windows 用の exe を作り、ライセンス文がそろっていることと、本物のブラウザで動くことの確認
 name: ci
 
 on:
@@ -63,3 +64,37 @@ jobs:
       - name: 失敗したときの記録
         if: failure()
         run: docker compose -f docker-compose.nginx.yml logs --tail 100
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # 同梱する Python の版。変えるときは services/windows/licenses/bundled.json も合わせる
+          python-version: "3.12.10"
+          cache: pip
+          cache-dependency-path: services/windows/requirements*.txt
+      - run: pip install -r services/windows/requirements.txt -r services/windows/requirements-build.txt
+      - name: ライセンス文の検査のテスト
+        run: python -m unittest -v tests/test_licensing.py
+      - name: exe を作り、ライセンス文を付けて zip にする
+        run: python services/windows/tools/build.py login_check
+      - name: exe を Edge で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_EXE: build\windows\login-check\login-check.exe
+      - name: exe を Chrome で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_EXE: build\windows\login-check\login-check.exe
+          CHECK_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: login-check
+          path: build/windows/login-check.zip
+          if-no-files-found: error
+          retention-days: 14

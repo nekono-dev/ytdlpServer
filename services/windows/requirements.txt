@@ -1,0 +1,21 @@
+# Windows 版に組み込む部品。Docker 版(services/api・worker)の一覧とは分け、
+# yt-dlp の追加部品 (bgutil-ytdlp-pot-provider) を入れない。
+# 同じものが作れるよう、間接的に使う部品も版を固定する。
+aiohttp==3.14.5
+tldextract==5.4.0
+
+aiohappyeyeballs==2.7.1
+aiosignal==1.4.0
+attrs==26.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+filelock==4.7.0
+frozenlist==1.8.0
+idna==3.22
+multidict==7.3.0
+propcache==0.5.4
+requests==2.34.2
+requests-file==3.0.1
+typing_extensions==4.16.0
+urllib3==2.8.1
+yarl==1.25.1
