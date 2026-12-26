@@ -9,7 +9,7 @@
 ## 2. 表示と文書
 
 - [ ] 2.1 `services/web/src/app.js` の自動で付くオプションの表示に足す。サーバのコードとの一致を見る単体テストと、320px・390px の幅で欠けないことを見る e2e が通る
-- [ ] 2.2 `docs/manual/download.md` の「自動で付くオプション」と、`docs/manual/troubleshooting.md` に 412 の説明を足す。`tests/test_docs.py` が通る
+- [ ] 2.2 `docs/manual/download.md` の「自動で付くオプション」と、`docs/manual/troubleshooting.md` に 412 の説明を足す。オプションの値を引用符で囲まないこと（空白で区切るだけで、引用符も値になる）も書く。`tests/test_docs.py` が通る
 
 ## 3. 全体の確認
 

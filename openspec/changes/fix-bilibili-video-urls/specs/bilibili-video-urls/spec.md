@@ -33,7 +33,7 @@ Bilibili の動画の URL を、画面の言語や短縮の有無といった書
 - **THEN** `HTTP Error 412` にならず、動画が保存される
 
 #### Scenario: 利用者が指定した
-- **WHEN** `--add-headers "User-Agent:<値>"` を付けて送る
+- **WHEN** `--add-headers User-Agent:<値>` を付けて送る
 - **THEN** 利用者の値が使われる
 
 ### Requirement: 対象外の URL は変えない
