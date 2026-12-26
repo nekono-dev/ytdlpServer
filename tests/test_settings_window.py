@@ -365,7 +365,7 @@ class SettingsWindowTest(unittest.TestCase):
         w = self.open()
         area = [(x, y) for x in range(0, w.root.winfo_width(), 2) for y in range(w.px(60)) if w.book.identify(x, y)]
         for tab in (1, 0):
-            mine = [(x, y) for x, y in area if w.book.index(f"@{x},{y}") == tab]
+            mine = [(x, y) for x, y in area if str(w.root.tk.call(w.book, "index", f"@{x},{y}")) == str(tab)]   # 端では、番号が返らないことがある
             top, bottom = min(y for _, y in mine), max(y for _, y in mine)
             self.assertGreaterEqual(bottom - top + 1, w.px(30))
             w.book.event_generate("<Button-1>", x=min(x for x, _ in mine) + w.px(6), y=top + w.px(5))   # 文字の周りの余白
