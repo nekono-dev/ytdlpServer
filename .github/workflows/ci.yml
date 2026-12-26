@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 10
     services:
       redis:
-        image: redis
+        image: redis:8
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
     steps:

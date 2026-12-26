@@ -91,9 +91,79 @@ docker compose -f <ファイル> up -d
 
 動画は保存先のフォルダにそのまま残る。実行待ちと、過去のダウンロードの記録は対象外。
 
+## 自動で更新する
+
+main ブランチの新しい版と、外部のイメージ（Redis や cloudflared など、ほかの配布元が作ったもの）の新しい版に、自動で合わせられる。既定では無効。yt-dlp は、この設定によらず自動で更新される。
+
+> **注意**: 有効にすると、更新用のコンテナ `updater` が、このサーバの root と同じ権限を持つ。また、main に入った内容と外部のイメージの新しい版が、確認なしに動く。外部のイメージは、こちらの検査（CI）を通っていない。
+
+### 有効にする
+
+`git clone` で取得したフォルダの main ブランチで動かしていることが前提。初めてのときは、先に[手で更新](#新しい版に更新する)しておく（[記録の引き継ぎ](#実行待ちと記録を引き継ぐ最初の-1-回だけ)も、このときに行う）。
+
+1. `.env` に次の 1 行を書く。
+
+   ```sh
+   COMPOSE_PROFILES=auto-update
+   ```
+
+2. 反映し、ログを見る。
+
+   ```sh
+   docker compose -f <ファイル> up -d --build
+   docker compose -f <ファイル> logs -f updater
+   ```
+
+`main の最新です` か、更新の経過が出れば動いている。自動更新は、設定を `.env` だけから読む。コマンドの前に書いた環境変数（`WORKER_MAX=2 docker compose …` など）は引き継がれない。
+
+### 更新のされ方
+
+| 対象 | 確かめる間隔 | 更新する条件 |
+| --- | --- | --- |
+| このソフトウェア（main ブランチ） | 10 分 | 最新のコミットが、GitHub の自動の検査に成功している |
+| `pot-provider`・`cloudflare`・`docker-proxy`・`redis-insight` | 1 日 | 新しい版が配布されている |
+| `redis` | 1 日 | 同じ大きな版（8 系）の新しい版が配布されている |
+
+- ダウンロード・解析・ログイン操作が終わるのを待ってから入れ替える。入れ替えの間、数秒から数十秒は画面につながらない。
+- compose ファイルに書いた変更（保存先など）と、`.env`・`cookies/`・`settings/`・記録は残る。
+- 新しい版が起動しなければ、元の版に戻す。起動はするが動作がおかしい版は、防げない。
+
+間隔などは `.env` で変えられる。
+
+| 変数 | 既定値 | 内容 |
+| --- | --- | --- |
+| `SELF_UPDATE_INTERVAL` | `600` | main を確かめる間隔（秒）。300 より短くはならない |
+| `SELF_UPDATE_IMAGE_INTERVAL` | `86400` | 外部のイメージを確かめる間隔（秒）。3600 より短くはならない |
+| `SELF_UPDATE_MAX_WAIT` | `86400` | ダウンロードが終わるのを待つ上限（秒）。過ぎると中断して入れ替え、後で再び実行する |
+
+### 更新されないとき
+
+`docker compose -f <ファイル> logs updater` で理由を見る。
+
+| ログ | 対処 |
+| --- | --- |
+| `手元の変更が、main の変更とぶつかります` | 作業フォルダは元のまま。[手で更新](#新しい版に更新する)し、衝突を直す |
+| `main ブランチではありません`・`main に無いコミットが…` | main ブランチに切り替える。自分のコミットがあるなら、自動更新は使えない |
+| `前に失敗したコミットなので…` | 元の版で動いている。次のコミットが入ると、また試す。待てないときは手で更新する |
+| `作業フォルダの外のファイルを使う構成は…` | `-f` と `--env-file` に、`ytdlpServer` のフォルダの中のファイルだけを指定する |
+
+直した後は、最長で 1 時間後にもう一度試す。すぐに試すときは `docker compose -f <ファイル> restart updater` を実行する。
+
+外部のイメージの新しい版で動作がおかしくなったら、compose ファイルの `image:` に、動いていた版を書いて固定する（例: `image: cloudflare/cloudflared:<版>`）。
+
+ビルドの途中のデータ（キャッシュ）は、少しずつ増える。ディスクが足りなくなったら `docker builder prune` で消せる。同じサーバのほかのアプリの分も消えるが、次のビルドが遅くなるだけで害は無い。
+
+### 止める
+
+```sh
+docker compose -f <ファイル> --profile auto-update rm -sf updater
+```
+
+その後、`.env` の `COMPOSE_PROFILES` の行を消す。行を消すだけでは、動いているコンテナは止まらない。
+
 ## 新しい版に更新する
 
-yt-dlp は自動で更新される。このソフトウェア自体は、次のように更新する。
+[自動の更新](#自動で更新する)を使わないときや、自動で更新できなかったときは、次のように手で更新する。
 
 ```sh
 git stash        # compose ファイルに書いた変更（保存先など）をよけておく
@@ -102,8 +172,32 @@ git stash pop    # 変更を戻す
 docker compose -f <ファイル> up -d --build --remove-orphans
 ```
 
-- 実行待ちが無いときに行う。コンテナを作り直すと、実行待ちと記録が消えることがある。
+- 実行中のダウンロードは中断され、後で再び実行される。無いときに行うとよい。
+- この自動更新の仕組みが無かった版からの更新では、先に[記録を引き継ぐ](#実行待ちと記録を引き継ぐ最初の-1-回だけ)準備をする。
 - `git stash pop` で衝突（CONFLICT）と出たら、compose ファイルを開き、自分の変更が残るように直す。
+
+### 実行待ちと記録を引き継ぐ（最初の 1 回だけ）
+
+Redis のデータの置き場を、コンテナを作り直しても残る `redis-data` に変えた。それより前の版からの更新では、何もしないと**実行待ちと記録が消える**（動画・ログイン・サイトの設定は残る）。残すときは、`git pull` の前に写しを取る。
+
+```sh
+docker compose -f <ファイル> exec redis redis-cli save
+docker compose -f <ファイル> cp redis:/data/dump.rdb ./redis-backup.rdb
+```
+
+上の手順で更新した後に、写しを戻す。
+
+```sh
+docker compose -f <ファイル> stop redis
+docker compose -f <ファイル> cp ./redis-backup.rdb redis:/data/dump.rdb
+docker compose -f <ファイル> start redis
+docker compose -f <ファイル> restart api dispatcher
+rm redis-backup.rdb
+```
+
+Redis は 8 系に固定した。7 系以前で動いていた場合は 8 系に上がり、更新の後のデータは 7 系では読めない。
+
+### v1.3.1 以前から更新する
 
 操作画面が無かった版（v1.3.1 以前）からの更新では、次の点も変わる。
 
@@ -114,7 +208,7 @@ docker compose -f <ファイル> up -d --build --remove-orphans
 ## 削除する
 
 ```sh
-docker compose -f <ファイル> down --volumes --rmi local
+docker compose -f <ファイル> --profile auto-update down --volumes --rmi local
 ```
 
 コンテナ、実行待ちと記録、このソフトウェアのイメージが消える。動画と、`cookies/`・`settings/` は残る。

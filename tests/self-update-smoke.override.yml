@@ -1,0 +1,23 @@
+# self-update-smoke.sh だけで使う。GitHub の代わりに、手元の配布元と偽の CI の応答を見る。
+services:
+  updater:
+    environment:
+      SELF_UPDATE_INTERVAL: 5
+      SELF_UPDATE_IMAGE_INTERVAL: 86400
+      SELF_UPDATE_TEST_GIT_URL: ${SMOKE_URL}/origin.git
+      SELF_UPDATE_TEST_API_URL: ${SMOKE_URL}
+  # 外部のイメージの新版を出せるよう、手元の配布元を見る
+  redis-insight:
+    image: ${SMOKE_REGISTRY}/insight
+    command: [sleep, infinity]
+    ports: !reset []
+  redis:
+    image: ${SMOKE_REGISTRY}/redis:8
+  pot-provider:
+    image: ${SMOKE_REGISTRY}/pot-provider
+  docker-proxy:
+    image: ${SMOKE_REGISTRY}/docker-proxy
+  web:
+    ports: !override
+      - 127.0.0.1::443
+      - 127.0.0.1::80

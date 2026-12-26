@@ -6,6 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 for f in docker-compose*.yml; do docker compose -f "$f" config -q; done
+# 自動更新は、指定したときだけ動く
+for f in docker-compose*.yml; do
+  ! COMPOSE_PROFILES='' docker compose -f "$f" config --services | grep -qx updater || { echo "NG $f: updater が既定で動く" >&2; exit 1; }
+  docker compose -f "$f" --profile auto-update config --services | grep -qx updater || { echo "NG $f: updater が無い" >&2; exit 1; }
+done
 compose=(docker compose -f docker-compose.nginx.yml -f tests/compose-smoke.override.yml)
 "${compose[@]}" up -d --build
 http=http://$("${compose[@]}" port web 80)
