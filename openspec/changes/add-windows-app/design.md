@@ -158,7 +158,7 @@ zip の `licenses/` に、組み込むソフトウェアごとのフォルダを
 | Python に付く DLL と組み込みの部品 | OpenSSL、libffi、SQLite、bzip2、liblzma（XZ）、zlib、expat、libmpdec | `LICENSE.txt` に無いもの（zlib・expat・libmpdec・XZ の表記は見当たらない。OpenSSL は Apache 2.0 の本文はあるが名前の表記が無い）は、各配布元の本文を `services/windows/licenses/` に置く |
 | Microsoft の実行時部品 | `vcruntime140.dll`・`vcruntime140_1.dll` など | `LICENSE.txt` の「Additional Conditions」。再配布の条件を含む |
 | PyInstaller | 起動部分（bootloader）と、実行時の差し込み処理 | PyInstaller の `COPYING.txt`（GPL と起動部分の例外、差し込み処理は Apache 2.0） |
-| Python の追加部品（直接使うもの） | Flask、waitress、redis、aiohttp、tldextract、Pillow、pystray | 各部品の配布物にあるライセンスのファイル |
+| Python の追加部品（直接使うもの） | Flask、redis、aiohttp、tldextract、Pillow、pystray | 各部品の配布物にあるライセンスのファイル |
 | 上の部品が使う部品 | Werkzeug、Jinja2、MarkupSafe、itsdangerous、blinker、click、colorama、six、yarl、multidict、frozenlist、propcache、aiosignal、aiohappyeyeballs、attrs、typing_extensions、requests、urllib3、idna、charset-normalizer、certifi、requests-file、filelock など | 同上 |
 | 部品の中に含まれる別のソフトウェア・データ | Pillow の libjpeg-turbo・libpng・libwebp・libtiff・FreeType・HarfBuzz などの画像用ライブラリ、aiohttp の llhttp、tldextract の Public Suffix List（MPL 2.0） | Pillow と aiohttp は部品のライセンスのファイルに含まれる。Public Suffix List は含まれないため本文を置く |
 

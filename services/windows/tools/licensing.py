@@ -216,6 +216,11 @@ def write(components: list[Component], out: Path) -> None:
         "This distribution contains the software listed below. The copyright notices and full "
         "license texts are in the folders under `licenses/`.", "",
         "| Name | Version | License | Source | Texts |", "| --- | --- | --- | --- | --- |"]
+    if any(c.id == "pystray" for c in components):
+        lines[4:4] = ["通知領域の表示に pystray を使っています。pystray には GNU LGPL v3 が適用されます。"
+                      "`_internal/pystray/` にソースのまま入っていて、差し替えられます。",
+                      "This application uses pystray, which is covered by the GNU LGPL v3. "
+                      "Its source is in `_internal/pystray/` and can be replaced."]
     for c in components:
         folder = out / "licenses" / c.id
         folder.mkdir(parents=True)
