@@ -176,8 +176,6 @@ docker compose -f <ファイル> up -d --build --remove-orphans
 - この自動更新の仕組みが無かった版からの更新では、先に[記録を引き継ぐ](#実行待ちと記録を引き継ぐ最初の-1-回だけ)準備をする。
 - `git stash pop` で衝突（CONFLICT）と出たら、compose ファイルを開き、自分の変更が残るように直す。
 
-- `git stash pop` の後、`docker compose -f <ファイル> config --volumes` に `redis-data` が出ることを確かめる。
-
 ### 実行待ちと記録を引き継ぐ（最初の 1 回だけ）
 
 Redis のデータの置き場を、コンテナを作り直しても残る `redis-data` に変えた。それより前の版からの更新では、何もしないと**実行待ちと記録が消える**（動画・ログイン・サイトの設定は残る）。残すときは、`git pull` の前に写しを取る。
