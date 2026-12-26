@@ -18,6 +18,7 @@ import job_status
 import probe
 import site_settings
 import thumbnails
+import ytdlp_process
 from ytdlp_options import check_options, check_url
 
 app = Flask(__name__)
@@ -312,6 +313,8 @@ def handle_download(
         # dispatcher に新版の確認を依頼する (頻度は dispatcher 側のクールダウンで
         # 抑えられる)。原因は URL・動画側の問題であることも多い。
         print("ERROR: yt-dlp probe failed:", e)
+        if not ytdlp_process.AUTO_UPDATE:
+            return jsonify({"message": "yt-dlp probe failed."}), 400
         notify("check_update")
         return jsonify(
             {"message": "yt-dlp probe failed; requested a yt-dlp update check."}), 400
@@ -368,7 +371,8 @@ def probe_intake(
         name, _ = login_reason(e, profile, candidate)
         return str(e), "login_required", name
     except RuntimeError as e:
-        notify("check_update")
+        if ytdlp_process.AUTO_UPDATE:
+            notify("check_update")
         return str(e), "", None
     except ValueError as e:
         return f"ERROR: {e}", "", None

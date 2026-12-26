@@ -153,7 +153,7 @@ class ApiTest(unittest.TestCase):
                      "--config-locations /x", "--plugin-dirs /x", "--ffmpeg-location /x",
                      "-o infojson:/tmp/x", "--print-to-file title /tmp/x",
                      "--download-archive /tmp/x", "--brand-new-option"):
-            with mock.patch("subprocess.run") as run:
+            with mock.patch("ytdlp_process.run") as run:
                 for path in ("/download", "/schedule"):
                     r = self.client.post(path, json={"url": "https://x/1", "options": opts})
                     self.assertEqual(r.status_code, 400, (path, opts))
@@ -174,7 +174,7 @@ class ApiTest(unittest.TestCase):
         self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
         self.redis.rpush("ytdlp:requests", json.dumps(
             {"url": "https://x/old", "options": ["--config-locations", "/x"]}))
-        with mock.patch("subprocess.run") as run:
+        with mock.patch("ytdlp_process.run") as run:
             r = self.client.post("/download/scheduled", json={})
         run.assert_not_called()
         self.assertEqual((r.status_code, r.json["count"], r.json["failed"]), (200, "0", "1"))
@@ -182,7 +182,7 @@ class ApiTest(unittest.TestCase):
 
     def test_url_read_as_option_is_rejected(self) -> None:
         self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
-        with mock.patch("subprocess.run") as run:
+        with mock.patch("ytdlp_process.run") as run:
             for url in ("--config-locations=/x", "--version", "-U"):
                 for path in ("/download", "/schedule"):
                     r = self.client.post(path, json={"url": url})
@@ -197,9 +197,9 @@ class ApiTest(unittest.TestCase):
 
     def test_probe_selects_one_video_unless_overridden(self) -> None:
         """--no-playlist を自動で付け、利用者の指定は後に、値の区切りを保って渡す。"""
-        done = mock.Mock(stdout="{}")
+        done = "{}"
         for options in ([], ["--yes-playlist"], ["-f", "--no-playlist", "--proxy", "--exec=id"]):
-            with self.subTest(options=options), mock.patch("subprocess.run", return_value=done) as run:
+            with self.subTest(options=options), mock.patch("ytdlp_process.run", return_value=done) as run:
                 self.m.probe.probe_and_build_jobs("u", options, None, None)
                 cmd = run.call_args.args[0]
                 i = cmd.index("--no-playlist") + 1
@@ -319,7 +319,7 @@ class ApiTest(unittest.TestCase):
 
     def test_same_url_twice_gets_distinct_job_ids(self) -> None:
         out = json.dumps({"id": "v1", "title": "t", "webpage_url": "https://x/v1"})
-        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
+        with mock.patch("ytdlp_process.run", return_value=out + "\n"):
             first = self.m.probe.probe_and_build_jobs("https://x/1", [], None, None)
             second = self.m.probe.probe_and_build_jobs("https://x/1", [], None, None)
         self.assertNotEqual(first[0]["id"], second[0]["id"])
@@ -329,7 +329,7 @@ class ApiTest(unittest.TestCase):
 
     def test_slash_in_title_does_not_cut_the_name(self) -> None:
         out = json.dumps({"id": "v1", "title": "題名【7/10】", "uploader": "A/B", "webpage_url": "https://x/v1"})
-        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
+        with mock.patch("ytdlp_process.run", return_value=out + "\n"):
             plain = self.m.probe.probe_and_build_jobs("https://x/1", [], None, None)
             named = self.m.probe.probe_and_build_jobs("https://x/1", [], None, "%(uploader)s-%(title)s")
         self.assertEqual(plain[0]["filename"], "題名【7_10】")
@@ -337,7 +337,7 @@ class ApiTest(unittest.TestCase):
 
     def test_missing_title_is_replaced_by_id(self) -> None:
         out = json.dumps({"id": "v1", "url": "https://x/v1"})
-        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
+        with mock.patch("ytdlp_process.run", return_value=out + "\n"):
             jobs = self.m.probe.probe_and_build_jobs("https://x/1", [], None, "%(title)s [%(id)s]")
         self.assertEqual(jobs[0]["filename"], "v1 [v1]")
 
@@ -355,9 +355,9 @@ class ApiTest(unittest.TestCase):
             path = cmd[cmd.index("--cookies") + 1]
             seen["path"] = path
             Path(path).write_bytes(b"# Netscape\nREFRESHED\n")  # yt-dlp の更新を模擬
-            return mock.Mock(stdout=out + "\n")
+            return out + "\n"
 
-        with mock.patch("subprocess.run", side_effect=fake_run):
+        with mock.patch("ytdlp_process.run", side_effect=fake_run):
             jobs = self.m.probe.probe_and_build_jobs(
                 "https://x/1", [], None, None, "nico")
         self.assertEqual(jobs[0]["auth_profile"], "nico")
@@ -368,7 +368,7 @@ class ApiTest(unittest.TestCase):
         import subprocess
         e = subprocess.CalledProcessError(
             1, ["yt-dlp"], stderr="ERROR: Sensitive content, login required. Use --cookies, ...")
-        with mock.patch("subprocess.run", side_effect=e), \
+        with mock.patch("ytdlp_process.run", side_effect=e), \
                 self.assertRaises(self.c.LoginRequiredError):
             self.m.probe.probe_and_build_jobs("https://x/1", [], None, None, None)
 

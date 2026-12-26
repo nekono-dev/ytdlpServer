@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import subprocess
 import threading
 import time
@@ -13,6 +12,7 @@ import redis
 
 import cookies
 import jobs
+import ytdlp_process
 from download import InvalidDestinationError, output_target, run_yt_dlp
 from ytdlp_options import InvalidOptionsError, check_options, check_url
 
@@ -82,14 +82,8 @@ def _execute(
 
     if stop_requested.is_set():
         proc = proc_holder.get("proc")
-        if proc is not None and proc.poll() is None:
-            print("INFO: Stopping yt-dlp (SIGTERM) due to stop request")
-            proc.send_signal(signal.SIGTERM)
-            try:
-                proc.wait(timeout=STOP_GRACE)
-            except subprocess.TimeoutExpired:
-                print("WARNING: yt-dlp did not stop in time; killing")
-                proc.kill()
+        if proc is not None:
+            ytdlp_process.stop(proc, STOP_GRACE)
         t.join()
         return "interrupted", "stopped by signal (SIGTERM/SIGINT)"
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sys
 import tempfile
 import threading
 import time
@@ -168,11 +169,11 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual((jobs_seen[0]["savedir"], jobs_seen[0]["filename"]), ("dir", "f"))
 
     def test_youtube_defaults_added_and_explicit_choice_kept(self) -> None:
-        added = self.download_module.with_youtube_defaults(["-f", "b"])
+        added = sys.modules["ytdlp_options"].with_youtube_defaults(["-f", "b"])
         self.assertEqual(added[-2:], ["--extractor-args", "youtube:player_client=default,mweb"])
         explicit = ["--extractor-args", "youtube:player_client=ios"]
-        self.assertEqual(self.download_module.with_youtube_defaults(explicit), explicit)
-        merged = self.download_module.with_youtube_defaults(["--extractor-args", "youtube:lang=ja"])
+        self.assertEqual(sys.modules["ytdlp_options"].with_youtube_defaults(explicit), explicit)
+        merged = sys.modules["ytdlp_options"].with_youtube_defaults(["--extractor-args", "youtube:lang=ja"])
         self.assertEqual(merged, ["--extractor-args", "youtube:lang=ja;player_client=default,mweb"])
 
     def reserve(self, base: str, job_id: str) -> str:

@@ -1,13 +1,12 @@
 # https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/YoutubeDL.py
 import os
 import re
-import subprocess
 import unicodedata
 from pathlib import Path
 from typing import Any
 
 import cookies
-from ytdlp_options import with_youtube_defaults
+import ytdlp_process
 
 SAVEDIR = Path(os.environ.get("DOWNLOAD_DIR", "/download"))
 COPY_TIMEOUT = int(os.environ.get("COPY_TIMEOUT", "120"))
@@ -73,14 +72,11 @@ def run_yt_dlp(
         # auth_profile 指定時は cookie の一時コピーを渡し、更新分はストアへ書き戻す
         with cookies.cookie_file(job.get("auth_profile")) as cookie_path:
             cookie_opts = ["--cookies", cookie_path] if cookie_path else []
-            cmd = [
-                "yt-dlp", "--no-progress", *cookie_opts,
-                *with_youtube_defaults(options),
-                "-o", outtmpl, "--no-playlist", url,
-            ]
+            cmd = ytdlp_process.command(
+                ["--no-progress", *cookie_opts], options,
+                ["-o", outtmpl, "--no-playlist", url])
             print("INFO: Running yt-dlp:", " ".join(cookies.mask_command(cmd)))
-            proc = subprocess.Popen(  # noqa: S603
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            proc = ytdlp_process.start(cmd)
             if on_process_start is not None:
                 on_process_start(proc)
             stdout, stderr = proc.communicate()

@@ -462,7 +462,7 @@ class ThumbnailsTest(Base):
         self.assertEqual(pick(100, 120), "https://i/120")
         self.assertEqual((self.t.pick_url({}), self.t.pick_url({"thumbnail": "file:///x"})), ("", ""))
         out = json.dumps({"id": "v", "title": "t", "webpage_url": "https://x/v", "thumbnail": "https://i/t"})
-        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out)):
+        with mock.patch("ytdlp_process.run", return_value=out):
             self.assertEqual(self.m.probe.probe_and_build_jobs("u", [], None, None)[0]["thumbnail"], "https://i/t")
 
 

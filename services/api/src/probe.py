@@ -7,8 +7,8 @@ import unicodedata
 import uuid
 
 import cookies
+import ytdlp_process
 from thumbnails import pick_url
-from ytdlp_options import with_youtube_defaults
 
 INVALID_FS_CHARS = re.compile(r'[\\/¥:*?"<>|]')
 TEMPLATE_PATTERN = re.compile(r"%\(([^)]+)\)s")
@@ -66,13 +66,12 @@ def probe_and_build_jobs(
         cookie_opts = ["--cookies", cookie_path] if cookie_path else []
         # 動画と再生リストの両方を指す URL では、その動画だけにする。リストだけを指す URL には影響しない。
         # yt-dlp は後の指定を優先するため、利用者の --yes-playlist で打ち消せるよう、前に置く
-        cmd = [
-            "yt-dlp", "-j", "--no-progress", "--flat-playlist", "--no-playlist",
-            *cookie_opts, *with_youtube_defaults(options or []), url]
+        cmd = ytdlp_process.command(
+            ["-j", "--no-progress", "--flat-playlist", "--no-playlist", *cookie_opts],
+            options or [], [url])
 
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
-            out = proc.stdout or ""
+            out = ytdlp_process.run(cmd)
         except subprocess.CalledProcessError as e:
             detail = e.stderr or e.stdout or str(e)
             msg = f"yt-dlp probe failed (rc={e.returncode}): {detail}"

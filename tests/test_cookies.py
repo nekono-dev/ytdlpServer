@@ -24,7 +24,7 @@ class CookiesTest(unittest.TestCase):
 
     def test_shared_code_has_single_source(self) -> None:
         shared = {p.name for p in (ROOT / "services" / "common").iterdir() if p.is_file()}
-        self.assertLessEqual({"cookies.py", "presets.json", "ytdlp_options.py"}, shared)
+        self.assertLessEqual({"cookies.py", "presets.json", "ytdlp_options.py", "ytdlp_process.py"}, shared)
         for app in ("api", "worker", "browser"):
             own = {p.name for p in (ROOT / "services" / app / "src").iterdir() if p.is_file()}
             self.assertEqual(shared & own, set(), f"{app}/src に services/common/ の複製を置かないこと")
@@ -32,8 +32,8 @@ class CookiesTest(unittest.TestCase):
             self.assertIn("COPY services/common/ .", dockerfile)
         for path in ("api/src/probe.py", "worker/src/download.py"):
             source = (ROOT / "services" / path).read_text(encoding="utf-8")
-            self.assertIn("from ytdlp_options import", source)
-            self.assertNotIn("def with_youtube_defaults", source)
+            self.assertIn("ytdlp_process.command(", source)
+            self.assertNotIn('"yt-dlp",', source)
 
     def test_classify(self) -> None:
         for ok in (NICO_ERR, "ERROR: [niconico] sm1: Invalid session, re-login required",
