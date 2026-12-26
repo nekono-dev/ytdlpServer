@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import cookies
+import site_modules
 import files
 
 if TYPE_CHECKING:
@@ -81,12 +82,15 @@ def list_all(client: Redis | None) -> dict:
             "label": entry.get("label", name),
             "domains": setting.get("domains") or entry.get("domains", []),
             **_filled(setting),
+            "module": setting.get("module") or site_modules.STANDARD.get(name),
+            "standard_module": site_modules.STANDARD.get(name),
             "preset": entry.get("preset", False),
             "login": cookies.profile_state(client, name),
             "updated_at": updated_at,
             "start_url": entry.get("start_url"),
         })
-    return {"initial": INITIAL, "default": _filled(saved["default"]), "sites": sites}
+    return {"initial": INITIAL, "default": {**_filled(saved["default"]), "module": saved["default"].get("module")},
+            "sites": sites}
 
 
 def save_default(setting: dict) -> None:
@@ -98,6 +102,9 @@ def save_default(setting: dict) -> None:
 
 def save_site(name: str, setting: dict) -> None:
     """サイトの設定を保存する。無ければ追加する。"""
+    # 標準のままなら写しを残さない。後の版で標準が変わったときに、新しいものを使うため
+    if setting.get("module") == site_modules.STANDARD.get(name):
+        setting = {k: v for k, v in setting.items() if k != "module"}
     with _lock:
         data = _load()
         data["sites"][name] = setting

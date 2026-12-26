@@ -139,7 +139,7 @@ test.describe("送信", () => {
     await act(page, "decide").click()
     await expect(page.locator("#line")).toContainText("保存先 misc")
     await expect(page.locator("#line")).not.toContainText("今回だけ変更")
-    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
+    expect((await state(request)).default).toMatchObject({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
   })
 
   test("断られたら理由を示し、入力を残す", async ({ page }) => {
@@ -480,7 +480,7 @@ test.describe("サイトの設定", () => {
     await page.locator("#f-savedir").fill("misc")
     await act(page, "save").click()
     await expect(page.locator("#notice")).toHaveText("保存しました。")
-    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
+    expect((await state(request)).default).toMatchObject({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
   })
 
   test("以前の規定値のままの設定は書き換えず、音声だけにするときは外す", async ({ page }) => {
@@ -525,6 +525,72 @@ test.describe("サイトの設定", () => {
     await act(page, "send").click()
     await expect(page.locator("#notice")).toContainText("受け付けました")
     expect((await state(request)).requests).toEqual([{ url: "https://www.bilibili.com/video/a", options: FORMAT, namefield: NAME, async: true }])
+  })
+
+  test("Bilibili には標準のモジュールが最初から入り、編集・送信・標準に戻すことができる", async ({ page, request }) => {
+    const unpack = (raw: string) => JSON.parse(Buffer.from(raw, "base64").toString("utf-8"))
+    const site = async () => (await (await request.get("/settings")).json()).sites.find((s: { name: string }) => s.name === "bilibili")
+    await page.goto("/")
+    await edit(page, "bilibili")
+    const field = page.locator("#f-module"), standard = act(page, "standard")
+    await expect(field).toHaveValue(/"path": ?"\/\{lang\}\/video\/\{rest\+\}"[^]*"User-Agent:yt-dlp"/)
+    const text = await field.inputValue()
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 760 })
+      expect(await page.evaluate(() => document.querySelector("#main")!.scrollWidth <= document.querySelector("#main")!.clientWidth), `${width}px で横にはみ出さない`).toBe(true)
+      expect(await field.evaluate((e) => e.scrollWidth <= e.clientWidth), `${width}px で欄の中が横に切れない`).toBe(true)
+    }
+
+    // 誤りは保存せず、書いた内容を残す
+    await field.fill("{\n!")
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("モジュールの 2 行目付近が、JSON の形になっていません。")
+    await expect(field).toHaveValue("{\n!")
+    await field.fill('{"version": 1, "steps": [{"hosts": ["b23.tv"], "path": "/"}]}')
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toContainText("モジュールの 1 番目に誤りがあります")
+
+    // 保存したものを、画面から送るときに使う
+    const mine = { version: 1, steps: [{ hosts: ["www.bilibili.com"], path: "/{rest+}", options: ["--add-headers", "X-Note:日本語"] }] }
+    await field.fill(JSON.stringify(mine))
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+    expect((await site()).module).toEqual(mine)
+    const send = async () => {
+      await tab(page, "add")
+      await page.locator("#url").fill("https://www.bilibili.com/ja/video/a")
+      const sent = page.waitForRequest((r) => r.url().endsWith("/download"))
+      await act(page, "send").click()
+      await expect(page.locator("#notice")).toContainText("受け付けました")
+      return (await sent).postDataJSON()
+    }
+    expect(unpack((await send()).module)).toEqual(mine)
+
+    // 標準に戻すと、写しを送らない
+    await edit(page, "bilibili")
+    await standard.click()
+    await expect(field).toHaveValue(text)
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+    expect((await site()).module).toEqual((await site()).standard_module)
+    expect(await send()).not.toHaveProperty("module")
+
+    // 今回だけ止める
+    await page.locator("#url").fill("https://www.bilibili.com/ja/video/a")
+    await act(page, "once").click()
+    await page.locator("#panel #f-module").fill('{"version": 1, "steps": []}')
+    await act(page, "decide").click()
+    const sent = page.waitForRequest((r) => r.url().endsWith("/download"))
+    await act(page, "send").click()
+    expect(unpack((await sent).postDataJSON().module)).toEqual({ version: 1, steps: [] })
+    expect((await site()).module).toEqual((await site()).standard_module)
+  })
+
+  test("標準のモジュールが無いサイトの欄は空", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    await expect(page.locator("#f-module")).toHaveValue("")
+    await expect(page.locator("#main [data-a=standard]")).toHaveCount(0)
   })
 
   test("空の欄に自動で付くオプションを薄く示し、保存はしない", async ({ page, request }) => {
@@ -589,7 +655,7 @@ test.describe("欄のヘルプ", () => {
     const shown = (root: string) => page.locator(`${root} [data-a=help]`).evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.v))
     await page.goto("/")
     await edit(page, "youtube")
-    expect(await shown("#main")).toEqual(["domains", "quick", "options", "savedir", "namefield"])
+    expect(await shown("#main")).toEqual(["domains", "quick", "options", "savedir", "namefield", "module"])
     await expect(help(page, "savedir")).toHaveAccessibleName("保存先のフォルダ の説明")
     await help(page, "savedir").click()
     await expect(page.locator("#help")).toContainText("1 段だけ")
@@ -602,10 +668,10 @@ test.describe("欄のヘルプ", () => {
     await expect(page.locator("#help")).toBeHidden()
     await act(page, "back").click()
     await act(page, "edit", "").click()
-    expect(await shown("#main")).toEqual(["name", "domains", "quick", "options", "savedir", "namefield"])
+    expect(await shown("#main")).toEqual(["name", "domains", "quick", "options", "savedir", "namefield", "module"])
     await act(page, "back").click()
     await edit(page, "*")
-    expect(await shown("#main")).toEqual(["quick", "options", "savedir", "namefield"])
+    expect(await shown("#main")).toEqual(["quick", "options", "savedir", "namefield", "module"])
   })
 
   test("開いたまま入力でき、画面を離れると閉じる", async ({ page }) => {

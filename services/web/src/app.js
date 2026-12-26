@@ -16,6 +16,7 @@ const icon = (n, size = 24) => `<svg aria-hidden="true" width="${size}" height="
 const HELP = {
   name: ["名前", "このサイトを見分ける名前です。英数字・-・_ で 64 文字まで。後から変えられません。", []],
   domains: ["対象のドメイン", "ここに書いたドメインの URL を送ると、この設定が使われます。example.com と書くと、www.example.com にも合います。", []],
+  module: ["モジュール（JSON）", "サイトごとの処理（URL の書き換えと、オプションの追加）を JSON で書きます。空なら標準のモジュールを使います。止めるときは steps を空の [] にします。書き方は、使い方の文書にあります。", []],
   quick: ["オプション", "よく使う指定を、押すだけで入れたり外したりできます。下の「オプションを直接書く」の内容も一緒に変わります。", []],
   options: ["オプションを直接書く", "行を押すと入り、もう一度押すと外れます。空なら {0} を使います。", [
     ["画質と形式", [
@@ -96,7 +97,7 @@ const basics = () => S.initial.options.split(/ (?=--)/);
 const AUTO = ["--no-playlist", "--extractor-args youtube:player_client=default,mweb", "--extractor-args youtubepot-bgutilhttp:…", "--js-runtimes node"];
 const STATUS = { probing: ["解析中", "sub"], queued: ["待機中", "sub"], in_progress: ["実行中", ""], completed: ["完了", "done"] };
 const FILTERS = [["all", "すべて"], ["busy", "進行中"], ["failed", "失敗"], ["completed", "完了"]];
-const KEYS = ["name", "domains", "options", "savedir", "namefield"];
+const KEYS = ["name", "domains", "options", "savedir", "namefield", "module"];
 
 const S = {
   tab: "add", url: "", msg: "", once: null, before: null, filter: "all", edit: null, orig: null, sheet: "", busy: false,
@@ -137,6 +138,13 @@ function summary(o) {
 }
 const loginText = (s) => s.login === "valid" ? `<span class="done">${t("ログイン済み")}</span>`
   : s.login === "expired" ? `<span class="err">${t("ログイン切れ")}</span>` : t("ログインなし");
+/** 欄に出すモジュール。1 つの処理を 1 行にまとめる。無ければ空。 */
+const showModule = (m) => (m ? `{\n  "version": ${m.version},\n  "steps": [${m.steps.map((s) => "\n    " + JSON.stringify(s)).join(",")}${m.steps.length ? "\n  " : ""}]\n}` : "");
+/** 欄のモジュールを、送る形(UTF-8 の JSON を base64 にしたもの)にする。空か標準のままなら空で、サーバは標準のものを使う。 */
+function packModule(o) {
+  const text = o.module.trim();
+  return !text || text === showModule(o.standard_module) ? "" : btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(""));
+}
 /** 編集用の写し。ドメインは 1 行の文字にする。 */
 const draftOf = (s) => ({ ...s, domains: s.domains.join(", ") });
 const dirty = () => S.edit && KEYS.some((k) => S.edit[k] !== S.orig[k]);
@@ -191,7 +199,9 @@ const cap = (k, text) => `<div class="cap"><label for="f-${k}">${t(text)}</label
 const fields = (o) => `<div class="cap"><h2>${t("オプション")}</h2>${ask("quick")}</div>${quickList(o)}
 ${cap("options", "オプションを直接書く")}<textarea id="f-options" rows="9" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
 ${cap("savedir", "保存先のフォルダ")}<input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
-${cap("namefield", "ファイル名")}<input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${esc(t("空なら {0}", S.initial.namefield))}">`;
+${cap("namefield", "ファイル名")}<input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${esc(t("空なら {0}", S.initial.namefield))}">
+${cap("module", "モジュール（JSON）")}<textarea id="f-module" rows="9" data-k="module" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("空なら標準のモジュール")}">${esc(o.module)}</textarea>
+${o.standard_module ? `<button class="full" data-a="standard">${t("標準のモジュールに戻す")}</button>` : ""}`;
 
 function siteLine() {
   const s = match(S.url);
@@ -299,7 +309,7 @@ const see = () => ["tab", "jobs", t("状況を見る")];
 async function loadSettings() {
   const { initial, default: d, sites } = await api("GET", "/settings");
   S.initial = initial;
-  S.sites = [...sites, { ...d, name: DEFAULT, label: "その他のサイト", domains: [], login: "", preset: true }];
+  S.sites = [...sites, { ...d, name: DEFAULT, label: "その他のサイト", domains: [], login: "", preset: true }].map((s) => ({ ...s, module: showModule(s.module) }));
   S.error = "";
 }
 /** サーバの一覧から、画面で消したものを除く。 */
@@ -431,7 +441,7 @@ function openEdit(site) {
   });
 }
 function leaveEdit(tab) { S.edit = S.orig = null; S.tab = tab; S.loginAfterSave = false; draw(true); }
-const newSite = (name = "", domain = "") => ({ isNew: true, name, label: name, domains: domain, ...S.initial, login: "missing", preset: false });
+const newSite = (name = "", domain = "") => ({ isNew: true, name, label: name, domains: domain, ...S.initial, module: "", login: "missing", preset: false });
 const splitDomains = (s) => s.split(/[\s,、]+/).filter(Boolean).map((d) => d.toLowerCase());
 
 // ---- ログイン ----
@@ -459,7 +469,7 @@ const openBrowser = (name, url) => run(async () => {
 
 /** サイトの設定を保存する。「その他のサイト」にはドメインが無い。 */
 async function putSettings(name, o, domains) {
-  const body = { options: o.options.trim(), savedir: o.savedir.trim(), namefield: o.namefield.trim() };
+  const body = { options: o.options.trim(), savedir: o.savedir.trim(), namefield: o.namefield.trim(), module: packModule(o) };
   if (name === DEFAULT) await api("PUT", "/settings/default", body);
   else await api("PUT", "/settings/sites/" + encodeURIComponent(name), { ...body, domains });
   await loadSettings();
@@ -544,6 +554,8 @@ function request() {
     const value = o[k].trim() || initial;
     if (value) body[k] = value;
   }
+  const module = packModule(o);
+  if (module) body.module = module;
   if (S.once?.auth) body.auth_profile = S.once.auth;
   return body;
 }
@@ -611,6 +623,7 @@ const ACTIONS = {
     if (S.help) markPicks();
     document.querySelector(`${panel} [data-a=quick][data-v="${v}"]`).focus();
   },
+  standard: () => { const o = target(); o.module = $("f-module").value = showModule(o.standard_module); },
   save: saveSite,
   remove: removeSite,
   login: (v) => startLogin(v),

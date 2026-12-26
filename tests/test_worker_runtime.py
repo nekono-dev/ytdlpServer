@@ -161,6 +161,38 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual((retried["failed_count"], retried["error_code"]), ("2", ""))
         self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
 
+    def test_module_is_applied_to_queued_and_retried_jobs(self) -> None:
+        url = "https://www.bilibili.com/ja/video/BV1/"
+        module = {"version": 1, "steps": [{"hosts": ["www.bilibili.com"], "path": "/ja/{rest+}", "set_path": "/my/{rest}"}]}
+        job = {"url": url, "options": ["--add-headers", "User-Agent:mine"], "savedir": "", "filename": "f"}
+
+        def run() -> list[str]:
+            proc = mock.Mock(returncode=1, **{"communicate.return_value": ("", "boom"), "poll.return_value": 1})
+            with mock.patch("subprocess.Popen", return_value=proc) as popen:
+                self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
+            return popen.call_args.args[0]
+
+        # 前の版の記録 (module が無い) には、標準のモジュールを使う
+        self.redis.hset("ytdlp:jobs:failed:old", mapping={
+            **job, "options": json.dumps(job["options"]), "failed_count": "4", "output_name": "f"})
+        cmd = run()
+        self.assertEqual(cmd[-1], "https://www.bilibili.com/video/BV1/")
+        self.assertLess(cmd.index("User-Agent:yt-dlp"), cmd.index("User-Agent:mine"))
+        self.assertEqual(self.redis.hgetall("ytdlp:jobs:failed:old")["url"], url, "記録は送られた URL のまま")
+        self.redis.rpush("ytdlp:queue", json.dumps({**job, "id": "new", "module": module}))
+        for _ in ("最初", "再試行"):
+            cmd = run()
+            self.assertEqual(cmd[-1], "https://www.bilibili.com/my/video/BV1/")
+            self.assertNotIn("User-Agent:yt-dlp", cmd)
+
+    def test_job_with_disallowed_module_is_not_executed(self) -> None:
+        module = {"version": 1, "steps": [{"hosts": ["a"], "path": "/", "options": ["--exec", "id"]}]}
+        self.redis.rpush("ytdlp:queue", json.dumps({"id": "q", "url": "u", "options": [], "module": module}))
+        with mock.patch("subprocess.Popen") as popen:
+            self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
+        popen.assert_not_called()
+        self.assertIn("--exec is not allowed", self.redis.hgetall("ytdlp:jobs:failed:q")["error"])
+
     def test_job_with_url_read_as_option_is_not_executed(self) -> None:
         self.redis.rpush("ytdlp:queue", json.dumps(
             {"id": "q", "url": "--version", "options": [], "savedir": "d", "filename": "f"}))

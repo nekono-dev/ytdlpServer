@@ -7,6 +7,7 @@ from typing import Any
 
 import cookies
 import file_names
+import site_modules
 import ytdlp_process
 
 SAVEDIR = Path(os.environ.get("DOWNLOAD_DIR", "/download"))
@@ -63,8 +64,8 @@ def run_yt_dlp(
     停止の指示 (SIGTERM 等) を子プロセスへ転送するために、呼び出し側 (worker_run.py) が
     そのプロセスへ signal を送れるようにする。
     """
-    url = job.get("url")
-    options = job.get("options") or []
+    url, module_options = site_modules.apply(job.get("url"), job.get("module"))
+    options = [*module_options, *(job.get("options") or [])]
     try:
         dest_dir, base_name = output_target(job)
     except file_names.NameTooLongError as e:

@@ -35,4 +35,4 @@ Bilibili の画面の言語を選んだときの URL（`bilibili.com/zh-Hans/vid
 - `services/web/src/`: サイトの設定と「今回だけ変える」の欄、英語の表示
 - `tests/`、`docs/architecture.md`、`docs/manual/`（`api.md`・`download.md`・`webui.md`・`webui_en.md`・`troubleshooting.md`）
 - 既存の API の項目と、保存済みの設定・記録はそのまま使える
-- Windows 版（PR #11）は、取り込むときに、呼び出しの追加と、標準のモジュールの JSON を実行ファイルに含める設定が要る
+- Windows 版は同じ処理を使う。`services/windows/ytdlp_server.spec` で、標準のモジュールの JSON を実行ファイルに含める

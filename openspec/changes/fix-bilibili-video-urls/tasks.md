@@ -2,21 +2,21 @@
 
 ## 1. モジュールの仕組みと Bilibili の標準
 
-- [ ] 1.1 `services/common/` に、モジュールの検査（base64 を含む）と適用を足す。単体テストで、順番、パスの形、`?` 以降と http(s) の省略、許可されていないオプション、形の誤り、大きさの上限を確かめる
-- [ ] 1.2 Bilibili の標準のモジュールを JSON で足す。単体テストで、言語付き・`p` の指定・短縮 URL・投稿者のページ・番組・似た名前の別サイトを確かめる
-- [ ] 1.3 api の解析と worker の保存で使う。`tests/test_api.py` と `tests/test_worker_runtime.py` で、書き換えた URL で実行されること、利用者のオプションが後に来ること、モジュールの無い前の版の記録にも標準が効くことを確かめる
-- [ ] 1.4 `docs/architecture.md` と `docs/manual/troubleshooting.md`（412 の説明、オプションの値を引用符で囲まないこと）を直し、`tests/test_docs.py` が通る
+- [x] 1.1 `services/common/` に、モジュールの検査（base64 を含む）と適用を足す。単体テストで、順番、パスの形、`?` 以降と http(s) の省略、許可されていないオプション、形の誤り、大きさの上限を確かめる
+- [x] 1.2 Bilibili の標準のモジュールを JSON で足す。単体テストで、言語付き・`p` の指定・短縮 URL・投稿者のページ・番組・似た名前の別サイトを確かめる
+- [x] 1.3 api の解析と worker の保存で使う。`tests/test_api.py` と `tests/test_worker_runtime.py` で、書き換えた URL で実行されること、利用者のオプションが後に来ること、モジュールの無い前の版の記録にも標準が効くことを確かめる
+- [x] 1.4 `docs/architecture.md` と `docs/manual/troubleshooting.md`（412 の説明、オプションの値を引用符で囲まないこと）を直し、`tests/test_docs.py` が通る
 
 ## 2. API での指定
 
-- [ ] 2.1 `/download`（`async` を含む）と `/schedule` で `module` を受け付け、予約・解析中の記録・ジョブの記録に引き継ぐ。テストで、それぞれの経路と再試行で同じモジュールが使われること、誤りが 400 になること、worker が実行直前にも断ることを確かめる
-- [ ] 2.2 `docs/manual/api.md` と `download.md` に、JSON の書き方、base64 の作り方、優先順位、秘密の値を書かないことを足し、`tests/test_docs.py` が通る
+- [x] 2.1 `/download`（`async` を含む）と `/schedule` で `module` を受け付け、予約・解析中の記録・ジョブの記録に引き継ぐ。テストで、それぞれの経路と再試行で同じモジュールが使われること、誤りが 400 になること、worker が実行直前にも断ることを確かめる
+- [x] 2.2 `docs/manual/api.md` と `download.md` に、JSON の書き方、base64 の作り方、優先順位、秘密の値を書かないことを足し、`tests/test_docs.py` が通る
 
 ## 3. 画面での設定
 
-- [ ] 3.1 サイトの設定の保存と一覧にモジュールを加える。テストで、標準のままなら写しを保存しないこと、前の版の設定が読めること、誤りを断ることを確かめる
-- [ ] 3.2 サイトの設定と「今回だけ変える」に、モジュールの欄と「標準に戻す」を足す。e2e で、Bilibili に User-Agent を含む標準が最初から入っていること、編集・保存・送信、誤りの表示、320px と 390px の幅での見え方を確かめる
-- [ ] 3.3 英語の表示と、`docs/manual/webui.md`・`webui_en.md` を足し、`tests/test_i18n.py` と `tests/test_docs.py` が通る
+- [x] 3.1 サイトの設定の保存と一覧にモジュールを加える。テストで、標準のままなら写しを保存しないこと、前の版の設定が読めること、誤りを断ることを確かめる
+- [x] 3.2 サイトの設定と「今回だけ変える」に、モジュールの欄と「標準に戻す」を足す。e2e で、Bilibili に User-Agent を含む標準が最初から入っていること、編集・保存・送信、誤りの表示、320px と 390px の幅での見え方を確かめる
+- [x] 3.3 英語の表示と、`docs/manual/webui.md`・`webui_en.md` を足し、`tests/test_i18n.py` と `tests/test_docs.py` が通る
 
 ## 4. 全体の確認
 
