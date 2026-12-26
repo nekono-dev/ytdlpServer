@@ -294,7 +294,7 @@ class BrowserChoiceTest(unittest.IsolatedAsyncioTestCase):
         manager = self.session.SessionManager(self.w.WindowsBrowser)
         with mock.patch.object(self.w, "BROWSERS", ()), self.assertRaises(self.session.SessionError) as e:
             await manager.start("youtube")
-        self.assertIn("設定ファイルの browser", e.exception.message)
+        self.assertIn("設定画面の「詳細設定」", e.exception.message)
         self.assertEqual(manager.state, "idle")
         self.assertEqual(list((self.data / "browser-tmp").iterdir()), [])
 
