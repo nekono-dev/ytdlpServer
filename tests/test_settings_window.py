@@ -5,13 +5,15 @@ SCREENSHOTS にフォルダを渡すと、画面の写しを置く。
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SRC = str(ROOT / "services/windows/src")
+SRC = [str(ROOT / "services" / p) for p in ("windows/src", "worker/src", "common")]
 SHOTS = os.environ.get("SCREENSHOTS", "")
 EXE = ".exe" if os.name == "nt" else ""
 try:
@@ -23,8 +25,8 @@ except (ImportError, RuntimeError, Exception) as e:  # noqa: BLE001 (部品が�
 
 class SettingsWindowTest(unittest.TestCase):
     def setUp(self) -> None:
-        sys.path.insert(0, SRC)
-        self.addCleanup(sys.path.remove, SRC)
+        sys.path[:0] = SRC
+        self.addCleanup(lambda: [sys.path.remove(p) for p in SRC])
         self.c, self.w = __import__("app_config"), __import__("settings_window")
         self.app = Path(tempfile.mkdtemp(prefix="設定 "))
         self.file = self.app / "config.toml"
@@ -37,7 +39,7 @@ class SettingsWindowTest(unittest.TestCase):
         for name in names:
             (self.app / f"{name}{EXE}").write_text("")
 
-    def open(self, **options: str) -> object:
+    def open(self, **options: object) -> object:
         root = tk.Tk()
         self.addCleanup(lambda: root.winfo_exists() and root.destroy() if self.alive(root) else None)
         window = self.w.SettingsWindow(root, self.file, saved=self.saved.append, open_link=self.opened.append, **options)
@@ -148,6 +150,74 @@ class SettingsWindowTest(unittest.TestCase):
         for link in [c for c in self.all(w.basic) if str(c.cget("style") if "style" in c.keys() else "") == "Link.TLabel"]:
             link.event_generate("<Button-1>")
         self.assertEqual(self.opened, [t.url for t in self.w.TOOLS])
+
+    def until(self, window: object, condition: object) -> None:
+        end = time.monotonic() + 10
+        while not condition():
+            self.assertLess(time.monotonic(), end, [self.note(window, t.key) for t in self.w.TOOLS])
+            window.root.update()
+            time.sleep(0.02)
+
+    def test_updates_are_shown_and_ytdlp_can_be_updated(self) -> None:
+        self.tool("yt-dlp", "ffmpeg", "deno")
+        have = {"yt_dlp": "2026.10.26", "ffmpeg": "", "deno": "2.9.10"}
+        go, asked = threading.Event(), []
+
+        def update(path: str) -> str:
+            asked.append(path)
+            go.wait(10)
+            have["yt_dlp"] = "2026.12.12"
+            return ""
+        u = self.w.update_check
+        with mock.patch.object(u, "installed", lambda key, _: have[key]), mock.patch.object(u, "in_use") as used, \
+                mock.patch.object(u, "update_ytdlp", update):
+            used.return_value = True
+            w = self.open(latest={"yt_dlp": "2026.12.12", "ffmpeg": "9.1", "deno": "2.9.10", "app": "1.4"}, version="1.3")
+            size = w.root.geometry()
+            self.until(w, lambda: "使用中" in self.note(w, "yt_dlp"))
+            self.assertTrue(w.update_button.instate(["disabled"]))
+            self.shot(w, "6-in-use")
+            used.return_value = False
+            self.until(w, lambda: w.update_button.instate(["!disabled"]))
+            self.assertEqual(self.note(w, "yt_dlp"), "新しい版 2026.12.12 があります（今は 2026.10.26）")
+            self.assertEqual(self.note(w, "deno"), "自動で見つけました（2.9.10）")
+            self.assertIn("確認できません", self.note(w, "ffmpeg"))
+            self.assertIn("新しい版 1.4 があります（今は 1.3）", w.app_note["text"])
+            self.shot(w, "5-update")
+            w.update_button.invoke()
+            self.assertEqual(self.note(w, "yt_dlp"), "更新しています…")
+            self.assertTrue(w.update_button.instate(["disabled"]))
+            go.set()
+            self.until(w, lambda: self.note(w, "yt_dlp") == "自動で見つけました（2026.12.12）")
+            self.assertFalse(w.update_button.winfo_ismapped())
+            self.assertEqual((asked, w.root.geometry()), ([str(self.app / f"yt-dlp{EXE}")], size))
+            w.book.select(w.advanced)
+            self.shot(w, "7-advanced-update")
+
+    def test_reason_is_shown_when_the_update_fails(self) -> None:
+        self.tool("yt-dlp")
+        u = self.w.update_check
+        with mock.patch.object(u, "installed", return_value="1.0"), mock.patch.object(u, "in_use", return_value=False), \
+                mock.patch.object(u, "update_ytdlp", return_value="Unable to write"):
+            w = self.open(latest={"yt_dlp": "1.1"})
+            self.until(w, lambda: self.can_press(w))
+            w.update_button.invoke()
+            self.until(w, lambda: w.message["text"] == "yt-dlp を更新できませんでした: Unable to write" and self.can_press(w))
+
+    @staticmethod
+    def can_press(window: object) -> bool:
+        return bool(window.update_button.winfo_ismapped()) and window.update_button.instate(["!disabled"])
+
+    def test_nothing_is_told_when_the_check_is_off(self) -> None:
+        self.tool("yt-dlp", "ffmpeg", "deno")
+        self.file.write_text("check_updates = false\n", encoding="utf-8")
+        with mock.patch.object(self.w.update_check, "installed", return_value="1.0"):
+            w = self.open(latest={"yt_dlp": "1.1"})
+            self.until(w, lambda: self.note(w, "yt_dlp") == "自動で見つけました（1.0）")
+            self.assertFalse(w.update_button.winfo_ismapped())
+        w.check.set(True)
+        w.save()
+        self.assertTrue(self.c.read_for_edit(self.file)["check_updates"])
 
     def test_broken_file_opens_with_defaults(self) -> None:
         self.file.write_text("port = \n", encoding="utf-8")

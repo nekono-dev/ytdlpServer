@@ -8,8 +8,13 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+from contextlib import nullcontext
+from typing import TYPE_CHECKING
 
 from ytdlp_options import with_youtube_defaults
+
+if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
 
 WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000
@@ -32,6 +37,14 @@ def command(args: list[str], options: list[str], tail: list[str]) -> list[str]:
     return [*head, *args, *options, *tail]
 
 
+def exclusive(exe: str) -> AbstractContextManager[None]:
+    """exe の起動と入れ替えを、ほかと重ねずに行う。Docker 版は版ごとのフォルダを切り替えるため、要らない。"""
+    if not WINDOWS:
+        return nullcontext()
+    import exe_lock  # noqa: PLC0415 (services/windows/src。Windows でしか読み込めない)
+    return exe_lock.exclusive(exe)
+
+
 def start(cmd: list[str]) -> subprocess.Popen:
     """起動する。出力は文字列で受け取る。"""
     if not WINDOWS:
@@ -41,9 +54,10 @@ def start(cmd: list[str]) -> subprocess.Popen:
     # yt-dlp.exe は自分の子を起動する。まとめて止められるよう、組に入れる
     job = Job()
     try:
-        proc = job.popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-            creationflags=CREATE_NO_WINDOW)
+        with exclusive(cmd[0]):   # 更新の途中なら、終わるまで待つ
+            proc = job.popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                creationflags=CREATE_NO_WINDOW)
     except BaseException:
         job.stop()
         raise

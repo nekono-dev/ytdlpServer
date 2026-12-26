@@ -209,6 +209,26 @@ class AppTest(unittest.TestCase):
         time.sleep(1)
         self.assertEqual(self.log().count("INFO: open settings"), 1, "無いまま使うと決めたのに、また開く")
 
+    def test_new_version_is_told_once(self) -> None:
+        latest = {"latest": "2026.12.12", "at": time.time()}   # 配布元には問い合わせない
+        same = {"latest": "0.1", "at": time.time()}
+        (self.data / "updates.json").write_text(json.dumps({"yt_dlp": latest, "ffmpeg": same, "deno": same, "app": same}))
+        self.config("check_updates = false\n")
+        self.env["YTDLP_UPDATE_DELAY"] = "0.1"
+        self.launch()
+        self.until((self.data / "port").exists, "動き始めない")
+        time.sleep(3)
+        self.assertNotIn("update available", self.log(), "確認を切っているのに知らせた")
+        for _ in range(2):
+            self.config()
+            self.send("restart")
+            time.sleep(1)
+            self.until((self.data / "port").exists, "起動し直さない")
+            self.until(lambda: "update available: yt-dlp 2026.10.26 -> 2026.12.12" in self.log(), "知らせない")
+        time.sleep(3)
+        self.assertEqual(self.log().count("update available"), 1, "同じ版を 2 回知らせた")
+        self.assertNotIn("Traceback", self.log())
+
     def test_settings_window_opens_once_and_closes_with_the_app(self) -> None:
         self.config()
         self.launch()

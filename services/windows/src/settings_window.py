@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import os
+import queue
 import sys
+import threading
 import tkinter as tk
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +15,7 @@ from tkinter import filedialog, ttk
 from typing import TYPE_CHECKING
 
 import app_config
+import update_check
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,19 +43,31 @@ TOOLS = (
     Tool("deno", "deno", "GitHub のリリースページ", "https://github.com/denoland/deno/releases/latest",
          "deno-x86_64-pc-windows-msvc.zip"),
 )
+RELEASES = "https://github.com/nekono-dev/ytdlpServer/releases/latest"
+POLL = 200   # 別のスレッドの結果を受け取る間隔 (ミリ秒)
 NUMBERS = (("port", "ポート番号"), ("max_downloads", "同時にダウンロードする数"), ("retry_count", "失敗したときに試す回数"))
 
 
 class SettingsWindow:
     def __init__(self, root: tk.Tk, file: Path, *, saved: Callable[[set[str]], None],
-                 open_link: Callable[[str], None], port_problem: str = "") -> None:
-        """saved は保存した後に呼ぶ。引数は、無いまま使うと決めた exe の名前。"""
+                 open_link: Callable[[str], None], port_problem: str = "",
+                 latest: dict[str, str] | None = None, version: str = "") -> None:
+        """saved は保存した後に呼ぶ。引数は、無いまま使うと決めた exe の名前。
+
+        latest は、最後に確認した最新の版。version は、このアプリの版。
+        """
         self.root, self.file, self.saved, self.open_link = root, file, saved, open_link
         self.scale = root.winfo_fpixels("1i") / 96   # 画面の拡大率
         self.port_problem = port_problem
         start = app_config.read_for_edit(file)
         hosts = start["allowed_hosts"]
-        self.vars = {name: tk.StringVar(root, str(value)) for name, value in start.items() if name != "allowed_hosts"}
+        self.check = tk.BooleanVar(root, start["check_updates"] is not False)
+        self.latest, self.version = (latest or {}) if self.check.get() else {}, version
+        self.versions: dict[tuple[str, str], str | None] = {}   # 項目と場所ごとの、今の版。None は調べている間
+        self.results: queue.Queue[Callable[[], None]] = queue.Queue()   # 別のスレッドから、画面のスレッドに頼むこと
+        self.updating = self.used = False
+        self.vars = {name: tk.StringVar(root, str(value)) for name, value in start.items()
+                     if name not in ("allowed_hosts", "check_updates")}
         self.notes: dict[str, ttk.Label] = {}   # 項目の横に出す、状態や誤り
         self.hints: dict[str, tk.Label] = {}
         self._styles()
@@ -74,6 +89,8 @@ class SettingsWindow:
             var.trace_add("write", lambda *_, n=name: self._changed(n))
         self.hosts.bind("<<Modified>>", self._hosts_changed)
         self.refresh()
+        self._poll()
+        self.book.bind("<Destroy>", lambda _: root.after_cancel(self.polling))
         if port_problem:
             self.book.select(self.advanced)
 
@@ -88,6 +105,7 @@ class SettingsWindow:
         style.configure(".", font=font)
         style.configure("Page.TFrame", background=WHITE)
         style.configure("Page.TButton", background=WHITE)
+        style.configure("Page.TCheckbutton", background=WHITE)
         for name, options in {"Page": {}, "Name": {"font": (*font, "bold")}, "Sub": {"foreground": GREY},
                               "Link": {"foreground": BLUE, "font": (*font, "underline")}}.items():
             style.configure(f"{name}.TLabel", background=WHITE, **options)
@@ -119,13 +137,19 @@ class SettingsWindow:
             line = ttk.Frame(box, style="Page.TFrame")
             line.grid(row=2, column=0, columnspan=2, sticky="w")
             ttk.Label(line, text="入手先: ", style="Sub.TLabel").pack(side="left")
-            link = ttk.Label(line, text=tool.site, style="Link.TLabel", cursor="hand2", takefocus=True)
-            link.pack(side="left")
-            for event in ("<Button-1>", "<Return>"):
-                link.bind(event, lambda _, url=tool.url: self.open_link(url))
+            self._link(line, tool.site, tool.url)
             ttk.Label(line, text=f" の {tool.file}", style="Sub.TLabel").pack(side="left")
+            if tool.key == "yt_dlp":
+                self.update_button = ttk.Button(box, text="更新", style="Page.TButton", command=self.update_ytdlp)
+                self.update_button.grid(row=2, column=1, padx=(self.px(8), 0))
         ttk.Separator(self.basic).pack(fill="x", pady=(0, self.px(14)))
         self._path(self.basic, "download_dir", "動画の保存先", folder=True).pack_configure(pady=0)
+
+    def _link(self, parent: ttk.Frame, text: str, url: str) -> None:
+        link = ttk.Label(parent, text=text, style="Link.TLabel", cursor="hand2", takefocus=True)
+        link.pack(side="left")
+        for event in ("<Button-1>", "<Return>"):
+            link.bind(event, lambda _: self.open_link(url))
 
     def _advanced_page(self, hosts: list[str]) -> None:
         self._path(self.advanced, "browser", "ログインに使うブラウザ")
@@ -145,7 +169,17 @@ class SettingsWindow:
         self.hosts.bind("<Tab>", self._leave_text)
         self.hosts.pack(fill="x", pady=self.px(3))
         self.notes["allowed_hosts"] = ttk.Label(self.advanced, style="Sub.TLabel")
-        self.notes["allowed_hosts"].pack(anchor="w")
+        self.notes["allowed_hosts"].pack(anchor="w", pady=(0, self.px(14)))
+        ttk.Checkbutton(self.advanced, text="新しい版が出たら知らせる（1 日 1 回、GitHub と gyan.dev に問い合わせる）",
+                        style="Page.TCheckbutton", variable=self.check).pack(anchor="w")
+        line = ttk.Frame(self.advanced, style="Page.TFrame")
+        line.pack(anchor="w", pady=(self.px(3), 0))
+        now, latest = self.version, self.latest.get(update_check.APP, "")
+        found = update_check.newer(latest, now)
+        text = f"新しい版 {latest} があります（今は {now}）" if found else now or "開発中の版（新しい版は確認しません）"
+        self.app_note = ttk.Label(line, text=f"ytdlp Server: {text}  ", style="Page.TLabel", foreground=AMBER if found else GREY)
+        self.app_note.pack(side="left")
+        self._link(line, "GitHub のリリースページ", RELEASES)
 
     def _buttons(self) -> None:
         self.message = ttk.Label(self.footer, foreground=RED, wraplength=self.px(330))
@@ -168,6 +202,7 @@ class SettingsWindow:
             if found[name].isdecimal():
                 found[name] = int(found[name])
         found["allowed_hosts"] = self.hosts.get("1.0", "end").split()
+        found["check_updates"] = self.check.get()
         return {name: found[name] for name in app_config.DEFAULTS}
 
     def _changed(self, name: str) -> None:
@@ -188,9 +223,11 @@ class SettingsWindow:
         if self.port_problem:
             problems["port"] = self.port_problem
         for tool in TOOLS:
-            text = "指定した場所を使います" if values[tool.key] else "自動で見つけました"
-            self._note(tool.key, text if found[tool.key] else "見つかりません",
-                       GREEN if found[tool.key] else AMBER, problems)
+            if found[tool.key]:
+                self._note(tool.key, *self._found(tool.key, found[tool.key], chosen=bool(values[tool.key])), problems)
+            else:
+                self._note(tool.key, "見つかりません", AMBER, problems)
+        self._show_update(found["yt_dlp"])
         for name, (low, high) in app_config.NUMBERS.items():
             self._note(name, f"{low}〜{high}", GREY, problems)
         self._note("allowed_hosts", "IP アドレスと PC 名のほかに使う名前。1 行に 1 つ", GREY, problems)
@@ -212,6 +249,54 @@ class SettingsWindow:
             self.warning.pack_forget()
         return problems
 
+    def _found(self, key: str, path: str, *, chosen: bool) -> tuple[str, str]:
+        """見つかった exe の横に出す文と色。版は、分かってから足す。"""
+        text = "指定した場所を使います" if chosen else "自動で見つけました"
+        now, latest = self._version(key, path), self.latest.get(key, "")
+        if self.updating and key == "yt_dlp":
+            return "更新しています…", GREY
+        if now is None or (not now and not latest):
+            return text, GREEN
+        if not now:
+            return f"{text}（新しい版があるかは、確認できません）", GREEN
+        if not update_check.newer(latest, now):
+            return f"{text}（{now}）", GREEN
+        used = "。使用中のため、まだ更新できません" if self.used and key == "yt_dlp" else ""
+        return f"新しい版 {latest} があります（今は {now}）{used}", AMBER
+
+    def _version(self, key: str, path: str) -> str | None:
+        """exe の版。調べている間は None。"""
+        if (key, path) not in self.versions and Path(path).exists():
+            self.versions[key, path] = None
+
+            def look() -> None:
+                found = update_check.installed(key, path)
+
+                def show() -> None:
+                    self.versions[key, path] = found
+                    self.refresh()
+                self.results.put(show)
+            threading.Thread(target=look, daemon=True).start()
+        return self.versions.get((key, path))
+
+    def _show_update(self, path: str) -> None:
+        """yt-dlp に新しい版があるときだけ、「更新」を出す。"""
+        self.can_update = path if update_check.newer(self.latest.get("yt_dlp", ""), self.versions.get(("yt_dlp", path)) or "") else ""
+        if self.can_update or self.updating:
+            self.update_button.grid()
+            self.update_button.state(["disabled" if self.updating or self.used else "!disabled"])
+        else:
+            self.update_button.grid_remove()
+
+    def _poll(self) -> None:
+        while not self.results.empty():
+            self.results.get()()
+        used = bool(self.can_update) and not self.updating and update_check.in_use(self.can_update)
+        if used != self.used:
+            self.used = used
+            self.refresh()
+        self.polling = self.root.after(POLL, self._poll)
+
     def _note(self, name: str, text: str, color: str, problems: dict[str, str]) -> None:
         problem = problems.get(name, "")
         if name in app_config.PATHS:   # 場所は欄に見えているので、理由だけを出す
@@ -229,6 +314,22 @@ class SettingsWindow:
             chosen = filedialog.askopenfilename(title=f"{file} を選ぶ", filetypes=[("実行ファイル", "*.exe")], **options)
         if chosen:
             self.vars[name].set(os.path.normpath(chosen))   # Tk は、区切りを / で返す
+
+    def update_ytdlp(self) -> None:
+        path, self.updating = self.can_update, True
+        self.message["text"] = ""
+        self.refresh()
+
+        def work() -> None:
+            reason = update_check.update_ytdlp(path)
+
+            def show() -> None:
+                self.updating = False
+                self.versions.pop(("yt_dlp", path), None)   # 版を調べ直す
+                self.message["text"] = f"yt-dlp を更新できませんでした: {reason}" if reason else ""
+                self.refresh()
+            self.results.put(show)
+        threading.Thread(target=work, daemon=True).start()
 
     def save(self) -> None:
         problems = self.refresh()

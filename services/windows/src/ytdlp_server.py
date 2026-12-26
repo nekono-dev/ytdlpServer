@@ -13,6 +13,7 @@ import traceback
 from pathlib import Path
 
 import app_config
+import update_check
 from autostart import Autostart
 from gateway import is_lan
 from log_file import LogFile
@@ -23,6 +24,7 @@ from winjob import child_environment
 RESTARTED = "--restarted"
 SETTINGS = "--settings"
 ACCEPTED = "missing-accepted"   # 無いまま使うと利用者が決めたもの
+UPDATE_DELAY = float(os.environ.get("YTDLP_UPDATE_DELAY") or update_check.FIRST_DELAY)   # 自動テストで短くする
 RESTART_WAIT = 40   # 前のプロセスが、ダウンロードなどを止めて終わるまで
 FROZEN = getattr(sys, "frozen", False)
 COMMAND = [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
@@ -87,7 +89,8 @@ def run_settings(data: Path, port_problem: str) -> None:
 
     def wait_quit() -> None:   # アプリを終わらせたら閉じる。開いたままだと、exe を入れ替えられない
         instance.wait_signal()
-        os._exit(0)
+        with update_check.UPDATING:
+            os._exit(0)
 
     def saved(missing: set[str]) -> None:
         write_accepted(data, missing)
@@ -95,7 +98,10 @@ def run_settings(data: Path, port_problem: str) -> None:
             subprocess.Popen(COMMAND, env=child_environment())  # noqa: S603
     threading.Thread(target=wait_quit, daemon=True).start()
     settings_window.run(app_dir() / app_config.FILE_NAME, saved=saved, open_link=open_target,
-                        port_problem=port_problem)
+                        port_problem=port_problem, latest=update_check.read_latest(data),
+                        version=update_check.app_version())
+    with update_check.UPDATING:   # 画面を閉じても、yt-dlp の更新は終わらせる
+        pass
 
 
 def lan_url(port: int) -> str:
@@ -174,6 +180,10 @@ class App:
             open_settings()
         if accepted - missing:   # 用意されたものがまた無くなったら、改めて知らせる
             write_accepted(self.data, accepted & missing)
+        if self.config.check_updates:
+            tools = {key: getattr(self.config, key) for key in app_config.TOOLS}
+            checker = update_check.Checker(self.data, tools, self.tray.notify)
+            threading.Thread(target=checker.run, args=(UPDATE_DELAY,), daemon=True).start()
 
     def _show_running(self, url: str) -> None:
         missing = "、".join(self.config.missing)
@@ -283,7 +293,7 @@ def main(args: list[str]) -> int:
     if not instance.acquire(RESTART_WAIT if restarted else 0):
         open_running(data)
         return 0
-    print("INFO: ---- ytdlp Server", " ".join(COMMAND))
+    print("INFO: ---- ytdlp Server", update_check.app_version() or "(no version)", " ".join(COMMAND))
     App(data, instance, restarted=restarted).run()
     print("INFO: ---- ended")
     return 0

@@ -9,6 +9,7 @@ ytdlp Server は Docker と Linux を前提にしており、Windows PC だけ�
 - Windows 用のアプリ（exe 一式）を設ける。操作画面・API・ダウンロードの実行・ログイン用ブラウザの操作を、1 つのアプリと 1 つのポートで提供する。Docker・Redis・nginx・Python の導入は要らない。
 - サインインすると自動で起動し、通知領域（タスクバー右端）のアイコンから、画面を開く・設定・再起動・終了ができる。設定は専用の画面で行い、ファイルは Windows 標準の選択画面で選ぶ。
 - yt-dlp は同梱も自動取得もしない。利用者が用意した `yt-dlp.exe` を、設定ファイルのパス、アプリのフォルダ、PATH の順に探して使う。ffmpeg と deno も同じ扱いにする。
+- yt-dlp・ffmpeg・deno とアプリ自身に新しい版が出たら、Windows の通知と設定画面で知らせる。yt-dlp は、設定画面のボタンから更新できる。確認は設定で止められる。
 - LAN 専用とする。LAN の外のアドレスからの接続と、LAN 用でないホスト名での要求を拒否する。
 - 動画サイトへのログインは、PC に入っている Chrome か Edge を使い、今と同じ操作画面から行う。
 - 自動の検査に Windows を加える。配布用の zip は CI で作り、PR でも作れることを検査する。main のタグでは、zip を付けた Release を自動で公開する。CI が出す exe には、組み込むソフトウェアそれぞれのライセンス文を入れる。
@@ -19,7 +20,7 @@ Docker 版の動作・API・設定は変えない。
 
 - Cloudflare Tunnel、HTTPS、Windows サービスとしての動作
 - YouTube 向けの証明用トークン（PO Token）の発行。これが必要な動画は、取得に失敗するか、選べる画質が減ることがある
-- yt-dlp・ffmpeg・deno の更新、アプリ自身の自動更新、exe へのデジタル署名
+- yt-dlp・ffmpeg・deno・アプリ自身の自動更新（利用者が操作しない更新）、ffmpeg・deno・アプリ自身をボタンで更新すること、exe へのデジタル署名
 - Docker 版からの記録の引き継ぎ（cookie と設定のファイルは、手でコピーすれば使える）
 
 ## Capabilities

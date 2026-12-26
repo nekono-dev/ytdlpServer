@@ -36,6 +36,9 @@ retry_count = 5
 
 # この PC を、IP アドレスと PC の名前のほかに呼ぶ名前。例: ['media.example.com']
 allowed_hosts = []
+
+# yt-dlp などに新しい版が出たら知らせるか。1 日 1 回、GitHub と gyan.dev に問い合わせる。止めるなら false
+check_updates = true
 """
 HOST = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*\.?", re.IGNORECASE)
 DOWNLOAD_NAME = "download"   # 保存先の指定が無いときに、アプリのフォルダに作る
@@ -58,6 +61,7 @@ class Config:
     max_downloads: int = 1
     retry_count: int = 5
     allowed_hosts: tuple[str, ...] = ()
+    check_updates: bool = True
     missing: tuple[str, ...] = ()   # 見つからなかった ffmpeg・deno のファイル名
 
 
@@ -65,7 +69,8 @@ NUMBERS = {"port": (1, 65535), "max_downloads": (1, 10), "retry_count": (1, 100)
 PATHS = ("yt_dlp", "download_dir", "ffmpeg", "deno", "browser")
 # 設定ファイルに書いていないときの値
 DEFAULTS = {"yt_dlp": "", "ffmpeg": "", "deno": "", "download_dir": "", "browser": "",
-            "port": 8080, "max_downloads": 1, "retry_count": 5, "allowed_hosts": []}
+            "port": 8080, "max_downloads": 1, "retry_count": 5, "allowed_hosts": [],
+            "check_updates": True}
 TOOLS = {"yt_dlp": "yt-dlp", "ffmpeg": "ffmpeg", "deno": "deno"}   # 利用者が用意するもの
 
 
@@ -142,6 +147,8 @@ def _problem(name: str, value: object) -> str:
     if name == "allowed_hosts":
         ok = isinstance(value, list) and all(isinstance(h, str) and HOST.fullmatch(h) for h in value)
         return "" if ok else "media.example.com のように、名前だけを書いてください。"
+    if name == "check_updates":
+        return "" if isinstance(value, bool) else "true か false で書いてください。"
     return "知らない項目です。書き間違いがないか確かめてください。"
 
 
@@ -161,6 +168,8 @@ def read_for_edit(path: Path) -> dict:
 
 
 def _literal(value: object) -> str:
+    if isinstance(value, bool):
+        return str(value).lower()
     if isinstance(value, str):
         # 一重引用符の中では \ をそのまま書ける。' を含むときだけ、二重引用符で書く
         return json.dumps(value, ensure_ascii=False) if "'" in value else f"'{value}'"

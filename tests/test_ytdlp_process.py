@@ -53,12 +53,13 @@ class YtdlpProcessTest(unittest.TestCase):
 
     def test_windows_process_is_started_in_a_job(self) -> None:
         self.windows()
-        winjob = mock.Mock()
-        with mock.patch.dict(sys.modules, {"winjob": winjob}):
+        winjob, lock = mock.Mock(), mock.MagicMock()
+        with mock.patch.dict(sys.modules, {"winjob": winjob, "exe_lock": lock}):
             job = winjob.Job.return_value
             proc = self.p.start(["x"])
             kw = job.popen.call_args.kwargs
             self.assertEqual((kw["encoding"], kw["errors"], kw["creationflags"]), ("utf-8", "replace", 0x08000000))
+            lock.exclusive.assert_called_once_with("x")
             proc.communicate.return_value = ("out", "")
             self.assertEqual(self.p.communicate(proc), ("out", ""))
             job.stop.assert_called_once_with()

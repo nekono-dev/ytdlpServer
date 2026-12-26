@@ -32,6 +32,8 @@ BODY_MARKS = {
 # ソースの入手先を必ず示すライセンス
 NEEDS_SOURCE = ("MPL", "LGPL")
 
+VERSION_FILE = "version.txt"   # このアプリの版。作成時に作る
+
 
 class LicenseError(RuntimeError):
     """ライセンス文がそろっていない。"""
@@ -79,6 +81,8 @@ class Resolver:
                  if any(fnmatch.fnmatch(n, p.lower()) for p in c["files"] for n in (base, path))}
         if base == ".tld_set_snapshot":
             found.add(PSL)
+        if path == VERSION_FILE:
+            return {APP}
         if not src or src == "-":   # 名前空間パッケージなど、ファイルの無いもの
             return found | {"python"}
         key = _key(src)

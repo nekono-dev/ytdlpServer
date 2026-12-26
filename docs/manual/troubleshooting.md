@@ -98,5 +98,6 @@ docker compose -f <ファイル> restart pot-provider
 - **「yt-dlp が見つかりません」**: `yt-dlp.exe` を移したか、ウイルス対策ソフトが隔離した。戻すか、`ytdlp-server.exe` と同じフォルダに置いて「再起動」を選ぶ。設定画面で場所を選び直してもよい。
 - **「保存先のフォルダを使えません」**: 保存先のドライブや NAS につながっているか、エクスプローラーで開いて確かめる。つながったら、画面で再試行する。
 - **YouTube だけ失敗する（`Requested format is not available` など）**: ログに `deno was not found` があれば、`deno.exe` を `ytdlp-server.exe` と同じフォルダに入れて「再起動」を選ぶ。あるのに失敗するなら、yt-dlp を新しくする。それでも駄目な動画は、[Docker 版との違い](windows.md#docker-版との違い)のとおり取得できないことがある。
+- **「yt-dlp を更新できませんでした」**: 続きに出る文が理由。`Insufficient permissions` なら、`yt-dlp.exe` が書き込めないフォルダにある。`ytdlp-server.exe` と同じフォルダに置き直す。通信の失敗なら、時間をおいて押し直す。
 - **「ブラウザが見つかりません」**: Chrome か Edge を入れるか、設定画面の「詳細設定」で場所を選ぶ。
 - **画面からログインできない**: [cookie のファイルを置く](windows.md#サイトへのログイン)。

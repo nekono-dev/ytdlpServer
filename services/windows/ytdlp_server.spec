@@ -15,6 +15,7 @@ a = Analysis(
     pathex=[str(SERVICES / p) for p in ("windows/src", "api/src", "worker/src", "browser/src", "common")],
     datas=[(str(SERVICES / "web/src"), "web"),
            (str(SERVICES / "common/presets.json"), "."),
+           (os.environ["VERSION_FILE"], "."),
            *collect_data_files("tldextract", includes=[".tld_set_snapshot"])],
     # 使わないものを入れない(入れるとライセンス文の対象も増える)。licenses/bundled.json の refused も合わせる
     excludes=["PIL._avif", "PIL._imagingft", "PIL._imagingcms", "PIL._imagingtk", "ctypes.macholib",

@@ -68,9 +68,10 @@ class ConfigTest(Case):
         missing = self.tmp / "無い.exe"
         found = self.problems(
             f"ffmpeg = '{missing}'\nbrowser = '{missing}'\nport = 0\nmax_downloads = true\nretry_count = '5'\n"
-            "allowed_hosts = ['http://x']\ndowload = 1\n", base=f"yt_dlp = '{missing}'\n").split("\n")
+            "allowed_hosts = ['http://x']\ncheck_updates = 'no'\ndowload = 1\n", base=f"yt_dlp = '{missing}'\n").split("\n")
         self.assertEqual({x.split(":")[0] for x in found}, {
-            "yt_dlp", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "dowload"})
+            "yt_dlp", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "check_updates",
+            "dowload"})
         self.assertIn(f"yt_dlp: ファイルがありません: {missing}", found)
 
     def test_paths_must_be_absolute_text(self) -> None:
@@ -126,6 +127,7 @@ class ConfigTest(Case):
         self.assertFalse((self.tmp / "config.toml.bak").exists())
         for path in (r"C:\Tools\new\yt-dlp.exe", r"\\nas\共有\動画", r"C:\it's\a.exe"):
             self.saved(self.c.TEMPLATE, yt_dlp=path)
+        self.assertIn("\ncheck_updates = false\n", self.saved(self.c.TEMPLATE, check_updates=False))
 
     def test_save_rebuilds_files_it_cannot_edit(self) -> None:
         for text in ("port = \n", "dowload = 1\n", "allowed_hosts = [\n  'a',\n]\nport = 1\n"):

@@ -1,12 +1,15 @@
 """Windows 版の exe に付けるライセンス文の検査(services/windows/tools/licensing.py)。"""
 import importlib.metadata
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "services/windows/tools"))
+import build  # noqa: E402
 import licensing  # noqa: E402
 
 BODY = "Copyright (c) someone. " * 10
@@ -31,12 +34,18 @@ class LicensingTest(unittest.TestCase):
                                   [n for n, _ in files] if dist is None else dist, self.r)
         return {c.id: c for c in found}
 
+    def test_app_version_comes_from_the_tag(self) -> None:
+        for kind, name, want in (("tag", "v1.4", "v1.4"), ("branch", "main", "")):
+            with mock.patch.dict(os.environ, {"GITHUB_REF_TYPE": kind, "GITHUB_REF_NAME": name}):
+                self.assertEqual(build.app_version(), want)
+
     def test_owner_of_each_kind(self) -> None:
         found = self.collect(
             [["aiohttp.web", self.source_of("aiohttp", "aiohttp/web.py")],
              ["json", str(Path(sys.base_prefix) / "lib/json/__init__.py")],
              ["browser", str(ROOT / "services/browser/src/browser.py")]],
             [["libcrypto-3.dll", str(Path(sys.base_prefix) / "DLLs/libcrypto-3.dll")],
+             ["version.txt", str(ROOT / "build/windows/version.txt")],
              ["tldextract/.tld_set_snapshot", self.source_of("tldextract", "tldextract/.tld_set_snapshot")],
              ["certifi/cacert.pem", self.source_of("certifi", "certifi/cacert.pem")],
              ["base_library.zip", str(self.work / "login/base_library.zip")]])

@@ -54,6 +54,7 @@
 | `windows/src/server.py`        | 入口・API・ダウンロードの実行をまとめて始める    |
 | `windows/src/app_config.py`    | `config.toml` の読み書きと検査、ひな形           |
 | `windows/src/settings_window.py` | 設定画面。`--settings` で、別のプロセスとして動く |
+| `windows/src/update_check.py`・`exe_lock.py` | 新しい版の確認と yt-dlp の更新、起動と更新を重ねない印 |
 | `windows/src/tray.py`・`autostart.py` | 通知領域のアイコン、サインイン時の起動    |
 | `windows/src/single_instance.py`・`log_file.py` | 二重起動の防止、ログファイル    |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
@@ -112,6 +113,7 @@ npm run test:e2e
 | `test_thread_backend.py`                         | スレッドの worker の同時実行・停止・再起動後の再試行 |
 | `test_gateway.py`                                | Windows 版の入口。断る条件、振り分け、応答のヘッダが nginx と同じこと |
 | `test_app_config.py`                             | Windows 版の設定ファイルとログ                    |
+| `test_update_check.py`                           | Windows 版の、新しい版の確認と yt-dlp の更新。配布元には問い合わせない |
 | `test_windows_app.py`                            | Windows 版の起動・終了・再起動・二重起動・自動起動。Windows だけで動く |
 | `test_check_tag.py`                              | Release を作ってよいタグの判定                    |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
@@ -158,6 +160,8 @@ python services/windows/tools/build.py ytdlp_server
 ```
 
 動いているアプリは、`ytdlp-server.exe --quit` で終わらせ、`--restart` で起動し直せる。環境変数 `YTDLP_DATA_DIR` でデータの置き場を、`YTDLP_APP_DIR` で設定ファイルと既定の保存先の置き場を変えると、普段のものと別に動く。
+
+アプリ自身の版は、タグから作るときだけ exe に入る（`version.txt`）。ほかの exe では、アプリ自身の新しい版を確認しない。
 
 ### Release
 

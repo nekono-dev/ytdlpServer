@@ -5,11 +5,28 @@ URL に含まれる語で動きを変える。受け取った引数などは、F
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 
 TITLE = "日本語の題名 😀"
+
+
+def version_or_update(arg: str) -> None:
+    """本物の -U と同じく、動いている自分の名前を変えてから、新しいものを置く。"""
+    exe, mark = sys.executable, f"{sys.executable}.updated"
+    if arg == "--version":
+        print("2026.12.12" if os.path.exists(mark) else "2026.10.26")
+        return
+    if os.path.exists(f"{exe}.refuse"):
+        sys.exit("ERROR: You installed yt-dlp with a package manager; Use that to update")
+    time.sleep(3)   # 取得にかかる時間
+    shutil.copy(exe, f"{exe}.new")
+    os.rename(exe, f"{exe}.old")
+    os.rename(f"{exe}.new", exe)
+    with open(mark, "w", encoding="utf-8"):
+        pass
 
 
 def main() -> None:
@@ -18,6 +35,9 @@ def main() -> None:
         time.sleep(120)
         return
     sys.stdout.reconfigure(encoding="utf-8")
+    if args[-1] in ("--version", "-U"):
+        version_or_update(args[-1])
+        return
     url = args[-1]
     console = bool(ctypes.windll.kernel32.GetConsoleWindow()) if sys.platform == "win32" else False
     with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:

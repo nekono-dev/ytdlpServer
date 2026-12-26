@@ -25,6 +25,11 @@ def files_in(folder: Path) -> list[str]:
     return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
 
 
+def app_version() -> str:
+    """exe に組み込む版。タグから作るときだけ、そのタグ。"""
+    return os.environ.get("GITHUB_REF_NAME", "") if os.environ.get("GITHUB_REF_TYPE") == "tag" else ""
+
+
 def main(spec: str) -> None:
     name = spec.replace("_", "-")
     work, inventory_file = OUT / "work", OUT / f"{name}-inventory.json"
@@ -33,11 +38,13 @@ def main(spec: str) -> None:
     errors = licensing.check_versions(resolver.table)
     if errors:
         raise licensing.LicenseError("\n".join(errors))
+    version_file = OUT / licensing.VERSION_FILE
+    version_file.write_text(app_version(), encoding="utf-8")
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
          "--distpath", str(OUT / "dist"), "--workpath", str(work),
          str(ROOT / f"services/windows/{spec}.spec")],
-        check=True, env={**os.environ, "INVENTORY": str(inventory_file)})
+        check=True, env={**os.environ, "INVENTORY": str(inventory_file), "VERSION_FILE": str(version_file)})
 
     folder = OUT / "dist" / name
     inventory = json.loads(inventory_file.read_text(encoding="utf-8"))
