@@ -8,16 +8,15 @@ import sys
 import threading
 import time
 
-import redis
-
 import worker_run
+from store import connect
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 
 
 def main() -> int:
     try:
-        worker_run.redis_client = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+        worker_run.redis_client = connect(REDIS_URL)
         worker_run.redis_client.ping()
         print("INFO: Connected to Redis:", REDIS_URL)
     except Exception as e:

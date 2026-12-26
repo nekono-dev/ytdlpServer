@@ -145,7 +145,8 @@ class RuntimeTest(unittest.TestCase):
             self.redis.rpush("ytdlp:queue", json.dumps(
                 {"id": "q", "url": "u", "options": ["--exec", "id"], "savedir": "d", "filename": "f"}))
             self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
-            queued = self.redis.hashes.pop("ytdlp:jobs:failed:q")
+            queued = self.redis.hgetall("ytdlp:jobs:failed:q")
+            self.redis.delete("ytdlp:jobs:failed:q")
             # 失敗ジョブの再試行 (保存名が決まっているもの) でも検査する
             self.redis.hset("ytdlp:jobs:failed:r", mapping={
                 "failed_count": "1", "url": "u", "options": '["--password", "TOPSECRET"]',

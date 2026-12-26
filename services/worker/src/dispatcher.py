@@ -6,17 +6,20 @@ import signal
 import socket
 import sys
 import threading
-
-import redis
+from typing import TYPE_CHECKING
 
 import updater
 from backends import DockerBackend
 from dispatch import Config, Dispatcher
+from store import connect
+
+if TYPE_CHECKING:
+    from redis import Redis
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 
 
-def update_loop(client: redis.Redis, cfg: updater.UpdaterConfig,
+def update_loop(client: Redis, cfg: updater.UpdaterConfig,
                 requested: threading.Event, stopping: threading.Event) -> None:
     """yt-dlp の新版を定期的に確かめる。requested が立てば、すぐに確かめる。"""
     updater.check_and_update(client, cfg)
@@ -31,7 +34,7 @@ def update_loop(client: redis.Redis, cfg: updater.UpdaterConfig,
 def main() -> int:
     cfg = Config()
     try:
-        client = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+        client = connect(REDIS_URL)
         client.ping()
         print("INFO: Connected to Redis:", REDIS_URL)
     except Exception as e:  # noqa: BLE001

@@ -24,6 +24,11 @@ jobs:
   unit:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,6 +38,9 @@ jobs:
           cache-dependency-path: services/*/requirements.txt
       - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt
       - run: python3 -m unittest discover -s tests
+        env:
+          # 記録の保存先のテスト (test_store.py) を、本物の Redis にも実行する
+          REDIS_TEST_URL: redis://127.0.0.1:6379
 
   e2e:
     # Playwright のブラウザ導入が対応する OS に固定する（ubuntu-latest が 26.04 になり、導入できなくなったため）

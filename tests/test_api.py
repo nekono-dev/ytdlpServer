@@ -171,7 +171,6 @@ class ApiTest(unittest.TestCase):
             self.assertNotIn("TOPSECRET", r.json["message"] + str(out.call_args_list))
 
     def test_stored_request_with_disallowed_options_is_not_probed(self) -> None:
-        self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
         self.redis.rpush("ytdlp:requests", json.dumps(
             {"url": "https://x/old", "options": ["--config-locations", "/x"]}))
         with mock.patch("ytdlp_process.run") as run:
@@ -181,7 +180,6 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(len(self.redis.lists["ytdlp:requests:failed"]), 1)
 
     def test_url_read_as_option_is_rejected(self) -> None:
-        self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
         with mock.patch("ytdlp_process.run") as run:
             for url in ("--config-locations=/x", "--version", "-U"):
                 for path in ("/download", "/schedule"):
@@ -273,7 +271,7 @@ class ApiTest(unittest.TestCase):
 
         def racing_hset(key: str, *a: object, **kw: object) -> int:
             if key == "ytdlp:jobs:failed:b":
-                self.redis.hashes.pop(key, None)
+                self.redis.delete(key)
             return real_hset(key, *a, **kw)
 
         with mock.patch.object(self.redis, "hset", side_effect=racing_hset):
@@ -292,14 +290,12 @@ class ApiTest(unittest.TestCase):
     def test_schedule_keeps_profile_and_requeues_on_login_required(self) -> None:
         self.client.post("/schedule", json={"url": "https://x/1", "auth_profile": "nico"})
         self.assertEqual(json.loads(self.redis.lists["ytdlp:requests"][0])["auth_profile"], "nico")
-        self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
         self.c.mark_expired(self.redis, "nico")
         r = self.client.post("/download/scheduled", json={})
         self.assertEqual(r.status_code, 401)
         self.assertEqual(len(self.redis.lists["ytdlp:requests"]), 1, "予約が失われない")
 
     def test_failed_scheduled_request_is_moved_aside_and_rest_continues(self) -> None:
-        self.redis.lpop = lambda k: self.redis.lists[k].pop(0) if self.redis.lists.get(k) else None
         for url in ("https://x/bad", "https://x/ok"):
             self.client.post("/schedule", json={"url": url})
         job = {"id": "a", "url": "https://x/ok", "options": []}

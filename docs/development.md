@@ -95,6 +95,8 @@ npm run test:e2e
 | `test_options.py`                                | 使えるオプションの検査、使い方の一覧との一致      |
 | `test_ytdlp_process.py`                          | yt-dlp のコマンド（Docker 版と Windows 版）と起動  |
 | `test_worker.py`・`test_worker_runtime.py`       | ジョブの実行・記録・停止・保存先                  |
+| `test_store.py`                                  | 記録の保存先。同じテストを `LocalStore` と本物の Redis に実行する |
+| `test_restart.py`                                | 記録のファイルを開き直した後も、続きから動くこと  |
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
@@ -105,6 +107,14 @@ npm run test:e2e
 | `test_docs.py`                                   | 文書のリンク切れ                                  |
 | `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
 | `e2e/landing.spec.ts`                            | ランディングページの言語の切り替えと、画面の幅    |
+
+ほかのテストは、Redis の代わりにメモリ上の `LocalStore` を使う。本物の Redis と動作が同じことは `test_store.py` で確かめる。Redis の分は、空の Redis を `REDIS_TEST_URL` で示したときだけ動く（CI では必ず動く）。`local_store.py` に操作を足すときは、このテストにも足す。
+
+```sh
+docker run -d --rm --name redis-test -p 127.0.0.1:16379:6379 redis
+REDIS_TEST_URL=redis://127.0.0.1:16379 python3 -m unittest tests/test_store.py
+docker stop redis-test
+```
 
 操作画面だけを見るときは、`.venv/bin/python tests/e2e/fake_web.py` を実行して `http://127.0.0.1:18081/` を開く。
 コンテナの組み立てと起動は、`tests/compose-smoke.sh` で確かめる。`docker-compose.nginx.yml` で実際に起動し（ポートは空いているものを使う）、終わっても止めないので、使っているサーバでは実行しない。

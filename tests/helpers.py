@@ -3,182 +3,56 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import sys
 import tempfile
 from pathlib import Path
 
-import redis as redis_module
-
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "api_app", "probe", "worker_run", "download", "login_app", "cookies", "session", "browser", "netscape",
-    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "ytdlp_process",
+    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "ytdlp_process", "store",
     "intakes", "job_status", "site_settings", "thumbnails")
 
 
-class FakePipeline:
-    """操作をためて、execute で順に実行する。"""
+_COMMON = str(ROOT / "services" / "common")
+sys.path.insert(0, _COMMON)
+from local_store import LocalStore  # noqa: E402
 
-    def __init__(self, client: FakeRedis) -> None:
-        self.client = client
-        self.calls: list[tuple] = []
-
-    def __getattr__(self, name: str) -> object:
-        getattr(self.client, name)  # 無い操作は、ここで分かるようにする
-        return lambda *a, **kw: self.calls.append((name, a, kw))
-
-    def reset(self) -> None:
-        self.calls = []
-
-    def execute(self) -> list:
-        calls, self.calls = self.calls, []
-        return [getattr(self.client, name)(*a, **kw) for name, a, kw in calls]
+sys.path.remove(_COMMON)
 
 
-class FakeRedis:
-    """テストに必要な最小限の Redis 互換(hash / list / string / scan)。"""
+class FakeRedis(LocalStore):
+    """メモリ上の LocalStore。本物の Redis と同じ動作になることは test_store.py で確かめる。
+
+    中身は hashes・lists・strings で読める (写しなので、書き換えても反映されない)。
+    """
 
     def __init__(self) -> None:
-        self.hashes: dict[str, dict[str, str]] = {}
-        self.lists: dict[str, list[str]] = {}
-        self.strings: dict[str, str] = {}
+        super().__init__(":memory:")
         self.published: list[tuple[str, str]] = []
 
-    def ping(self) -> bool:
-        return True
+    @property
+    def hashes(self) -> dict[str, dict[str, str]]:
+        return self._all("hash")
 
-    # ---- hash ----------------------------------------------------------
+    @property
+    def lists(self) -> dict[str, list[str]]:
+        return self._all("list")
 
-    def hset(self, key: str, field: str | None = None, value: str | None = None,
-              mapping: dict | None = None) -> int:
-        h = self.hashes.setdefault(key, {})
-        if mapping is not None:
-            created = sum(1 for k in mapping if k not in h)
-            h.update({k: str(v) for k, v in mapping.items()})
-            return created
-        created = 0 if field in h else 1
-        h[str(field)] = str(value)
-        return created
+    @property
+    def strings(self) -> dict[str, str]:
+        rows = self._query("SELECT key, value FROM entries WHERE kind = 'string'", ())
+        return dict(rows)
 
-    def hget(self, key: str, field: str) -> str | None:
-        return self.hashes.get(key, {}).get(field)
-
-    def hmget(self, key: str, fields: tuple[str, ...]) -> list[str | None]:
-        return [self.hashes.get(key, {}).get(f) for f in fields]
-
-    def pipeline(self, transaction: bool = True) -> FakePipeline:  # noqa: ARG002, FBT001, FBT002
-        return FakePipeline(self)
-
-    def hgetall(self, key: str) -> dict[str, str]:
-        return dict(self.hashes.get(key, {}))
-
-    def hincrby(self, key: str, field: str, n: int = 1) -> int:
-        h = self.hashes.setdefault(key, {})
-        h[field] = str(int(h.get(field, "0")) + n)
-        return int(h[field])
-
-    # ---- string (リース) -------------------------------------------------
-
-    def set(self, key: str, value: str, ex: int | None = None,  # noqa: ARG002
-            nx: bool = False) -> bool | None:
-        if nx and key in self.strings:
-            return None
-        self.strings[key] = str(value)
-        return True
-
-    def get(self, key: str) -> str | None:
-        return self.strings.get(key)
-
-    # ---- 汎用 ------------------------------------------------------------
-
-    def expire(self, *_a: object) -> bool:
-        return True
-
-    def exists(self, *keys: str) -> int:
-        return sum(k in self.hashes or k in self.lists or k in self.strings for k in keys)
-
-    def delete(self, *keys: str) -> int:
-        n = 0
-        for key in keys:
-            n += int(self.hashes.pop(key, None) is not None)
-            n += int(self.lists.pop(key, None) is not None)
-            n += int(self.strings.pop(key, None) is not None)
-        return n
-
-    def scan_iter(self, match: str = "*", count: int = 10) -> list[str]:  # noqa: ARG002
-        prefix = match.rstrip("*")
-        keys = set(self.hashes) | set(self.lists) | set(self.strings)
-        return [k for k in keys if k.startswith(prefix)]
-
-    def rename(self, src: str, dst: str) -> bool:
-        if src not in self.hashes:
-            msg = "no such key"
-            raise redis_module.exceptions.ResponseError(msg)
-        self.hashes[dst] = self.hashes.pop(src)
-        return True
-
-    def renamenx(self, src: str, dst: str) -> bool:
-        if src not in self.hashes:
-            msg = "no such key"
-            raise redis_module.exceptions.ResponseError(msg)
-        if dst in self.hashes:
-            return False
-        self.hashes[dst] = self.hashes.pop(src)
-        return True
-
-    # ---- list ------------------------------------------------------------
-
-    def rpush(self, key: str, *vals: str) -> int:
-        self.lists.setdefault(key, []).extend(vals)
-        return len(self.lists[key])
-
-    def lpush(self, key: str, *vals: str) -> int:
-        self.lists.setdefault(key, [])[0:0] = list(vals)
-        return len(self.lists[key])
-
-    def lpop(self, key: str) -> str | None:
-        lst = self.lists.get(key)
-        if not lst:
-            return None
-        v = lst.pop(0)
-        if not lst:
-            self.lists.pop(key, None)
-        return v
-
-    def lindex(self, key: str, index: int) -> str | None:
-        lst = self.lists.get(key, [])
-        return lst[index] if index < len(lst) else None
-
-    def llen(self, key: str) -> int:
-        return len(self.lists.get(key, []))
-
-    def lrange(self, key: str, start: int, end: int) -> list[str]:
-        lst = self.lists.get(key, [])
-        if end == -1:
-            return list(lst[start:])
-        return list(lst[start:end + 1])
-
-    def lmove(
-            self, src: str, dst: str, wherefrom: str, whereto: str) -> str | None:
-        lst = self.lists.get(src)
-        if not lst:
-            return None
-        v = lst.pop(0 if wherefrom.upper() == "LEFT" else -1)
-        if not lst:
-            self.lists.pop(src, None)
-        dst_list = self.lists.setdefault(dst, [])
-        if whereto.upper() == "LEFT":
-            dst_list.insert(0, v)
-        else:
-            dst_list.append(v)
-        return v
-
-    # ---- pub/sub (通知の記録のみ。購読は行わない) -------------------------
+    def _all(self, kind: str) -> dict:
+        rows = self._query("SELECT key, value FROM entries WHERE kind = ?", (kind,))
+        return {key: json.loads(value) for key, value in rows}
 
     def publish(self, channel: str, message: str) -> int:
         self.published.append((channel, message))
-        return 0
+        return super().publish(channel, message)
 
 
 _BODIES = {"api": "api_app", "worker": "worker_run", "browser": "login_app"}

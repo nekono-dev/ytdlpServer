@@ -171,14 +171,14 @@ class IntakeTest(Base):
                  (ValueError("Invalid namefield: missing keys a"), "Invalid namefield: missing keys a"),
                  (OSError("secret detail"), "サーバの内部でエラーが起きました。")]
         for error, expected in cases:
-            self.redis.hashes.clear()
+            self.redis.delete(*self.redis.hashes)
             with self.probe(side_effect=error):
                 self.send()
                 self.held.run()
             (j,) = self.jobs()
             self.assertEqual((j["status"], j["error"], j["error_code"]), ("failed", expected, ""))
             self.assertIsNotNone(j["finished_at"])
-        self.redis.hashes.clear()
+        self.redis.delete(*self.redis.hashes)
         with self.probe(return_value=[]):
             self.send()
             self.held.run()

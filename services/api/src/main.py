@@ -4,21 +4,25 @@ from __future__ import annotations
 import os
 import sys
 import threading
+from typing import TYPE_CHECKING
 
-import redis
 from waitress import serve
 
 import api_app
 import intakes
+import store
+
+if TYPE_CHECKING:
+    from redis import Redis
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 PORT = int(os.environ.get("PORT", "5000"))
 
 
-def connect() -> redis.Redis | None:
+def connect() -> Redis | None:
     """Redis へつなぐ。つながらなければ終了する (DEBUG のときだけ、無しで続ける)。"""
     try:
-        client = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+        client = store.connect(REDIS_URL)
         client.ping()
     except Exception as e:
         if api_app.DEBUG_MODE:
