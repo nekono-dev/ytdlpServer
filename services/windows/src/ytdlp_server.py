@@ -199,10 +199,9 @@ class App:
             open_settings()
         if accepted - missing:   # 用意されたものがまた無くなったら、改めて知らせる
             write_accepted(self.data, accepted & missing)
-        if self.config.check_updates or self.config.auto_update:
-            checker = update_check.Checker(self.data, self._tools, self.tray.notify,
-                                           tell=self.config.check_updates, auto=self.config.auto_update)
-            threading.Thread(target=checker.run, args=(UPDATE_DELAY,), daemon=True).start()
+        checker = update_check.Checker(self.data, self._tools, self.tray.notify,
+                                       tell=self.config.check_updates, auto=self.config.auto_update)
+        threading.Thread(target=checker.run, args=(UPDATE_DELAY,), daemon=True).start()
 
     def _tools(self) -> dict[str, str]:
         """今の exe の場所。設定画面での入れ替えで変わることがある。"""

@@ -89,7 +89,9 @@ class SettingsWindow:
         start = app_config.read_for_edit(file)
         hosts = start["allowed_hosts"]
         self.check = tk.BooleanVar(root, start["check_updates"] is not False)
-        self.latest, self.version = (latest or {}) if self.check.get() else {}, version
+        self.latest, self.version = dict(latest or {}), version
+        if not self.check.get():
+            self.latest.pop(update_check.APP, None)
         self.versions: dict[tuple[str, str], str | None] = {}   # 項目と場所ごとの、今の版。None は調べている間
         self.results: queue.Queue[Callable[[], None]] = queue.Queue()   # 別のスレッドから、画面のスレッドに頼むこと
         self.auto = tk.BooleanVar(root, start["auto_update"] is True)
@@ -144,6 +146,7 @@ class SettingsWindow:
         style, font = ttk.Style(self.root), ("Yu Gothic UI", 9)
         self.font = font
         style.configure(".", font=font)
+        style.configure("TNotebook.Tab", font=(font[0], 10), padding=self.px(20, 7))
         style.configure("Page.TFrame", background=WHITE)
         style.configure("Page.TCheckbutton", background=WHITE)
         for name, options in {"Page": {}, "Name": {"font": (*font, "bold")}, "Sub": {"foreground": GREY},
@@ -303,7 +306,7 @@ class SettingsWindow:
         self.hosts.pack(fill="x", pady=self.px(3))
         self.notes["allowed_hosts"] = ttk.Label(self.advanced, style="Sub.TLabel")
         self.notes["allowed_hosts"].pack(anchor="w", pady=(0, self.px(8)))
-        ttk.Checkbutton(self.advanced, text="新しい版が出たら知らせる（1 日 1 回、GitHub と gyan.dev に問い合わせる）",
+        ttk.Checkbutton(self.advanced, text="ytdlp Server の新しい版が出たら知らせる（1 日 1 回、GitHub に問い合わせる）",
                         style="Page.TCheckbutton", variable=self.check).pack(anchor="w")
         line = ttk.Frame(self.advanced, style="Page.TFrame")
         line.pack(anchor="w", pady=(self.px(3), 0))
@@ -393,8 +396,9 @@ class SettingsWindow:
 
     def _found(self, key: str, path: str, *, chosen: bool) -> tuple[str, str]:
         """見つかった exe の横に出す文と色。版は、分かってから足す。"""
-        text = "winget版" if winget.package_of(path) else "指定した場所" if chosen else "自動で見つけました"
-        now, latest = self._version(key, path), self.latest.get(key, "")
+        package = winget.package_of(path)
+        text = "winget版" if package else "指定した場所" if chosen else "自動で見つけました"
+        now, latest = self._version(key, path), self.latest.get(key, "") if package else ""
         if now is None or (not now and not latest):
             return text, GREEN
         if not now:
