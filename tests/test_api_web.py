@@ -293,6 +293,72 @@ class JobsTest(Base):
         self.assertEqual(self.redis.hget("ytdlp:jobs:failed:a", "auth_profile"), "niconico")
         self.assertEqual(self.jobs()[0]["status"], "queued")
 
+    def test_remove_finished_records(self) -> None:
+        self.record("completed", "done")
+        self.record("failed", "bad/1:x", failed_count="2")
+        self.redis.hset("ytdlp:intakes:in1", mapping={"status": "failed", "url": NICO})
+        for key, owner in (("n1", "done"), ("n2", "other")):
+            self.redis.set(f"ytdlp:names:{key}", owner)
+        for job_id in ("done", "bad%2F1:x", "in1"):
+            r = self.client.delete(f"/jobs/{job_id}")
+            self.assertEqual((r.status_code, r.json), (200, {"message": "Removed."}), job_id)
+            self.assertEqual(self.client.delete(f"/jobs/{job_id}").status_code, 404)
+        self.assertEqual(self.client.get("/jobs").json["counts"], {})
+        # 自分のファイル名の予約だけを解く
+        self.assertEqual(self.redis.strings, {"ytdlp:names:n2": "other"})
+
+    def test_unfinished_is_not_removed(self) -> None:
+        self.redis.hset("ytdlp:intakes:probing", mapping={"status": "probing", "url": NICO})
+        self.redis.rpush("ytdlp:queue", json.dumps({**JOB, "id": "q"}))
+        self.redis.rpush("ytdlp:processing:w", json.dumps({**JOB, "id": "taken"}))
+        self.record("in_progress", "run")
+        self.record("failed", "again", error_code="interrupted")
+        # 状態が移る途中で、前後の記録が両方ある
+        self.record("in_progress", "moving")
+        self.record("completed", "moving")
+        before = json.dumps([self.redis.hashes, self.redis.lists])
+        for job_id in ("probing", "q", "taken", "run", "again", "moving"):
+            self.assertEqual(self.client.delete(f"/jobs/{job_id}").status_code, 409, job_id)
+        self.assertEqual(json.dumps([self.redis.hashes, self.redis.lists]), before)
+
+    def test_job_taken_by_worker_while_removing_is_kept(self) -> None:
+        self.record("failed", "a", failed_count="1")
+        real = self.redis.delete
+
+        def taken_first(*keys: str) -> int:
+            self.redis.renamenx("ytdlp:jobs:failed:a", "ytdlp:jobs:in_progress:a")
+            return real(*keys)
+
+        with mock.patch.object(self.redis, "delete", taken_first):
+            self.assertEqual(self.client.delete("/jobs/a").status_code, 409)
+        self.assertEqual(self.redis.hget("ytdlp:jobs:in_progress:a", "url"), "https://x.example/1")
+
+    def test_remove_all_completed(self) -> None:
+        for i in range(1050):
+            self.record("completed", f"j{i}")
+        self.redis.set("ytdlp:names:n", "j1049")
+        self.record("failed", "bad", failed_count="1")
+        self.record("in_progress", "run")
+        for query in ("", "?status=failed", "?status="):
+            self.assertEqual(self.client.delete(f"/jobs{query}").status_code, 400)
+        self.assertEqual(self.client.get("/jobs").json["counts"]["completed"], 1050)
+        r = self.client.delete("/jobs?status=completed")
+        self.assertEqual((r.status_code, r.json["count"]), (200, 1050))
+        self.assertEqual(self.client.get("/jobs").json["counts"], {"failed": 1, "in_progress": 1})
+        self.assertEqual(self.redis.strings, {})
+        self.assertEqual(self.client.delete("/jobs?status=completed").json["count"], 0)
+
+    def test_records_are_kept_for_configured_time(self) -> None:
+        self.assertEqual(self.client.get("/jobs").json["ttl"], 30 * 86400)
+        with mock.patch.dict("os.environ", {"REDIS_TTL": "1209600"}):
+            self.m = load_service("api", self.dir, self.redis)
+        self.m.redis_client, self.m.EXECUTOR = self.redis, HeldExecutor()
+        client = self.m.app.test_client()
+        with mock.patch.object(self.redis, "expire") as expire:
+            r = client.post("/download", json={"url": NICO, "async": True})
+        expire.assert_called_once_with(f"ytdlp:intakes:{r.json['id']}", 1209600)
+        self.assertEqual(client.get("/jobs").json["ttl"], 1209600)
+
 
 class ThumbnailsTest(Base):
     def setUp(self) -> None:
@@ -326,7 +392,8 @@ class ThumbnailsTest(Base):
         self.assertNotIn("no-cache", r.headers["Cache-Control"])
         with Image.open(io.BytesIO(r.data)) as image:
             self.assertEqual(image.size, (320, 180))
-        self.assertEqual(self.client.get("/jobs/thumbnails/..%2Fmain.py").status_code, 404)
+        # 置き場の外は読めない (/jobs/<id> の形になり、GET は受け付けない)
+        self.assertEqual(self.client.get("/jobs/thumbnails/..%2Fmain.py").status_code, 405)
 
         # 状態が進んでも残り、記録が消えたものだけが消える
         self.redis.delete("ytdlp:queue")

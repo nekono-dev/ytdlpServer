@@ -1,4 +1,6 @@
-"""依頼の状況の一覧 (GET /jobs)。受け付けの記録・キュー・ジョブの記録を 1 つにまとめる。"""
+"""依頼の状況の一覧 (GET /jobs) と、終わった記録の削除 (DELETE /jobs)。
+
+一覧は、受け付けの記録・キュー・ジョブの記録を 1 つにまとめる。"""
 from __future__ import annotations
 
 import json
@@ -10,11 +12,14 @@ import cookies
 import intakes
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from redis import Redis
 
 QUEUE_KEY = "ytdlp:queue"
 PROCESSING_PREFIX = "ytdlp:processing"
 JOBS_PREFIX = "ytdlp:jobs"
+NAMES_PREFIX = "ytdlp:names"
 COMPLETED_LIMIT = 100
 ERROR_LENGTH = 300
 BATCH = 500
@@ -93,6 +98,14 @@ def _waiting(client: Redis) -> list[tuple[str, dict]]:
     return result
 
 
+def _job_status(d: dict, logged_in: Callable[[str], bool]) -> str:
+    """ジョブの記録を、画面に出す状態に直す。"""
+    if d["status"] == "failed" and not int(_number(d.get("failed_count")) or 0) and (
+            d.get("error_code") != "login_required" or (d.get("auth_profile") and logged_in(d["auth_profile"]))):
+        return "queued"  # 再試行を指示した直後や、停止による中断。すぐに再び実行される
+    return d["status"]
+
+
 def list_jobs(client: Redis) -> dict:
     """新しい順の一覧と、状態ごとの件数。完了は新しい COMPLETED_LIMIT 件だけ (件数は全体)。"""
     logins: dict[str, bool] = {}
@@ -107,14 +120,12 @@ def list_jobs(client: Redis) -> dict:
     found = accepted | dict(_waiting(client)) | dict(_records(client, JOBS_PREFIX))
     jobs = []
     for job_id, d in found.items():
-        status, code = d["status"], d.get("error_code") or ""
+        status = d["status"] if job_id in accepted else _job_status(d, logged_in)
+        code = d.get("error_code") or ""
         profile = d.get("login_profile") or d.get("auth_profile") or ""
         failed_count = int(_number(d.get("failed_count")) or 0)
         if code == "login_required" and not profile:
             profile = cookies.resolve_profile(d.get("url")) or ""
-        if job_id not in accepted and status == "failed" and failed_count == 0 and (
-                code != "login_required" or (d.get("auth_profile") and logged_in(d["auth_profile"]))):
-            status = "queued"  # 再試行を指示した直後や、停止による中断。すぐに再び実行される
         failed = status == "failed"
         jobs.append({
             "id": job_id,
@@ -137,4 +148,51 @@ def list_jobs(client: Redis) -> dict:
     # 同じ時刻のもの (1 つのプレイリスト) は、実行中を先にし、あとはキューの順のままにする
     jobs = sorted((j for j in jobs if j["id"] not in dropped),
                   key=lambda j: (-(j["created_at"] or 0), RANK.get(j["status"], 9)))
-    return {"jobs": jobs, "counts": dict(counts)}
+    return {"jobs": jobs, "counts": dict(counts), "ttl": intakes.TTL}
+
+
+def _release_names(client: Redis, job_ids: set[str]) -> None:
+    """消したジョブのファイル名の予約を解く。残すと、同じ動画を送り直したときに番号が付く。"""
+    try:
+        keys = list(client.scan_iter(match=f"{NAMES_PREFIX}:*", count=BATCH))
+        for i in range(0, len(keys), BATCH):
+            pipe = client.pipeline(transaction=False)
+            for key in keys[i:i + BATCH]:
+                pipe.get(key)
+            mine = [k for k, owner in zip(keys[i:i + BATCH], pipe.execute(), strict=True) if owner in job_ids]
+            if mine:
+                client.delete(*mine)
+    except Exception as e:
+        print("WARNING: failed to release output names:", e)  # 記録は消えている。予約は期限で消える
+
+
+def remove(client: Redis, job_id: str) -> bool | None:
+    """完了か失敗の記録を消す。終わっていなければ消さずに False、記録が無ければ None。"""
+    removed = intakes.remove(client, job_id)
+    if removed is not None:
+        return removed
+    # 状態が進む向きに確かめる。移る途中で前後の記録が両方あるときは、終わっていないとみなす
+    if any(i == job_id for i, _ in _waiting(client)) or client.exists(f"{JOBS_PREFIX}:in_progress:{job_id}"):
+        return False
+    for status in ("failed", "completed"):
+        key = f"{JOBS_PREFIX}:{status}:{job_id}"
+        data = dict(zip(FIELDS, client.hmget(key, FIELDS), strict=True))
+        if not data["status"]:
+            continue
+        if _job_status(data, lambda p: cookies.profile_state(client, p) == "valid") != status:
+            return False
+        # worker は RENAMENX で取り出す。どちらか一方だけが成功するので、実行中の記録は消えない
+        if not client.delete(key):
+            return False
+        _release_names(client, {job_id})
+        return True
+    return None
+
+
+def remove_completed(client: Redis) -> int:
+    """完了の記録をすべて消し、件数を返す。一覧に出ない古いものも含む。"""
+    keys = list(client.scan_iter(match=f"{JOBS_PREFIX}:completed:*", count=BATCH))
+    count = sum(client.delete(*keys[i:i + BATCH]) for i in range(0, len(keys), BATCH))
+    if count:
+        _release_names(client, {k.removeprefix(f"{JOBS_PREFIX}:completed:") for k in keys})
+    return count

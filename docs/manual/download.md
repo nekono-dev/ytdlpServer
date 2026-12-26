@@ -36,6 +36,7 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 | ファイル名の文字化けを防ぐ       | `--windows-filenames`                                                                   |
 | ログインして取得する             | `options` ではなく、保存した cookie を使う（[ログイン情報を指定する](#ログイン情報を指定する)） |
 | 出力形式を mp4 にする            | `--merge-output-format mp4`                                                             |
+| 動画の URL からリスト全体を保存する | `--yes-playlist`（[リストの扱い](#プレイリストの扱い)） |
 | コーデックを avc1 (mp4) にする   | `-f bestvideo[vcodec^=avc1][ext=mp4]`                                                 |
 | 同じファイルを再ダウンロードする | `--force-overwrites`                                                                    |
 
@@ -61,6 +62,27 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 | サイトごとの指定 |  | `--extractor-args` `--video-password` |
 
 安全のため、使えるものを限っている。`--exec` や `--config-locations` のように、サーバ上でコマンドを実行したり、ファイルを読み書きしたりできるオプションは使えない。
+
+### 自動で付くオプション
+
+次のオプションは、書かなくても付く。
+
+| オプション | 付く条件と働き |
+| --- | --- |
+| `--no-playlist` | 常に付く。動画とプレイリストの両方を指す URL で、その動画だけを保存する |
+| `--extractor-args youtube:player_client=default,mweb` | YouTube で取得できる動画を増やす。`youtube:` に別の値を書いたときは、そこに足される。`player_client` を書いたときは付かない |
+| `--extractor-args youtubepot-bgutilhttp:base_url=…` | YouTube が求める確認用の情報（PO Token）を、付属のサービスから受け取る |
+| `--js-runtimes node` | YouTube の解析に使うプログラムを指定する |
+| `--cookies` | cookie を保存したサイト、または `auth_profile` を指定したときに付く |
+| `-o` | `savedir` と `namefield` から作った保存先 |
+| `--no-progress`、`-j`、`--flat-playlist` | 内部の処理のためのもの（後の 2 つは解析だけ）。保存される内容は変わらない |
+
+### プレイリストの扱い
+
+| URL | 保存されるもの |
+| --- | --- |
+| 動画とプレイリストの両方を指す（`watch?v=…&list=…`） | その動画だけ。`--yes-playlist` を付けると全部 |
+| プレイリストだけを指す（`playlist?list=…`） | 全部 |
 
 ## ログイン情報を指定する
 

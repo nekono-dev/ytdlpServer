@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from redis.client import Pipeline
 
 PREFIX = "ytdlp:intakes"
-TTL = 604800  # ジョブの記録と同じ 7 日
+TTL = int(os.environ.get("REDIS_TTL", str(30 * 24 * 60 * 60)))  # ジョブの記録 (worker) と同じ設定を使う
 INTERRUPTED = "ERROR: 解析の途中でサーバが再起動しました。"
 
 # 状態の確認と変更の間に、別の要求が割り込まないようにする (書くのは api のプロセスだけ)
@@ -93,6 +94,16 @@ def restart(client: Redis, intake_id: str) -> bool:
             "status": "probing", "error": "", "error_code": "", "login_profile": ""})
         client.expire(key, TTL)
     return True
+
+
+def remove(client: Redis, intake_id: str) -> bool | None:
+    """失敗した記録を消す。解析中なら消さずに False、記録が無ければ None。"""
+    key = key_of(intake_id)
+    with _lock:
+        status = client.hget(key, "status")
+        if status is None:
+            return None
+        return status == "failed" and bool(client.delete(key))
 
 
 def recover(client: Redis) -> int:

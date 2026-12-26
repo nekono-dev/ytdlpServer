@@ -32,6 +32,7 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 #app input, #app textarea, #app select { width:100%; min-height:52px; padding:0 12px; border:1px solid var(--sub); border-radius:10px;
   background:var(--field); font-size:16px; -webkit-appearance:none; appearance:none; }
 #app textarea { display:block; padding:12px; font-family:ui-monospace,Menlo,monospace; resize:vertical; }
+#app textarea::placeholder { font-size:13px; line-height:1.4; }
 #app label { display:block; font-size:14px; font-weight:600; margin:16px 0 6px; }
 #app .check { display:flex; border:1px solid var(--line); font-size:16px; cursor:pointer; } .check > :last-child { flex:1; } .check .sub { font-weight:400; }
 #app .check input { flex:none; width:26px; height:26px; min-height:0; margin:0; appearance:auto; -webkit-appearance:auto; accent-color:var(--go); }
@@ -56,6 +57,12 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 .row .link { padding:4px 0; color:var(--sub); font-size:14px; text-underline-offset:3px; }
 .st { flex:none; font-size:14px; font-weight:700; white-space:nowrap; }
 .act { flex:none; min-height:44px; }
+.slot { position:relative; overflow:hidden; touch-action:pan-y; } .slot.open { background:var(--go); }  /* 払うまでは塗らない。角ににじむため */
+.erasable { position:relative; background:var(--panel); }
+.behind { position:absolute; right:20px; top:0; bottom:0; display:none; align-items:center; color:var(--goink); font-weight:700; } .open > .behind { display:flex; }
+.erase { flex:none; width:44px; min-height:44px; padding:0; border:0; display:grid; place-items:center; color:var(--sub); }
+/* 指で使う端末では、スワイプで消すので見せない。読み上げとキーボードからは使える */
+@media not (hover: hover) { .erase:not(:focus-visible) { position:absolute; width:1px; height:1px; min-height:0; overflow:hidden; clip-path:inset(50%); } }
 
 .seg { display:grid; grid-template-columns:repeat(4,1fr); margin-bottom:14px; padding:3px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
 .seg button { min-height:44px; padding:0; border:0; border-radius:9px; font-size:14px; white-space:nowrap; }

@@ -14,15 +14,21 @@ const icon = (n, size = 24) => `<svg aria-hidden="true" width="${size}" height="
 
 const DEFAULT = "*";  // 「その他のサイト」を表す、画面の中だけの名前(プロファイル名には使えない文字)
 const POLL = 3000;
-const QUICK = [["mp4 にまとめる", "--merge-output-format mp4"], ["音声だけ保存する", "-x --audio-format m4a"],
+// 3 つ目が同じ項目は同時に使わない(音声だけにすると mp4 の指定は結果に残らない)
+const QUICK = [["mp4 にまとめる", "--merge-output-format mp4", "form"], ["音声だけ保存する", "-x --audio-format m4a", "form"],
   ["日本語字幕も保存する", "--write-subs --sub-langs ja"], ["サムネイルを埋め込む", "--embed-thumbnail"]];
+// サーバが自動で付けるオプションのうち、取得の結果に関わるもの。空の欄に薄く示すだけで、送らない
+const AUTO = ["--no-playlist", "--extractor-args youtube:player_client=default,mweb", "--extractor-args youtubepot-bgutilhttp:…", "--js-runtimes node"];
 const STATUS = { probing: ["解析中", "sub"], queued: ["待機中", "sub"], in_progress: ["実行中", ""], completed: ["完了", "done"] };
 const FILTERS = [["all", "すべて"], ["busy", "進行中"], ["failed", "失敗"], ["completed", "完了"]];
 const KEYS = ["name", "domains", "options", "savedir", "namefield"];
 
 const S = {
   tab: "add", url: "", msg: "", once: null, before: null, filter: "all", edit: null, orig: null, sheet: "", busy: false,
-  sites: null, jobs: [], counts: {}, later: [], error: "",
+  sites: null, listed: { jobs: [], counts: {} }, jobs: [], counts: {}, later: [], error: "",
+  ttl: 30 * 86400,     // 記録を残す秒数
+  erased: new Set(),   // 画面から消した記録の id。一覧と件数から除く
+  erasing: "",         // そのうち、まだ取り消せるもの(サーバには送っていない)
   watch: "",      // 直前に送った受け付けの id。ログインが必要なら、その場で案内する
   need: null,     // ログインの案内の対象 { name, url }
   startUrl: "",   // login_url で示された、ログインを始める URL
@@ -77,7 +83,10 @@ function jobRow(j) {
   // URL でないもの (検索の指定など) は、リンクにしない
   const link = hostOf(j.url) ? `<a class="link one" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.url.replace(/^https?:\/\/(www\.)?/i, ""))}</a>`
     : `<span class="sub one">${esc(j.url)}</span>`;
-  return `<div class="row" data-id="${esc(j.id)}">${j.thumbnail ? `<img class="thumb" src="${esc(j.thumbnail)}" alt="" loading="lazy">` : ""}<div>${j.title ? `<b>${esc(j.title)}</b>` : ""}<span class="sub">${meta}</span>${link}${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}</div>`;
+  const main = (extra, button) => `<div class="row${extra}" data-id="${esc(j.id)}">${j.thumbnail ? `<img class="thumb" src="${esc(j.thumbnail)}" alt="" loading="lazy">` : ""}<div>${j.title ? `<b>${esc(j.title)}</b>` : ""}<span class="sub">${meta}</span>${link}${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}${button}</div>`;
+  if (group(j) === "busy") return main("", "");
+  // 左へスワイプすると、後ろの「消す」が見える。ボタンは、スワイプできないときのためのもの
+  return `<div class="slot"><span class="behind" aria-hidden="true">${t("消す")}</span>${main(" erasable", `<button class="erase" data-a="erase" data-v="${esc(j.id)}" aria-label="${esc(t("{0} の記録を消す", j.title || j.url))}">${icon("x", 20)}</button>`)}</div>`;
 }
 const group = (j) => (j.status === "failed" || j.status === "completed" ? j.status : "busy");
 const countOf = (k) => { const c = S.counts, busy = (c.probing || 0) + (c.queued || 0) + (c.in_progress || 0);
@@ -92,15 +101,17 @@ const LIVE = {
     `<button data-a="filter" data-v="${k}" aria-pressed="${S.filter === k}">${t(l)} ${countOf(k)}</button>`).join("")}</div>
 ${listBox(S.jobs.filter((j) => S.filter === "all" || group(j) === S.filter))}
 ${["all", "failed"].includes(S.filter) && retryable().length ? `<button class="full" data-a="retry" data-v="">${t("失敗をすべて再試行")}</button>` : ""}
-<p class="sub">${t("記録は 7 日で消えます。保存した動画は消えません。")}</p>`,
+${["all", "completed"].includes(S.filter) && countOf("completed") ? `<button class="full" data-a="sheet" data-v="wipe">${t("完了をすべて消す")}</button>` : ""}
+<p class="sub">${t("記録は {0} 日で消えます。保存した動画は消えません。", Math.max(1, Math.round(S.ttl / 86400)))}</p>`,
   waiting: () => S.later.length ? `<button class="row card" data-a="sheet" data-v="later"><span><b>${t("後で実行 {0} 件", S.later.length)}</b><span class="sub">${t("まとめてダウンロードします")}</span></span>${icon("next", 20)}</button>` : "",
 };
 const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
 
 const quickList = (o) => `<div class="list">${QUICK.map(([l, v], i) => `<button class="row" role="switch" aria-checked="${has(o.options, v)}" data-a="quick" data-v="${i}"><span>${t(l)}</span><span class="sw"></span></button>`).join("")}</div>`;
+const autoText = () => [t("自動で付くオプション:"), ...AUTO, t("--cookies（ログインを保存したサイト）")].join("\n");
 // サイトの設定と「今回だけ変える」で、同じ欄を使う
 const fields = (o) => `<h2>${t("オプション")}</h2>${quickList(o)}
-<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="3" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("yt-dlp のオプション")}">${esc(o.options)}</textarea>
+<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="7" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
 <label for="f-savedir">${t("保存先のフォルダ")}</label><input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
 <label for="f-namefield">${t("ファイル名")}</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${t("空なら動画のタイトル")}">`;
 
@@ -148,6 +159,7 @@ ${logins.length ? `<label for="f-auth">${t("使うログイン")}</label><select
 <div class="btns"><button class="go wide" data-a="startFirst">${t("ログイン用のブラウザを開く")}</button><button data-a="cancel">${t("閉じる")}</button></div>`,
   later: () => `<h1>${t("後で実行 {0} 件", S.later.length)}</h1><div class="list">${S.later.map((r) => `<div class="row"><span class="one">${esc(r.url)}</span></div>`).join("")}</div>
 <div class="btns"><button class="go wide" data-a="runLater" data-v="all">${t("すべて実行")}</button>${S.later.length > 1 ? `<button data-a="runLater" data-v="1">${t("先頭の 1 件だけ実行")}</button>` : ""}<button data-a="cancel">${t("閉じる")}</button></div>`,
+  wipe: () => `<h1>${t("完了 {0} 件の記録を消しますか？", countOf("completed"))}</h1><p>${t("保存した動画は消えません。消した記録は元に戻せません。")}</p><div class="btns"><button class="err wide" data-a="wipe">${t("すべて消す")}</button><button data-a="cancel">${t("やめる")}</button></div>`,
   del: () => `<h1>${esc(t("{0} を削除しますか？", labelOf(S.edit)))}</h1><p>${t("設定と、保存した cookie が消えます。")}</p><div class="btns"><button class="err wide" data-a="remove">${t("削除する")}</button><button data-a="cancel">${t("やめる")}</button></div>`,
 };
 
@@ -177,7 +189,7 @@ function drawNav() {
 }
 const shown = new WeakMap();
 function drawLive() {
-  for (const e of document.querySelectorAll("#main [data-live]")) {
+  if (!swiping()) for (const e of document.querySelectorAll("#main [data-live]")) {  // 動かしている行を途中で消さない
     const html = LIVE[e.dataset.live]();
     if (shown.get(e) !== html) { e.innerHTML = html; shown.set(e, html); }  // 変わらなければ触らず、押している途中のボタンを消さない
   }
@@ -185,12 +197,16 @@ function drawLive() {
 }
 
 let noticeTimer = 0;
-function notice(text, action) {
+/** 知らせを出す。seconds が 0 なら、次の操作まで出したままにする。 */
+function notice(text, action, seconds = action ? 6 : 4) {
+  settle();
   $("notice").innerHTML = `<span>${esc(text)}</span>${action ? `<button data-a="${action[0]}" data-v="${action[1]}">${action[2]}</button>` : ""}`;
   $("notice").hidden = false;
-  clearTimeout(noticeTimer); noticeTimer = setTimeout(hideNotice, action ? 6000 : 4000);
+  clearTimeout(noticeTimer); if (seconds) noticeTimer = setTimeout(hideNotice, seconds * 1000);
 }
-function hideNotice() { $("notice").hidden = true; $("notice").textContent = ""; }
+function hideNotice() { settle(); clearTimeout(noticeTimer); $("notice").hidden = true; $("notice").textContent = ""; }
+/** 失敗を知らせる。アプリとして開くと再読み込みのボタンが無いため、認証の期限切れでは代わりを出す。 */
+const tell = (e) => (e.expired ? notice(e.message, ["reload", "", t("読み込み直す")], 0) : notice(e.message));
 const see = () => ["tab", "jobs", t("状況を見る")];
 
 // ---- サーバとのやり取り ----
@@ -199,9 +215,17 @@ async function loadSettings() {
   S.sites = [...sites, { ...d, name: DEFAULT, label: "その他のサイト", domains: [], login: "", preset: true }];
   S.error = "";
 }
+/** サーバの一覧から、画面で消したものを除く。 */
+function showJobs() {
+  const { jobs, counts } = S.listed;
+  S.jobs = jobs.filter((j) => !S.erased.has(j.id));
+  S.counts = { ...counts };
+  for (const j of jobs) if (S.erased.has(j.id)) S.counts[j.status]--;
+}
 async function loadJobs() {
   const r = await api("GET", "/jobs");
-  S.jobs = r.jobs; S.counts = r.counts;
+  S.listed = r; S.ttl = r.ttl ?? S.ttl;
+  showJobs();
   const sent = S.watch && S.jobs.find((j) => j.id === S.watch);
   // 受け付けは、解析に成功すると一覧から消えてジョブに変わる
   if (S.watch && sent?.status !== "probing") S.watch = "";
@@ -215,11 +239,12 @@ let polling = false;
 async function poll() {
   if (polling || document.hidden || S.running || !S.sites) return;
   polling = true;
-  try { await loadJobs(); if (S.tab === "jobs" && !S.sheet) await loadLater(); drawLive(); } catch { /* 次の回で取り直す */ }
+  try { await loadJobs(); if (S.tab === "jobs" && !S.sheet) await loadLater(); drawLive(); }
+  catch (e) { if (e.expired && $("notice").hidden) tell(e); /* ほかは、次の回で取り直す */ }
   finally { polling = false; }
 }
 /** 操作の結果を待つ間、二重に押せないようにする。失敗は知らせに出す。 */
-async function run(work, fail = (e) => notice(e.message)) {
+async function run(work, fail = tell) {
   if (S.busy) return;
   S.busy = true;
   try { await work(); } catch (e) { S.busy = false; fail(e); }
@@ -320,6 +345,31 @@ const removeSite = () => run(async () => {
   notice(t("削除しました。"));
 });
 
+// ---- 記録の削除 ----
+/** 一覧から隠し、「取り消す」を出す。サーバへは、知らせが消えるときに送る。 */
+function erase(id) {
+  notice(t("記録を消しました。"), ["undo", "", t("取り消す")]);  // 先に消した記録があれば、ここで確定する
+  S.erasing = id; S.erased.add(id);
+  showJobs(); drawLive();
+}
+/** 取り消せる時間を終え、サーバの記録を消す。 */
+function settle() {
+  const id = S.erasing;
+  if (!id) return;
+  S.erasing = "";
+  // keepalive: 画面を閉じた後でも送り切る
+  api("DELETE", "/jobs/" + encodeURIComponent(id), undefined, { keepalive: true }).catch((e) => {
+    if (e.status === 404) return;  // すでに消えている
+    S.erased.delete(id); showJobs(); drawLive(); tell(e);
+  });
+}
+const wipe = () => run(async () => {
+  const { count } = await api("DELETE", "/jobs?status=completed");
+  if (S.sheet === "wipe") closeSheet();
+  await loadJobs().catch(() => {});
+  draw(); notice(t("{0} 件の記録を消しました。", count));
+});
+
 // ---- 送信 ----
 function request() {
   const site = match(S.url);
@@ -333,7 +383,7 @@ function request() {
 }
 function submit(send) {
   S.msg = "";
-  const work = run(async () => { await send(request()); S.url = ""; S.once = null; }, (e) => { S.msg = e.message; });
+  const work = run(async () => { await send(request()); S.url = ""; S.once = null; }, (e) => { S.msg = e.message; if (e.expired) tell(e); });
   draw();
   return work.then(() => draw());
 }
@@ -377,11 +427,20 @@ const ACTIONS = {
   }),
   filter: (v) => { S.filter = v; drawLive(); },
   retry: (v) => retry(v ? [v] : retryable().map((j) => j.id)),
+  erase: (v) => { erase(v); $("notice").querySelector("button").focus(); },
+  undo: () => {
+    S.erased.delete(S.erasing); S.erasing = "";
+    hideNotice(); showJobs(); drawLive();
+  },
+  wipe,
   edit: (v) => openEdit(v ? draftOf(siteOf(v)) : newSite()),
   resume: () => { const [edit, orig] = S.left; S.orig = orig; openEdit(edit); },
   quick: (v) => {
     const o = target(), panel = S.sheet ? "#panel" : "#main";
-    o.options = flip(o.options, QUICK[v][1]); draw();
+    const [, part, set] = QUICK[v];
+    // 入れるときは、同時に使わないものを先に外す
+    if (set && !has(o.options, part)) for (const [, other, s] of QUICK) if (s === set && has(o.options, other)) o.options = flip(o.options, other);
+    o.options = flip(o.options, part); draw();
     document.querySelector(`${panel} [data-a=quick][data-v="${v}"]`).focus();
   },
   save: saveSite,
@@ -418,17 +477,20 @@ addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "url") ACTIONS.send();
 });
 
-swipe($("app"), (hit) => {
+const swiping = swipe($("app"), (hit) => {
   const panel = hit.closest("#panel");
   if (panel) {
     // 内容をスクロールしている途中では閉じない。上端のつまみからは、いつでも閉じられる
     if (!hit.closest(".grab") && (panel.scrollTop > 0 || hit.closest("textarea")?.scrollTop > 0)) return null;
-    return { down: true, els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
+    return { dir: "down", els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
       onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } };
   }
+  const row = !S.sheet && hit.closest(".erasable");
+  if (row) return { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
+    onMove: (r) => { if (r) row.parentElement.classList.add("open"); }, done: () => erase(row.dataset.id) };
   if (S.sheet || S.tab !== "edit" || !hit.closest("#main, #foot")) return null;
   const size = $("main").offsetWidth;
-  return { down: false, els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) };
+  return { dir: "right", els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) };
 });
 
 // ---- 開始 ----
@@ -459,11 +521,14 @@ async function begin() {
         const ids = S.jobs.filter((j) => j.status === "failed" && j.error_code === "login_required"
           && (j.auth_profile || match(j.url)?.name) === r.profile).map((j) => j.id);
         if (ids.length) { await api("POST", "/download/retry", { ids }); await loadJobs(); }
-      } catch (e) { notice(e.message); }
+      } catch (e) { tell(e); }
       draw();
     },
   });
   setInterval(poll, POLL);
   document.addEventListener("visibilitychange", poll);
+  // 閉じたアプリは再び動くとは限らないため、隠れるときに削除を確定する
+  document.addEventListener("visibilitychange", () => { if (document.hidden && S.erasing) hideNotice(); });
+  addEventListener("pagehide", settle);
 }
 begin();

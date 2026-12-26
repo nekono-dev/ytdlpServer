@@ -34,7 +34,7 @@ def reset() -> None:
         sites={p["name"]: {"name": p["name"], "label": p["label"], "domains": p["domains"], "preset": True,
                            "start_url": p["start_url"], "login": "missing", "updated_at": None, **setting()}
                for p in common},
-        jobs=[], schedule=[], requests=[], login_required=False, slow=False)
+        jobs=[], schedule=[], requests=[], login_required=False, slow=False, ttl=30 * 86400)
     STATE["sites"]["youtube"].update(setting("-f bv*+ba/best --merge-output-format mp4", "youtube"))
     STATE["sites"]["niconico"].update(login="expired", savedir="niconico")
 
@@ -84,7 +84,26 @@ async def jobs(_: web.Request) -> web.Response:
     counts: dict[str, int] = {}
     for j in STATE["jobs"]:
         counts[j["status"]] = counts.get(j["status"], 0) + 1
-    return web.json_response({"jobs": STATE["jobs"], "counts": counts})
+    return web.json_response({"jobs": STATE["jobs"], "counts": counts, "ttl": STATE["ttl"]})
+
+
+async def delete_job(request: web.Request) -> web.Response:
+    job_id = request.match_info["id"]
+    STATE["requests"].append({"delete": job_id})
+    found = next((j for j in STATE["jobs"] if j["id"] == job_id), None)
+    if found is None:
+        return web.json_response({"message": "No such job."}, status=404)
+    if found["status"] not in ("completed", "failed"):
+        return web.json_response({"message": "The job is not finished."}, status=409)
+    STATE["jobs"].remove(found)
+    return web.json_response({"message": "Removed."})
+
+
+async def delete_completed(request: web.Request) -> web.Response:
+    STATE["requests"].append({"delete_all": request.query.get("status")})
+    count = sum(j["status"] == "completed" for j in STATE["jobs"])
+    STATE["jobs"] = [j for j in STATE["jobs"] if j["status"] != "completed"]
+    return web.json_response({"message": "Removed.", "count": count})
 
 
 def accept(body: dict) -> dict:
@@ -164,7 +183,8 @@ def main() -> None:
     app.add_routes([
         web.get("/", index), web.get("/settings", settings), web.put("/settings/default", put_default),
         web.put("/settings/sites/{name}", put_site), web.delete("/settings/sites/{name}", delete_site),
-        web.get("/jobs", jobs), web.post("/download", download), web.post("/download/retry", retry),
+        web.get("/jobs", jobs), web.delete("/jobs", delete_completed), web.delete("/jobs/{id:.+}", delete_job),
+        web.post("/download", download), web.post("/download/retry", retry),
         web.post("/download/scheduled", scheduled), web.get("/schedule", schedule), web.post("/schedule", schedule),
         web.get("/test/state", test_state), web.post("/test/state", test_state),
         web.static("/", ROOT / "services/web/src")])

@@ -1,5 +1,5 @@
-// コマンドの各区切りが、本リポジトリの外（使い捨てや別のリポジトリ）を対象にするかを推定する。
-// 実行前の文字列しか見られないため、外だと確かめられたものだけを true にし、分からないものは false（従来どおり判定する）。
+// コマンドの各区切りの git が、どこを対象にするかを推定する。
+// 実行前の文字列しか見られないため、確かめられたものだけを返し、分からないものは「今いる場所の本リポジトリ」として扱わせる。
 // ファイルや git への問い合わせは repo として受け取る:
 //   cwd: コマンドを実行する場所
 //   probe(dir): 実在しなければ null、本リポジトリ（同じ origin の別の複製を含む）なら "inside"、それ以外は "outside"
@@ -18,10 +18,11 @@ const unquote = (w) => w.replace(/^(["'])(.*)\1$/, "$2");
 
 /**
  * @param {{text: string, before: string, after: string}[]} segments コマンドの区切り（前後の区切り記号つき）
- * @returns {boolean[]} 区切りごとに、本リポジトリの外を対象にする git コマンドなら true
+ * @returns {{outside: boolean, dir: string|null}[]} 区切りごとの git の対象。
+ *   outside は本リポジトリの外だと確かめられたら true。dir は本リポジトリ内の実行場所が分かればそのパス
  */
-export function outsideSegments(segments, repo) {
-  const none = segments.map(() => false);
+export function segmentTargets(segments, repo) {
+  const none = segments.map(() => ({ outside: false, dir: null }));
   if (!repo || segments.some((s) => /\bGIT_(DIR|WORK_TREE|COMMON_DIR)=/.test(s.text))) return none;
 
   const vars = new Map(); // 変数名 → 値（mktemp -d の結果は仮のパス）
@@ -90,6 +91,7 @@ export function outsideSegments(segments, repo) {
   };
 
   const result = [...none];
+  let relax = true; // false なら、どの区切りも「外」とは扱わない
   for (const [i, { text, before, after }] of segments.entries()) {
     if (text.startsWith("#")) continue;
     const assign = text.match(/^(?:export\s+)?([A-Za-z_]\w*)=(.*)$/s);
@@ -134,8 +136,9 @@ export function outsideSegments(segments, repo) {
     }
     const sub = tokens[k];
     const args = tokens.slice(k + 1).filter((a) => !/^\d*[<>]/.test(a));
-    if (REMOTE_SUBS.has(sub) && args.some((a) => !a.startsWith("-") && repo.isProject(expand(a) ?? unquote(a), at))) return none;
-    result[i] = kind(at) === "outside";
+    if (REMOTE_SUBS.has(sub) && args.some((a) => !a.startsWith("-") && repo.isProject(expand(a) ?? unquote(a), at))) relax = false;
+    const where = kind(at);
+    result[i] = { outside: where === "outside", dir: where === "inside" ? at : null };
 
     // このコマンドが作る場所を覚える
     const pos = args.filter((a, n) => !a.startsWith("-") && !VALUE_FLAGS.has(args[n - 1]));
@@ -143,10 +146,10 @@ export function outsideSegments(segments, repo) {
     else if (sub === "clone") {
       const src = expand(pos[0]);
       if (src) create(resolve(at, pos[1] ?? path.basename(src).replace(/\.git$/, "")), "repo");
-    } else if (sub === "worktree" && args[0] === "add" && result[i]) {
+    } else if (sub === "worktree" && args[0] === "add" && result[i].outside) {
       const paths = args.slice(1).filter((a, n, all) => !a.startsWith("-") && !["-b", "-B"].includes(all[n - 1]));
       create(resolve(at, paths[0]), "repo");
     }
   }
-  return result;
+  return relax ? result : result.map((r) => ({ ...r, outside: false }));
 }

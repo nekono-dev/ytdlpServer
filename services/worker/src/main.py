@@ -18,7 +18,7 @@ from function import InvalidDestinationError, output_target, run_yt_dlp
 from ytdlp_options import InvalidOptionsError, check_options, check_url
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
-REDIS_TTL = int(os.environ.get("REDIS_TTL", str(7 * 24 * 60 * 60)))
+REDIS_TTL = int(os.environ.get("REDIS_TTL", str(30 * 24 * 60 * 60)))
 RETRY_COUNT = int(os.environ.get("RETRY_COUNT", "5"))
 LEASE_TTL = int(os.environ.get("LEASE_TTL", "60"))
 HEARTBEAT_INTERVAL = int(os.environ.get("HEARTBEAT_INTERVAL", "10"))

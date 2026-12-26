@@ -8,7 +8,7 @@ import uuid
 
 import cookies
 from thumbnails import pick_url
-from ytdlp_options import with_youtube_defaults, without_flag
+from ytdlp_options import with_youtube_defaults
 
 INVALID_FS_CHARS = re.compile(r'[\\/¥:*?"<>|]')
 TEMPLATE_PATTERN = re.compile(r"%\(([^)]+)\)s")
@@ -62,13 +62,13 @@ def probe_and_build_jobs(
     `auth_profile` を指定すると cookie を使って probe し、ジョブにも引き継ぐ。
     ログイン要求(cookie 未指定/失効)は cookies.LoginRequiredError を送出する。
     """
-    filtered_opts = with_youtube_defaults(without_flag(options or [], "--no-playlist"))
-
     with cookies.cookie_file(auth_profile) as cookie_path:
         cookie_opts = ["--cookies", cookie_path] if cookie_path else []
+        # 動画と再生リストの両方を指す URL では、その動画だけにする。リストだけを指す URL には影響しない。
+        # yt-dlp は後の指定を優先するため、利用者の --yes-playlist で打ち消せるよう、前に置く
         cmd = [
-            "yt-dlp", "-j", "--no-progress", "--flat-playlist",
-            *cookie_opts, *filtered_opts, url]
+            "yt-dlp", "-j", "--no-progress", "--flat-playlist", "--no-playlist",
+            *cookie_opts, *with_youtube_defaults(options or []), url]
 
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, check=True)

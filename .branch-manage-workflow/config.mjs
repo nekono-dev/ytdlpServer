@@ -29,7 +29,7 @@ export const TEMPLATES = {
     },
   },
 };
-export const DEFAULT_TEMPLATE = "gitflow";
+export const DEFAULT_TEMPLATE = "oneflow";
 export const INITIAL_CONFIG = TEMPLATES[DEFAULT_TEMPLATE];
 // install の --setup で選ぶ依存導入コマンドのプリセット。指定しなければ setup は書き込まない。
 // 対象を作業フォルダに限る。限らないと、package.json が無いブランチでは親フォルダ（元の作業コピー）へ
@@ -49,6 +49,9 @@ export const SETUP_PRESETS = {
 
 /** 直接コミット型か（保護されておらず、finish で PR が必須でない。例: release/*） */
 export const isDirectType = (e) => !e.protected && e.pr !== "required";
+
+/** start --on で、同じ種類の別の作業ブランチの上に重ねられるか（PR が必須で、宛先が1つのパターン） */
+export const isStackable = (e) => e.pattern && !e.protected && e.pr === "required" && (e.nested || e.target.length === 1);
 
 /** ブランチ名に該当する設定を返す（固定名を優先し、次にパターン）。なければ null */
 export function resolveBranch(cfg, name) {

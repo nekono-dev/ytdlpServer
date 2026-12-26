@@ -1,9 +1,81 @@
 // PreToolUse 用の判定ロジック（純粋関数）。入出力は持たない。
 // 保護ブランチへの直接マージ・コミット・push、および設定に反するブランチ作成を招くコマンドを検出し、拒否理由を返す。
 import { isDirectType, nestedNameRule, parentCandidates, resolveBranch } from "./config.mjs";
-import { outsideSegments } from "./target.mjs";
+import { segmentTargets } from "./target.mjs";
 
 // コマンド文字列を ; && || | 改行で分割する（引用符内は考慮しない簡易実装）
+// ヒアドキュメント（<<EOF）の本文をシェルへ渡す場合は実行されるので、取り除かない
+const SHELL_CONSUMER = /(^|[\s|;&(/])(bash|sh|zsh|dash|ksh|ssh|eval|source)(?=$|[\s|;&)<])/;
+
+// ヒアドキュメントの本文は、ファイルの内容などのデータでコマンドではないため、判定の前に取り除く。
+// 引用符の中の << を開始と取り違えないように先頭から読む。終わりの行が見つからなければ何も取り除かない
+function stripHeredocs(command) {
+  let out = "";
+  let copied = 0;
+  let lineStart = 0;
+  let pending = [];
+  const stack = [{ quote: "", parens: 0 }]; // $( ) の中は引用符の状態が新しくなる
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    const top = stack[stack.length - 1];
+    if (top.quote === "'") {
+      if (c === "'") top.quote = "";
+    } else if (c === "\\") i++;
+    else if (c === "$" && command[i + 1] === "(") {
+      stack.push({ quote: "", parens: 0 });
+      i++;
+    } else if (top.quote === '"') {
+      if (c === '"') top.quote = "";
+    } else if (c === "'" || c === '"') top.quote = c;
+    else if (c === "#" && (i === 0 || /[\s;|&(]/.test(command[i - 1]))) {
+      const end = command.indexOf("\n", i);
+      i = (end < 0 ? command.length : end) - 1;
+    } else if (c === "(") top.parens++;
+    else if (c === ")") {
+      if (top.parens) top.parens--;
+      else if (stack.length > 1) stack.pop();
+    } else if (c === "<" && command[i + 1] === "<") {
+      if (command[i + 2] === "<") {
+        i += 2; // <<< は本文を持たない
+        continue;
+      }
+      const m = command.slice(i + 2).match(/^(-?)[ \t]*(?:(["'])([^"'\n]+)\2|(\\?)([A-Za-z_][\w.-]*))/);
+      if (!m) continue;
+      pending.push({ dash: !!m[1], literal: !!(m[2] || m[4]), delimiter: m[3] ?? m[5] });
+      i += 1 + m[0].length;
+    } else if (c === "\n") {
+      const opener = command.slice(lineStart, i);
+      lineStart = i + 1;
+      if (!pending.length) continue;
+      let at = i + 1;
+      for (const h of pending) {
+        const start = at;
+        let found = false;
+        while (!found && at < command.length) {
+          const n = command.indexOf("\n", at);
+          const end = n < 0 ? command.length : n;
+          const line = command.slice(at, end);
+          found = (h.dash ? line.replace(/^\t+/, "") : line) === h.delimiter;
+          if (found) {
+            const body = command.slice(start, at);
+            // 区切り語を引用していない本文の $( ) と ` ` は実行される
+            if (!SHELL_CONSUMER.test(opener) && (h.literal || !/\$\(|`/.test(body))) {
+              out += command.slice(copied, start);
+              copied = end;
+            }
+          }
+          at = end + 1;
+        }
+        if (!found) return command;
+      }
+      pending = [];
+      i = at - 2; // 終わりの行の改行から読み直す
+      lineStart = at;
+    }
+  }
+  return out + command.slice(copied);
+}
+
 // before / after は前後の区切り記号（cd が後続に効くかの判定に使う）
 const splitSegments = (cmd) => {
   const parts = cmd.split(/(&&|\|\||[;|\n])/);
@@ -154,30 +226,34 @@ function isUpstreamSync(sub, args, branch, cfg, ctx) {
  * @param {string} branch 現在のブランチ名
  * @param {import("./config.mjs").Config} cfg 設定（parseConfig / loadConfig の戻り値）
  * @param {{merging?: boolean, synced?: boolean, repo?: object}} [ctx] 現在の git の状態（取り込み中か、親の取り込みだけを含むか）
- * ctx.repo を渡すと、本リポジトリの外を対象にすると確かめられた git コマンドは判定しない（target.mjs）
+ * ctx.repo を渡すと、git の対象の場所を推定する（target.mjs）。本リポジトリの外なら判定せず、
+ *   本リポジトリ内の場所が分かれば、ctx.repo.state(dir) が返すその場所のブランチと状態で判定する
  * @returns {string|null} 拒否理由（許可なら null）
  */
 export function judge(command, branch, cfg, ctx = {}) {
-  const here = resolveBranch(cfg, branch);
-  const onProtected = !!here?.protected;
-  const segments = splitSegments(command);
-  const outside = outsideSegments(segments, ctx.repo);
+  const segments = splitSegments(stripHeredocs(command));
+  const targets = segmentTargets(segments, ctx.repo);
+  const current = { ...ctx, branch };
   for (const [i, { text }] of segments.entries()) {
     const t = tokenize(text);
     if (t[0] === "gh" && t[1] === "pr" && t[2] === "merge") return "gh pr merge";
-    if (t[0] !== "git" || outside[i]) continue;
+    if (t[0] !== "git" || targets[i].outside) continue;
+    const { dir } = targets[i];
+    const at = (dir && dir !== ctx.repo.cwd && ctx.repo.state?.(dir)) || current;
+    const here = resolveBranch(cfg, at.branch);
+    const onProtected = !!here?.protected;
     const { sub, args } = gitSub(t);
-    if (onProtected && (isFastForwardSelf(sub, args, branch) || isUpstreamSync(sub, args, branch, cfg, ctx))) continue;
+    if (onProtected && (isFastForwardSelf(sub, args, at.branch) || isUpstreamSync(sub, args, at.branch, cfg, at))) continue;
     if (sub === "push") {
       const noTarget = !args.some((a) => !a.startsWith("-") && a !== "origin"); // git push / git push origin など宛先なし
       const prot = pushTargets(args, cfg, (e) => e.protected);
-      if (prot.length || (onProtected && noTarget)) return `git push to protected branch ${(prot[0]?.key ?? branch)}`;
+      if (prot.length || (onProtected && noTarget)) return `git push to protected branch ${(prot[0] ?? at.branch)}`;
       // 直接コミット型（release/* 等）への強制 push は履歴を書き換えるので拒否する
       if (isForce(args) && (pushTargets(args, cfg, isDirectType).length || (noTarget && here && isDirectType(here)))) return `force push to direct branch`;
     }
-    if (onProtected && ["merge", "commit", "cherry-pick", "push", "pull"].includes(sub)) return `git ${sub} on protected branch ${branch}`;
+    if (onProtected && ["merge", "commit", "cherry-pick", "push", "pull"].includes(sub)) return `git ${sub} on protected branch ${at.branch}`;
     const created = createdBranch(sub, args);
-    const bad = created && checkCreation(created, branch, cfg);
+    const bad = created && checkCreation(created, at.branch, cfg);
     if (bad) return bad;
   }
   return null;

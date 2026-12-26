@@ -35,10 +35,24 @@ Press “Change” on the settings, edit them, then press “Apply”. They are 
 Failed downloads are retried automatically. When one reaches the limit and stops, press “Retry” or “Retry all failed” in the Status tab.
 If it says “Login required”, press “Login”. After you log in and save, the download runs again.
 
+### Remove records
+
+In the Status tab and under “Recent”, swipe a done or failed row to the left to remove its record. With a mouse, press “×” at the right end of the row.
+
+- “Undo” appears right after that. The removal becomes final after 6 seconds, or when you do something else.
+- “Remove all done” at the bottom of the Status tab removes every done record after you confirm. This cannot be undone.
+- Only the record is removed. Saved videos are kept, and so are partial files left by a failed download.
+- If you remove a failure that is waiting to be retried, it is not retried.
+- You cannot remove anything that is being checked, waiting or running.
+
+Records are also removed automatically after 30 days ([you can change this](operation.md#設定), Japanese).
+
 ## Settings for each site
 
 In the Sites tab, set the options, folder and file name for a site. They are used when you send a URL on that domain. URLs that match no site use “Other sites”.
 
+- “Merge into mp4” and “Save audio only” turn each other off, because using both still gives you audio only.
+- When the options box is empty, it shows in grey the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
 - The values are the same as `options`, `savedir` and `namefield` in the API ([request fields](download.md#リクエストの項目), Japanese).
 - Subdomains match too: `example.com` also matches `www.example.com`. If several sites match, the one with the longest domain is used.
 - Settings are saved on the server in `settings/sites.json`, so every device sees the same ones.
@@ -117,7 +131,17 @@ Only one login can run at a time. It ends automatically after 900 seconds (chang
 - Swipe right on a site's settings to return to the list. If you had unsaved changes, press “Back to editing” to continue.
 - The back button of your device or browser does the same.
 
-## Use it from the iPhone home screen
+## Use it as an app
 
-In Safari, choose “Add to Home Screen” from the share button to use the web UI without the address bar.
-If you stay in Safari, a right swipe from the left edge also triggers Safari's own back gesture, and the page appears to move twice. This does not happen when you open it from the home screen.
+Add the web UI to your device to open it from its own icon, without the address bar.
+
+| Device                  | How to add it                                                                 | Requirement                                |
+| ----------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
+| iPhone, iPad            | In Safari, choose “Add to Home Screen” from the share button                  | None                                       |
+| Chrome on Android or PC | Choose “Add to Home screen” or “Install” from the menu (names vary by version) | Opened over HTTPS with a trusted certificate |
+
+- On Android and PC you cannot install it from `http://` on your LAN, or from `https://` with the self-signed certificate. Use your [Cloudflare Tunnel](cloudflare.md) URL (Japanese).
+- It does not work offline or when the server cannot be reached.
+- If it says “Your session has expired”, press “Reload” and log in again.
+- If you had already added it to an iPhone home screen, remove it and add it again to get the new icon.
+- If you stay in Safari on an iPhone, a right swipe from the left edge also triggers Safari's own back gesture, and the page appears to move twice. This does not happen when you open it from the home screen.

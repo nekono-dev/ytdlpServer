@@ -53,6 +53,16 @@ class I18nTest(unittest.TestCase):
             with self.subTest(text=sentence):
                 self.assertTrue(sentence in self.en, "en.js に無い")
 
+    def test_auto_options_match_server(self) -> None:
+        """空の欄に示す「自動で付くオプション」を、サーバが実際に付けている。"""
+        shown = re.search(r"const AUTO = (\[.*?\]);", code("app.js"), re.S)
+        added = " ".join((ROOT / p).read_text(encoding="utf-8") for p in (
+            "services/api/src/function.py", "services/common/ytdlp_options.py", "services/api/yt-dlp.conf"))
+        for option in json.loads(shown[1]):
+            for word in option.removesuffix("…").replace("youtube:", "").split():
+                with self.subTest(option=option):
+                    self.assertIn(word, added)
+
     def test_placeholders_match(self) -> None:
         for ja, en in self.en.items():
             with self.subTest(text=ja):

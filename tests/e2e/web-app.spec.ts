@@ -18,13 +18,16 @@ test.beforeEach(async ({ page, request }) => {
   page.on("pageerror", (e) => { throw e })
 })
 
-/** 指の動きを、通信の遅れに左右されない速さで起こす。 */
+/** 指の動きを、通信の遅れに左右されない速さで起こす。払った速さは時刻から測られるため、処理が遅れても step どおりの時刻を付ける。 */
 const swipe = (page: Page, selector: string, dx: number, dy: number, step = 40) =>
   page.locator(selector).first().evaluate(async (e, [dx, dy, step]) => {
     const r = e.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 60), y = r.top + Math.min(r.height / 2, 60)
+    const began = performance.now()
     const fire = (type: string, i: number) => {
       const t = new Touch({ identifier: 1, target: e, clientX: x + (dx * i) / 8, clientY: y + (dy * i) / 8 })
-      e.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }))
+      const event = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] })
+      Object.defineProperty(event, "timeStamp", { value: began + step * (type === "touchend" ? i + 1 : i) })
+      e.dispatchEvent(event)
     }
     fire("touchstart", 0)
     for (let i = 1; i <= 8; i++) { await new Promise((f) => setTimeout(f, step)); fire("touchmove", i) }
@@ -80,7 +83,7 @@ test.describe("送信", () => {
     await act(page, "send").click()
     await expect(page.locator("#notice")).toContainText("受け付けました")
     const s = await state(request)
-    expect(s.requests[0]).toMatchObject({ savedir: "audio", auth_profile: "niconico", options: "-f bv*+ba/best --merge-output-format mp4 -x --audio-format m4a" })
+    expect(s.requests[0]).toMatchObject({ savedir: "audio", auth_profile: "niconico", options: "-f bv*+ba/best -x --audio-format m4a" })
     expect(s.sites.youtube).toEqual(before)
   })
 
@@ -230,13 +233,231 @@ test.describe("状況", () => {
   })
 })
 
+test.describe("記録の削除", () => {
+  const jobs = [
+    { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },
+    { status: "failed", title: "失敗/1", url: "https://x.com/1", error: "not found", failed_count: 5 },
+    { status: "completed", title: "完了1", url: "https://youtu.be/2" },
+    { status: "completed", title: "完了2", url: "https://youtu.be/3" },
+  ]
+  const row = (title: string) => `[data-live=status] .row[data-id^="${title}"]`
+  const count = (page: Page, v: string) => page.locator(`[data-a=filter][data-v=${v}]`)
+  const deleted = async (request: APIRequestContext) => (await state(request)).requests
+  const wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
+  /** タブを開く。開いた直後の描き直しで、触れている行が消えないよう、読み終わるのを待つ。 */
+  const show = async (page: Page, v: string) => {
+    await Promise.all([page.waitForResponse("**/jobs"), tab(page, v)])
+    await wait(100)
+  }
+  const start = async (page: Page) => {
+    await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
+    await show(page, "jobs")
+  }
+  test.beforeEach(async ({ page, request }) => {
+    await setState(request, { jobs })
+    await start(page)
+  })
+
+  test("左へ払うと消え、6 秒たつとサーバの記録も消す", async ({ page, request }) => {
+    await swipe(page, row("失敗/1"), -200, 10)
+    await expect(page.locator(row("失敗/1"))).toHaveCount(0)
+    await expect(count(page, "failed")).toHaveText("失敗 0")
+    await expect(page.locator("#nav i")).toHaveCount(0)
+    await expect(act(page, "retry", "")).toHaveCount(0)
+    // 一覧を読み直しても、隠したままにする
+    await wait(3500)
+    await expect(page.locator(row("失敗/1"))).toHaveCount(0)
+    expect(await deleted(request)).toEqual([])
+    await expect(page.locator("#notice")).toBeHidden({ timeout: 5000 })
+    await expect.poll(() => deleted(request)).toEqual([{ delete: "失敗/1-1" }])
+    await wait(3500)
+    await expect(count(page, "all")).toHaveText("すべて 3")
+    // 「最近」でも同じように消せる
+    await show(page, "add")
+    await swipe(page, "[data-live=recent] .erasable", -80, 0, 8)
+    await expect(page.locator("[data-live=recent] .row")).toHaveCount(2)
+  })
+
+  test("足りない動き・縦の動き・右への動き・終わっていない行では消えない", async ({ page }) => {
+    await swipe(page, row("完了1"), -55, 0, 80)
+    expect(await page.locator(row("完了1")).evaluate((e: HTMLElement) => e.style.transform)).toBe("")
+    await swipe(page, row("完了1"), -30, 200)
+    await swipe(page, row("完了1"), 200, 0)
+    await swipe(page, row("実行中"), -200, 0)
+    await expect(page.locator("[data-live=status] .row")).toHaveCount(4)
+    await expect(page.locator("#notice")).toBeHidden()
+  })
+
+  test("動かしている間は一覧を描き直さず、離した後に更新する", async ({ page, request }) => {
+    const slow = swipe(page, row("完了1"), -55, 0, 550)
+    await setState(request, { jobs: [{ status: "completed", title: "増えた", url: "https://youtu.be/4" }] })
+    await wait(3900)
+    await expect(page.locator(row("増えた"))).toHaveCount(0)
+    await slow
+    await expect(page.locator(row("増えた"))).toBeVisible({ timeout: 5000 })
+    await expect(page.locator(row("完了1"))).toBeVisible()
+  })
+
+  test("取り消すと元の場所に戻り、サーバへは送らない", async ({ page, request }) => {
+    await swipe(page, row("完了1"), -200, 0)
+    await act(page, "undo").click()
+    await expect(page.locator("[data-live=status] .row b")).toHaveText(["実行中", "失敗/1", "完了1", "完了2"])
+    await expect(count(page, "completed")).toHaveText("完了 2")
+    await tab(page, "sites")
+    await wait(300)
+    expect(await deleted(request)).toEqual([])
+  })
+
+  test("続けて消すと先のものが確定し、取り消しは後のものに効く", async ({ page, request }) => {
+    await swipe(page, row("完了1"), -200, 0)
+    await swipe(page, row("完了2"), -200, 0)
+    await expect.poll(() => deleted(request)).toEqual([{ delete: "完了1-2" }])
+    await act(page, "undo").click()
+    await expect(page.locator(row("完了2"))).toBeVisible()
+    await expect(page.locator(row("完了1"))).toHaveCount(0)
+  })
+
+  test("直後に画面を離れても、消したことが確定する", async ({ page, request }) => {
+    await swipe(page, row("完了1"), -200, 0)
+    await page.goto("about:blank")
+    await expect.poll(() => deleted(request)).toEqual([{ delete: "完了1-2" }])
+    await start(page)
+    await swipe(page, row("完了2"), -200, 0)
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { value: true, configurable: true })
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await expect.poll(() => deleted(request)).toEqual([{ delete: "完了1-2" }, { delete: "完了2-3" }])
+  })
+
+  test("消せなかったら行を戻して理由を示し、すでに無ければ何も言わない", async ({ page }) => {
+    let status = 409
+    await page.route("**/jobs/*", (route) => route.fulfill({ status, json: { message: status === 409 ? "The job is not finished." : "No such job." } }))
+    await swipe(page, row("失敗/1"), -200, 0)
+    await tab(page, "jobs")
+    await expect(page.locator("#notice")).toHaveText("もう一度実行されているため、消せませんでした。")
+    await expect(page.locator(row("失敗/1"))).toBeVisible()
+    status = 404
+    await wait(300)
+    await swipe(page, row("完了1"), -200, 0)
+    await tab(page, "jobs")
+    await wait(300)
+    await expect(page.locator("#notice")).toBeHidden()
+    await expect(page.locator(row("完了1"))).toHaveCount(0)
+  })
+
+  test("完了をすべて、確認のうえで消す", async ({ page, request }) => {
+    await act(page, "sheet", "wipe").click()
+    await expect(page.locator("#panel h1")).toHaveText("完了 2 件の記録を消しますか？")
+    await act(page, "cancel").click()
+    await count(page, "failed").click()
+    await expect(act(page, "sheet", "wipe")).toHaveCount(0)
+    await count(page, "completed").click()
+    expect(await deleted(request)).toEqual([])
+    await act(page, "sheet", "wipe").click()
+    await act(page, "wipe").click()
+    await expect(page.locator("#notice")).toHaveText("2 件の記録を消しました。")
+    await expect(page.locator("#shade")).toBeHidden()
+    expect(await deleted(request)).toEqual([{ delete_all: "completed" }])
+    await expect(count(page, "all")).toHaveText("すべて 2")
+    await expect(act(page, "sheet", "wipe")).toHaveCount(0)
+  })
+
+  test("記録を残す日数は、サーバの設定に合わせる", async ({ page, request }) => {
+    await expect(page.locator("[data-live=status]")).toContainText("記録は 30 日で消えます。")
+    await setState(request, { ttl: 14 * 86400 })
+    await expect(page.locator("[data-live=status]")).toContainText("記録は 14 日で消えます。", { timeout: 6000 })
+  })
+
+  test("指で使う端末では、削除のボタンをフォーカスしたときだけ見せる", async ({ page }) => {
+    const button = page.locator(row("完了1")).locator(".erase")
+    expect((await button.boundingBox())!.width).toBeLessThanOrEqual(1)
+    await page.locator(row("完了1")).locator("a").focus()
+    await page.keyboard.press("Tab")
+    await expect(button).toBeFocused()
+    expect((await button.boundingBox())!.width).toBe(44)
+    await page.keyboard.press("Enter")
+    await expect(act(page, "undo")).toBeFocused()
+    await expect(page.locator(row("完了1"))).toHaveCount(0)
+  })
+})
+
+test.describe("マウスで使うとき", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 760 } })
+  test("終わった行のボタンで消し、取り消せる", async ({ page, request }) => {
+    await setState(request, { jobs: [{ status: "queued", title: "待ち", url: "https://x.com/1" }, { status: "completed", title: "完了", url: "https://x.com/2" }] })
+    await page.goto("/")
+    await tab(page, "jobs")
+    await expect(page.locator(".erase:visible")).toHaveCount(1)
+    await page.getByRole("button", { name: "完了 の記録を消す" }).click()
+    await expect(page.locator("[data-live=status] .row")).toHaveCount(1)
+    await act(page, "undo").click()
+    await expect(page.locator("[data-live=status] .row")).toHaveCount(2)
+  })
+})
+
+test.describe("アプリとしてのインストール", () => {
+  test("manifest に誤りが無く、アイコンが記載どおりにそろう", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.locator("link[rel=manifest]")).toHaveAttribute("crossorigin", "use-credentials")
+    const cdp = await page.context().newCDPSession(page)
+    const { errors, data } = await cdp.send("Page.getAppManifest")
+    expect(errors).toEqual([])
+    const manifest = JSON.parse(data!)
+    expect(manifest).toMatchObject({ display: "standalone", start_url: "/", scope: "/" })
+    expect((await cdp.send("Page.getInstallabilityErrors")).installabilityErrors).toEqual([])
+    // 絵柄は 1 色。通常用の背景は塗り、monochrome 用の背景は透明
+    const read = (src: string) => page.evaluate(async (src) => {
+      const image = new Image(); image.src = src; await image.decode()
+      const c = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight }).getContext("2d")!
+      c.drawImage(image, 0, 0)
+      const at = (x: number, y: number) => [...c.getImageData(x * c.canvas.width, y * c.canvas.height, 1, 1).data]
+      const all = c.getImageData(0, 0, c.canvas.width, c.canvas.height).data
+      return { size: `${image.naturalWidth}x${image.naturalHeight}`, opaque: all.every((v, i) => i % 4 !== 3 || v === 255), corner: at(0.01, 0.01), play: at(0.5, 0.42), tray: at(0.5, 0.735) }
+    }, src)
+    const red = [178, 58, 52, 255]
+    for (const { src, sizes, purpose } of manifest.icons) {
+      const icon = await read(src)
+      expect(icon, src).toMatchObject({ size: sizes, play: red, tray: red, opaque: purpose !== "monochrome" })
+      expect(icon.corner[3], src).toBe(purpose === "monochrome" ? 0 : 255)
+    }
+    expect(await read((await page.locator("link[rel=apple-touch-icon]").getAttribute("href"))!)).toMatchObject({ size: "180x180", opaque: true, play: red })
+    const svg = (await page.locator("link[rel=icon]").getAttribute("href"))!
+    const light = await read(svg)
+    await page.emulateMedia({ colorScheme: "dark" })
+    const dark = await read(svg)
+    expect(light).toMatchObject({ play: red, tray: red })
+    expect(dark.play).toEqual(dark.tray)
+    expect(dark.corner).not.toEqual(light.corner)
+    expect(dark.play).not.toEqual(light.play)
+  })
+
+  test("認証の期限が切れたら、操作でも自動の更新でも「読み込み直す」を出す", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.locator("#url")).toBeVisible()
+    const login = (url: URL) => ["/jobs", "/download"].includes(url.pathname)
+    await page.route(login, (route) => route.fulfill({ status: 302, headers: { location: "https://login.example/" } }))
+    await expect(page.locator("#notice")).toContainText("認証の期限が切れました", { timeout: 6000 })
+    // 押すまで出したままにする
+    await page.waitForTimeout(6500)
+    await expect(act(page, "reload")).toBeVisible()
+    await page.locator("#url").fill("https://youtu.be/a")
+    await act(page, "send").click()
+    await expect(page.locator("#msg")).toContainText("認証の期限が切れました")
+    await expect(act(page, "reload")).toBeVisible()
+    await page.unroute(login)
+    await Promise.all([page.waitForEvent("load"), act(page, "reload").click()])
+    await expect(page.locator("#notice")).toBeHidden()
+  })
+})
+
 test.describe("サイトの設定", () => {
   test("切り替えと文字の欄が連動し、保存した内容が残る", async ({ page, request }) => {
     await page.goto("/")
     await edit(page, "youtube")
     const audio = page.locator("#main [data-a=quick]").nth(1)
     await audio.click()
-    await expect(page.locator("#f-options")).toHaveValue("-f bv*+ba/best --merge-output-format mp4 -x --audio-format m4a")
+    await expect(page.locator("#f-options")).toHaveValue("-f bv*+ba/best -x --audio-format m4a")
     await page.locator("#f-options").fill("-f  best")
     await expect(audio).toHaveAttribute("aria-checked", "false")
     await page.locator("#f-domains").fill("youtube.com、 YouTu.be")
@@ -249,6 +470,45 @@ test.describe("サイトの設定", () => {
     await act(page, "save").click()
     await expect(page.locator("#notice")).toHaveText("保存しました。")
     expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: "" })
+  })
+
+  test("mp4 と音声だけは、片方を入れるともう片方が外れる", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    const mp4 = page.locator("#main [data-a=quick]").nth(0), audio = page.locator("#main [data-a=quick]").nth(1)
+    const options = page.locator("#f-options")
+    await audio.click()
+    await expect(mp4).toHaveAttribute("aria-checked", "false")
+    await expect(audio).toHaveAttribute("aria-checked", "true")
+    await mp4.click()
+    await expect(audio).toHaveAttribute("aria-checked", "false")
+    await expect(options).toHaveValue("-f bv*+ba/best --merge-output-format mp4")
+    // 外すだけのときは、もう片方を入れない
+    await mp4.click()
+    await expect(options).toHaveValue("-f bv*+ba/best")
+    await expect(audio).toHaveAttribute("aria-checked", "false")
+    // 直接書いた内容は変えない。ほかの切り替えも、組には触れない
+    const both = "--merge-output-format mp4 -x --audio-format m4a"
+    await options.fill(both)
+    await expect(mp4).toHaveAttribute("aria-checked", "true")
+    await expect(audio).toHaveAttribute("aria-checked", "true")
+    await page.locator("#main [data-a=quick]").nth(3).click()
+    await expect(options).toHaveValue(both + " --embed-thumbnail")
+  })
+
+  test("空の欄に自動で付くオプションを薄く示し、保存はしない", async ({ page, request }) => {
+    await page.goto("/")
+    await edit(page, "niconico")
+    const options = page.locator("#f-options")
+    await expect(options).toHaveAttribute("placeholder", /^自動で付くオプション:\n--no-playlist\n/)
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await options.evaluate((e) => e.scrollHeight <= e.clientHeight), `${width}px で欠けない`).toBe(true)
+    }
+    await page.locator("#f-savedir").fill("nico")
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+    expect((await state(request)).sites.niconico).toMatchObject({ options: "", savedir: "nico" })
   })
 
   test("使えないオプションは保存せず、書いた内容を残す", async ({ page, request }) => {
@@ -460,7 +720,7 @@ test.describe("表示", () => {
   for (const width of [360, 768, 1280]) {
     test(`幅 ${width}px で横にはみ出さない`, async ({ page, request }) => {
       await page.setViewportSize({ width, height: 760 })
-      await setState(request, { jobs: [{ status: "failed", title: "長い題名".repeat(20) + "x".repeat(120), url: "https://x.com/" + "a".repeat(200), error: "e".repeat(200) }],
+      await setState(request, { jobs: [{ status: "failed", title: "長い題名".repeat(20) + "x".repeat(120), url: "https://x.com/" + "a".repeat(200), error: "e".repeat(200) }, { status: "completed", title: "長い題名".repeat(20), url: "https://x.com/1" }],
         schedule: [{ url: "https://x.com/" + "a".repeat(200) }] })
       const fits = async (name: string) => expect(await page.evaluate(() => ["html", "#main", "#panel"]
         .map((q) => document.querySelector(q)!).filter((e) => e.scrollWidth > e.clientWidth).length), name).toBe(0)
@@ -470,6 +730,7 @@ test.describe("表示", () => {
       await act(page, "once").click(); await fits("今回だけ"); await act(page, "cancel").click()
       await tab(page, "jobs"); await fits("状況")
       await act(page, "sheet", "later").click(); await fits("後で実行"); await act(page, "cancel").click()
+      await act(page, "sheet", "wipe").click(); await fits("完了をすべて消す"); await act(page, "cancel").click()
       await tab(page, "sites"); await fits("サイト")
       await act(page, "edit", "youtube").click(); await fits("編集")
     })
@@ -537,7 +798,7 @@ test.describe("言語", () => {
       await setState(request, { schedule: [{ url: "https://x.com/a" }, { url: "https://x.com/b" }], jobs: [
         { status: "failed", title: "a", url: "https://www.nicovideo.jp/watch/sm1", error_code: "login_required", auth_profile: "niconico" },
         { status: "failed", title: "b", url: "https://x.com/b", error: "解析の途中でサーバが再起動しました。", failed_count: 3 },
-        { status: "in_progress", title: "c", url: "https://example.com/c" }] })
+        { status: "in_progress", title: "c", url: "https://example.com/c" }, { status: "completed", title: "d", url: "https://example.com/d" }] })
       const ok = async (name: string) => {
         expect(await japanese(page), name).toBeNull()
         expect(await page.evaluate(() => ["html", "#main", "#panel"].map((q) => document.querySelector(q)!).filter((e) => e.scrollWidth > e.clientWidth).length), name).toBe(0)
@@ -547,6 +808,8 @@ test.describe("言語", () => {
       await act(page, "once").click(); await ok("今回だけ"); await act(page, "cancel").click()
       await tab(page, "jobs"); await ok("状況")
       await act(page, "sheet", "later").click(); await ok("後で実行"); await act(page, "cancel").click()
+      await act(page, "sheet", "wipe").click(); await ok("完了をすべて消す"); await act(page, "cancel").click()
+      await swipe(page, ".erasable", -200, 0); await ok("記録の削除")
       await tab(page, "sites"); await ok("サイト")
       await act(page, "edit", "niconico").click(); await ok("編集")
       await page.locator("#f-options").fill("--exec"); await act(page, "save").click()

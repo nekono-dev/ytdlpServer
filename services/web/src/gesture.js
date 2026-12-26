@@ -39,14 +39,17 @@ const START = 10, FLICK = 60, SPEED = 0.4;  // 動き始め(px)、払ったと�
 
 /**
  * find(target) は、触れた場所で動かせるものを返す。無ければ null。
- *   { down: 下へ動かすか(偽なら右へ), els: 動かす要素, size: 要素の大きさ, need: 閉じる距離, onMove(割合) }
+ *   { dir: 動かす向き(down・right・left), els: 動かす要素, size: 要素の大きさ, need: 払ったとみなす距離,
+ *     onMove(割合), done(): 払い終わったときの処理。無ければ 1 つ前へ戻る }
+ * 戻り値は、指が触れているか動いている途中かを返す関数。
  */
 export function swipe(root, find) {
   let g = null;
+  const down = () => g.dir === "down", sign = () => (g.dir === "left" ? -1 : 1);
   const move = (d, ms) => {
     for (const e of g.els) {
       e.style.transition = ms && !still.matches ? `transform ${ms}ms ease-out` : "none";
-      e.style.transform = d ? (g.down ? `translateY(${d}px)` : `translateX(${d}px)`) : "";
+      e.style.transform = d ? `translate${down() ? "Y" : "X"}(${d * sign()}px)` : "";
     }
     g.onMove?.(Math.min(1, d / g.size));
   };
@@ -59,8 +62,10 @@ export function swipe(root, find) {
     g.ending = true;
     move(ok ? g.size : 0, 200);
     setTimeout(() => {
+      const done = ok && g.done;
       move(0, 0); g = null;
-      if (ok && top && layers.at(-1) === top) cancel();  // 動いている間に、戻る操作で閉じていることがある
+      if (done) done();
+      else if (ok && top && layers.at(-1) === top) cancel();  // 動いている間に、戻る操作で閉じていることがある
     }, still.matches ? 0 : 210);
   };
   root.addEventListener("touchstart", (e) => {
@@ -73,7 +78,7 @@ export function swipe(root, find) {
   }, { passive: true });
   root.addEventListener("touchmove", (e) => {
     if (!g || g.ending) return;
-    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, a = g.down ? dy : dx, b = g.down ? dx : dy;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, a = down() ? dy : dx * sign(), b = down() ? dx : dy;
     if (!g.on) {
       if (Math.hypot(dx, dy) < START) return;
       if (a <= 0 || a < Math.abs(b) * 1.3) { g = null; return; }  // 別の向きの動きは、スクロールに任せる
@@ -86,4 +91,6 @@ export function swipe(root, find) {
   }, { passive: false });
   root.addEventListener("touchend", (e) => end(e.timeStamp));
   root.addEventListener("touchcancel", (e) => end(e.timeStamp, true));
+  // 触れている要素が描き直しで消えると、指を離したことが届かない。そのときは終わったとみなす
+  return () => Boolean(g?.els[0].isConnected);
 }
