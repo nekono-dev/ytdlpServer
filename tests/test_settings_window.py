@@ -58,6 +58,8 @@ class SettingsWindowTest(unittest.TestCase):
             return
         from PIL import ImageGrab
         root = window.root
+        for shown in (root, *(c for c in root.winfo_children() if isinstance(c, tk.Toplevel))):
+            shown.attributes("-topmost", True)   # ほかの窓が重なって写らないように
         root.update()
         x, y = root.winfo_rootx(), root.winfo_rooty()
         Path(SHOTS).mkdir(parents=True, exist_ok=True)

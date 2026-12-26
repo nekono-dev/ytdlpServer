@@ -50,7 +50,7 @@
 
 ## 7. 配布と文書
 
-- [ ] 7.1 PyInstaller の設定と zip の作成を GitHub Actions に加え、pull_request でも動かす（決定 11）。偽の `yt-dlp.exe` で依頼から保存まで通ること、zip に yt-dlp・ffmpeg・deno が無いこと、1.1 の仕組みで配布用の全ファイルと部品にライセンス文があることを自動で検査する。GitHub 上の PR 向けの実行で成功することを確かめる（PR は利用者の指示があってから作る）
+- [x] 7.1 PyInstaller の設定と zip の作成を GitHub Actions に加え、pull_request でも動かす（決定 11）。偽の `yt-dlp.exe` で依頼から保存まで通ること、zip に yt-dlp・ffmpeg・deno が無いこと、1.1 の仕組みで配布用の全ファイルと部品にライセンス文があることを自動で検査する。GitHub 上の PR 向けの実行で成功することを確かめる（PR は利用者の指示があってから作る）
 - [x] 7.2 `v*` のタグのうち、main の本線のコミットを指すものだけで、7.1 の zip を付けた Release を自動で公開する（決定 11）。タグの位置の判定は、main の本線・別の枝・取り込まれた側のコミットを持つ一時リポジトリの単体テストで確かめる。手動の実行で zip ができ、Release が作られないことを確かめる。タグでの公開の動作は、8 の確認が済み、main へ取り込んだ後の最初のタグで利用者が確かめる
 - [x] 7.3 `docs/manual/` に Windows 版の導入・設定・ファイアウォール・yt-dlp の更新・cookie ファイルの置き方・制限・同梱するソフトウェアのライセンスと利用条件を書き、`README.md`・`README_en.md`・目次・困ったときの文書・`docs/architecture.md`・`docs/development.md` を合わせる。リンクの検査が通ることを確かめる
 
