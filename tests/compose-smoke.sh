@@ -6,10 +6,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 for f in docker-compose*.yml; do docker compose -f "$f" config -q; done
-# 自動更新は、指定したときだけ動く
+# 自動更新は、指定したときだけ動く。
+# 一覧は変数に受けてから調べる。直接 grep -q につなぐと、grep が先に終わったときに docker compose が書き込みに失敗し、
+# pipefail により、見つかっても失敗と判定されることがある
 for f in docker-compose*.yml; do
-  ! COMPOSE_PROFILES='' docker compose -f "$f" config --services | grep -qx updater || { echo "NG $f: updater が既定で動く" >&2; exit 1; }
-  docker compose -f "$f" --profile auto-update config --services | grep -qx updater || { echo "NG $f: updater が無い" >&2; exit 1; }
+  default=$(COMPOSE_PROFILES='' docker compose -f "$f" config --services)
+  enabled=$(docker compose -f "$f" --profile auto-update config --services)
+  ! grep -qx updater <<<"$default" || { echo "NG $f: updater が既定で動く" >&2; exit 1; }
+  grep -qx updater <<<"$enabled" || { echo "NG $f: updater が無い" >&2; exit 1; }
 done
 compose=(docker compose -f docker-compose.nginx.yml -f tests/compose-smoke.override.yml)
 "${compose[@]}" up -d --build
