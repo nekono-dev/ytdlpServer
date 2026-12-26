@@ -2,8 +2,10 @@
 
 CHECK_EXE に exe のパスがあればそれを、無ければソースのまま動かす。
 CHECK_BROWSER にブラウザのパスがあればそれを使う(無ければ Edge)。
+CHECK_LOCKED があれば、PC の画面をロックしてから確かめる。
 """
 import asyncio
+import ctypes
 import json
 import os
 import socket
@@ -22,6 +24,19 @@ EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#0a0">
 <input id="i" autofocus style="position:absolute;left:0;top:0;width:300px;height:100px">
 <script>i.oninput = () => fetch('/typed?v=' + encodeURIComponent(i.value));</script>"""
+
+
+def setUpModule() -> None:
+    if sys.platform != "win32" or not os.environ.get("CHECK_LOCKED"):
+        return
+    user32 = ctypes.WinDLL("user32")
+    user32.OpenInputDesktop.restype = ctypes.c_void_p
+    user32.LockWorkStation()
+    for _ in range(50):
+        if not user32.OpenInputDesktop(0, False, 1):   # ロック中は開けない
+            return
+        time.sleep(0.2)
+    raise RuntimeError("画面をロックできない")
 
 
 def free_port() -> int:
@@ -145,6 +160,10 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
         saved = (self.data / "cookies/local.txt").read_bytes()
         self.assertIn(b"\tuser_session\tSECRET\n", saved)
         self.assertNotIn(b"\r", saved)
+        record = (self.data / "diagnostic.log").read_text(encoding="utf-8")
+        self.assertIn(f"locked: {bool(os.environ.get('CHECK_LOCKED'))}", record)
+        for secret in ("Abc-1", "日本語", "SECRET", "typed?"):
+            self.assertNotIn(secret, record)
         await self.assert_clean()
         self.assertEqual(list((self.data / "browser-tmp").iterdir()), [])
 

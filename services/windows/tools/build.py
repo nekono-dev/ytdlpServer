@@ -1,7 +1,7 @@
 """exe を作り、ライセンス文を付けて zip にし、中身を検査する。Windows で動かす。
 
 使い方: python services/windows/tools/build.py login_check
-結果は build/windows/<名前>/ と build/windows/<名前>.zip にできる。
+結果は build/windows/dist/<名前>/ と build/windows/<名前>.zip にできる。
 """
 from __future__ import annotations
 
@@ -35,11 +35,11 @@ def main(spec: str) -> None:
         raise licensing.LicenseError("\n".join(errors))
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-         "--distpath", str(OUT), "--workpath", str(work),
+         "--distpath", str(OUT / "dist"), "--workpath", str(work),
          str(ROOT / f"services/windows/{spec}.spec")],
         check=True, env={**os.environ, "INVENTORY": str(inventory_file)})
 
-    folder = OUT / name
+    folder = OUT / "dist" / name
     inventory = json.loads(inventory_file.read_text(encoding="utf-8"))
     built = files_in(folder)
     inner = [f.removeprefix("_internal/") for f in built if f != f"{name}.exe"]

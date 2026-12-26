@@ -161,6 +161,10 @@ def _clamp(value: object, lo: float, hi: float, default: float) -> float:
         return default
 
 
+class CdpTimeoutError(RuntimeError):
+    """ブラウザが、呼び出しに時間内に答えなかった。"""
+
+
 class ChromiumBrowser:
     """Chromium 1 つと、表示中タブへの CDP セッション。"""
 
@@ -240,7 +244,11 @@ class ChromiumBrowser:
         targets = (await self.send("Target.getTargets"))["targetInfos"]
         page = next(t for t in targets if t["type"] == "page")
         await self.switch(page["targetId"])
-        await self.send("Page.navigate", {"url": start_url}, self.session_id)
+        try:
+            await self.send("Page.navigate", {"url": start_url}, self.session_id)
+        except CdpTimeoutError as e:
+            # 応答はサイトが返事をするまで来ない。遅いだけなら、読み込みは続いている
+            print("WARNING: the site is slow to respond:", e)
 
     def _spawn(self, cmd: list[str]) -> None:
         # 一時ファイルもプロファイルの中へ置き、終了時にまとめて消す
@@ -306,6 +314,9 @@ class ChromiumBrowser:
         try:
             await self.ws.send_str(json.dumps(message))
             reply = await asyncio.wait_for(fut, CALL_TIMEOUT)
+        except TimeoutError:
+            msg = f"{method}: no reply in {CALL_TIMEOUT} seconds"
+            raise CdpTimeoutError(msg) from None
         finally:
             self.pending.pop(msg_id, None)
         if "error" in reply:
@@ -413,6 +424,8 @@ class ChromiumBrowser:
                 return
             try:
                 await self.send("Page.startScreencast", params, sid)
+            except CdpTimeoutError:
+                break   # 待っても変わらないため、読み込みの完了時に任せる
             except RuntimeError:
                 await asyncio.sleep(0.3)
                 continue

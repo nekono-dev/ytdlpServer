@@ -118,7 +118,7 @@ npm run test:e2e
 
 ## Windows 用の exe
 
-exe と zip は GitHub Actions の `windows` で作る。手元で作ったものは配布しない。Windows の手元で試すときは、Python 3.12.10 で次を実行すると `build/windows/` にできる。
+exe と zip は GitHub Actions の `windows` で作る。手元で作ったものは配布しない。Windows の手元で試すときは、Python 3.12.10 で次を実行すると、`build/windows/dist/` にフォルダ、`build/windows/` に zip ができる。
 
 ```powershell
 pip install -r services/windows/requirements.txt -r services/windows/requirements-build.txt

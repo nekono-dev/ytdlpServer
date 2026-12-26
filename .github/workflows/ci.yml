@@ -86,15 +86,22 @@ jobs:
       - name: exe を Edge で確かめる
         run: python -m unittest -v tests/test_windows_login.py
         env:
-          CHECK_EXE: build\windows\login-check\login-check.exe
-      - name: exe を Chrome で確かめる
+          CHECK_EXE: build\windows\dist\login-check\login-check.exe
+      - name: 画面をロックした状態で、exe を Edge で確かめる
         run: python -m unittest -v tests/test_windows_login.py
         env:
-          CHECK_EXE: build\windows\login-check\login-check.exe
+          CHECK_LOCKED: "1"
+          CHECK_EXE: build\windows\dist\login-check\login-check.exe
+      - name: 画面をロックした状態で、exe を Chrome で確かめる
+        run: python -m unittest -v tests/test_windows_login.py
+        env:
+          CHECK_LOCKED: "1"
+          CHECK_EXE: build\windows\dist\login-check\login-check.exe
           CHECK_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
       - uses: actions/upload-artifact@v4
         with:
           name: login-check
-          path: build/windows/login-check.zip
+          # GitHub が zip にするため、できた zip ではなくフォルダを渡す
+          path: build/windows/dist
           if-no-files-found: error
           retention-days: 14

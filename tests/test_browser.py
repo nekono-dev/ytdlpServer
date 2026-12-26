@@ -286,6 +286,84 @@ class TabsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.sent, [b"JPEG"])
         self.assertEqual(self.calls[-1][:2], ("Page.screencastFrameAck", {"sessionId": 7}))
 
+    async def test_screencast_timeout_is_not_repeated(self) -> None:
+        """1 回に 15 秒かかるため、答えないときは繰り返さず、読み込みの完了時に任せる。"""
+        await self.b.switch("t1")
+        original = self.b.send
+
+        async def send(method: str, *a: object) -> dict:
+            await original(method, *a)
+            if method == "Page.startScreencast":
+                raise sys.modules["browser"].CdpTimeoutError(method)
+            return {}
+        self.b.send = send
+        self.calls.clear()
+        await self.b._start_screencast()
+        self.assertEqual(self.names(), ["Page.startScreencast"])
+        self.assertFalse(self.b._casting)
+
+
+class NoReplyTest(unittest.IsolatedAsyncioTestCase):
+    """ブラウザが答えないとき。"""
+
+    async def asyncSetUp(self) -> None:
+        import shutil
+        load_service("browser", tempfile.mkdtemp())
+        self.m = sys.modules["browser"]
+        self.m.CALL_TIMEOUT = 0.05
+        self.b = self.m.ChromiumBrowser(mobile=True)
+        self.addCleanup(shutil.rmtree, self.b.profile_dir, True)
+        self.silent = "Page.navigate"
+        test = self
+
+        class Ws:
+            async def send_str(self, text: str) -> None:
+                call = json.loads(text)
+                if call["method"] != test.silent:
+                    result = {"targetInfos": [{"targetId": "t1", "type": "page"}], "sessionId": "s",
+                              "targetInfo": {}}
+                    test.b.pending[call["id"]].set_result({"result": result})
+
+            async def close(self) -> None:
+                pass
+
+            def __aiter__(self) -> "Ws":
+                return self
+
+            async def __anext__(self) -> None:
+                raise StopAsyncIteration
+
+        async def connect(*_: object, **__: object) -> Ws:
+            return Ws()
+
+        class Reply:
+            async def __aenter__(self) -> "Reply":
+                return self
+
+            async def __aexit__(self, *_: object) -> None:
+                pass
+
+            async def json(self) -> dict:
+                return {"webSocketDebuggerUrl": "ws://x"}
+
+        async def launch() -> None:
+            pass
+        self.b._launch = launch
+        http = mock.Mock(get=lambda _: Reply(), ws_connect=connect)
+        http.close = mock.AsyncMock()
+        patcher = mock.patch.object(self.m.aiohttp, "ClientSession", return_value=http)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def test_slow_site_does_not_fail_the_start(self) -> None:
+        await self.b.start("https://slow.example/")
+        self.assertEqual(self.b.session_id, "s")
+
+    async def test_other_calls_fail_with_their_name(self) -> None:
+        self.silent = "Target.attachToTarget"
+        with self.assertRaisesRegex(RuntimeError, "Target.attachToTarget: no reply"):
+            await self.b.start("https://x.example/")
+
 
 class SessionTest(unittest.IsolatedAsyncioTestCase):
     URL = "https://account.nicovideo.jp/login"
