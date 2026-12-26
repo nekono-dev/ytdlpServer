@@ -1,5 +1,6 @@
 // 設定からブランチ運用マニュアル（日本語・英語の Markdown、Mermaid の gitGraph 入り）を生成する
 import path from "node:path";
+import { isStackable } from "./config.mjs";
 
 // 色を使わない見た目（グレーの線、ブランチ名とタグは白地に黒文字）。
 // 図の背景は透過で、描画側の背景（白・ダークモードの暗色）がそのまま見える。mermaid は svg 自体に背景を塗れないため、
@@ -121,6 +122,18 @@ ${list.map((e) => `\`${e.key}\` は ${e.parents.map((p) => `\`${p.replace("*", "
 
 先に親を \`start\` で作成します（作成と同時に push されます）。親には直接コミットしません。子の PR をすべてマージしたら、親で \`finish\` を実行して PR を作ります。
 `,
+    stackSection: (list) => `
+## 未マージの作業ブランチに重ねる
+
+レビュー待ちのブランチの変更を前提にした作業を、マージを待たずに進めるときだけ使います。対象は ${list.map((e) => `\`${e.key}\``).join("、")} で、同じ種類のブランチどうしに限ります。
+
+1. 土台のブランチを \`finish\` で push しておきます。
+2. \`node .branch-manage-workflow/bmw.mjs start <名前> --on <土台のブランチ>\` で始めます。
+3. \`finish\` を実行すると、土台のブランチに向けた PR ができます。PR は土台のほうを先にマージします。
+4. 土台がマージされたら、もう一度 \`start <名前>\` と \`finish\` を実行します。PR の宛先が、土台のマージ先に変わります。
+
+スカッシュマージなどで土台のコミットが残っている場合、4 の \`finish\` は何も push せずに止まり、\`git rebase --onto\` のコマンドを表示します。作業場所で実行し、動作を確認してから、\`finish\` をやり直します。
+`,
     splitSection: (list) => `
 ## PR の宛先が切り出し元と異なる、または複数あるブランチ
 
@@ -156,6 +169,7 @@ ${startLine}
    - 溜めたコミットをまとめて push します。
    - PR が必要な種類（下の表を参照）は、PR の宛先への PR を作ります。
    - 作業場所とローカルのブランチを削除します。push 済みなので、内容はリモートに残ります。
+   - 手元の保護ブランチを、リモートの最新まで進めます（\`start\` でも行います）。進められない場合は、警告だけを表示して変更しません。
 4. **続きをする**: もう一度 \`start\` を実行します。リモートのブランチから再開します。
 
 作業を中断するときは、作業場所の中で \`git push -u origin <ブランチ>\` を実行します。再開するときは、同じブランチ名で \`start\` を実行します。
@@ -226,6 +240,18 @@ ${list.map((e) => `\`${e.key}\` is cut from ${e.parents.map((p) => `\`${p.replac
 
 Create the parent with \`start\` first (it is pushed immediately). Do not commit to the parent directly. Once all child PRs are merged, run \`finish\` on the parent to open its PR.
 `,
+    stackSection: (list) => `
+## Stacking on an unmerged work branch
+
+Use this only to continue with work that depends on a branch still under review. It applies to ${list.map((e) => `\`${e.key}\``).join(", ")}, and both branches must be of the same kind.
+
+1. Push the base branch with \`finish\`.
+2. Start with \`node .branch-manage-workflow/bmw.mjs start <name> --on <base branch>\`.
+3. \`finish\` opens a PR against the base branch. Merge the PR of the base branch first.
+4. Once the base is merged, run \`start <name>\` and \`finish\` again. The PR target changes to the branch the base was merged into.
+
+If the commits of the base remain (e.g. after a squash merge), \`finish\` in step 4 stops without pushing and prints a \`git rebase --onto\` command. Run it in the workspace, check that everything works, then run \`finish\` again.
+`,
     splitSection: (list) => `
 ## Branches with other or multiple PR targets
 
@@ -261,6 +287,7 @@ ${startLine}
    - Pushes all accumulated commits at once.
    - For kinds that need a PR (see the table below), creates a PR to its PR target.
    - Deletes the workspace and the local branch. Everything is already pushed, so the content stays on the remote.
+   - Fast-forwards your local protected branches to the latest remote state (\`start\` does this too). If one cannot be fast-forwarded, it only prints a warning and leaves it unchanged.
 4. **Continue**: run \`start\` again. Work resumes from the remote branch.
 
 To pause work, run \`git push -u origin <branch>\` inside the workspace. To resume, run \`start\` with the same branch name.
@@ -325,12 +352,13 @@ export function manual(cfg, lang = "ja", otherHref = null) {
   const merged = entries.filter((e) => e.protected && e.parent);
   const split = entries.filter(differs);
   const nested = entries.filter((e) => e.nested);
+  const stackable = entries.filter(isStackable);
   const text = t.body({
     startLine: short ? t.startShort(sample, other?.prefix) : t.startFull(`${entries.find((e) => e.pattern)?.prefix ?? ""}v1`),
     wtDir,
     rows,
     graph: gitGraph(cfg),
-    mergeSection: (nested.length ? t.nestedSection(nested) : "") + (split.length ? t.splitSection(split) : "") + (merged.length ? t.mergeSection(merged) : "") + (entries.some((e) => e.protected) ? t.syncSection : ""),
+    mergeSection: (nested.length ? t.nestedSection(nested) : "") + (stackable.length ? t.stackSection(stackable) : "") + (split.length ? t.splitSection(split) : "") + (merged.length ? t.mergeSection(merged) : "") + (entries.some((e) => e.protected) ? t.syncSection : ""),
   });
   return otherHref ? `${t.switcher(otherHref)}\n\n${text}` : text;
 }

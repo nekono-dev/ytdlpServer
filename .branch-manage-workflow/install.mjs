@@ -14,14 +14,16 @@ function readJson(file) {
   }
 }
 
-/** PreToolUse(Bash) に bmw hook を追加する。戻り値: "added" | "updated" | "unchanged" */
-export function addHook(file, command, matcher = "Bash") {
+/** bmw のフックを追加する（既定は PreToolUse の Bash）。matcher が null なら常に実行する。戻り値: "added" | "updated" | "unchanged" */
+export function addHook(file, command, matcher = "Bash", event = "PreToolUse") {
   const conf = readJson(file);
   conf.hooks ??= {};
-  const list = (conf.hooks.PreToolUse ??= []);
+  const list = (conf.hooks[event] ??= []);
+  const sub = command.slice(command.lastIndexOf(" ")); // 末尾のサブコマンド（" hook" など）
+
   for (const entry of list) {
     for (const h of entry.hooks ?? []) {
-      if (typeof h.command === "string" && h.command.includes(MARK) && h.command.endsWith(" hook")) {
+      if (typeof h.command === "string" && h.command.includes(MARK) && h.command.endsWith(sub)) {
         if (h.command === command) return "unchanged";
         h.command = command; // 導入先のパスが変わった場合のみ書き換える
         write(file, conf);
@@ -29,7 +31,7 @@ export function addHook(file, command, matcher = "Bash") {
       }
     }
   }
-  list.push({ matcher, hooks: [{ type: "command", command, timeout: 10 }] });
+  list.push({ ...(matcher && { matcher }), hooks: [{ type: "command", command, timeout: 10 }] });
   write(file, conf);
   return "added";
 }
