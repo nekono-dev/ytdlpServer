@@ -24,6 +24,10 @@ class Case(unittest.TestCase):
         self.addCleanup(lambda: [sys.path.remove(p) for p in PATHS])
         self.u = __import__("update_check")
         self.tmp = Path(tempfile.mkdtemp(prefix="更新 "))
+        # ほかのテストが、Docker 版の動作に切り替えたものを残していることがある
+        native = mock.patch.object(self.u.ytdlp_process, "WINDOWS", os.name == "nt")
+        native.start()
+        self.addCleanup(native.stop)
 
 
 class VersionTest(Case):
