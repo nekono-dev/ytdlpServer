@@ -74,12 +74,13 @@ class LoggedBrowser(WindowsBrowser):
 
     def __init__(self, *, mobile: bool) -> None:
         super().__init__(mobile=mobile)
+        self.from_phone = mobile
         self.frames = 0
         self.waiting: dict[str, tuple[float, str]] = {}   # 返事を待っている通信
         self.watcher: asyncio.Task | None = None
 
     async def start(self, start_url: str) -> None:
-        log("---- start", short(start_url), "mobile:", self.mobile, "locked:", is_locked())
+        log("---- start", short(start_url), "from phone:", self.from_phone, "locked:", is_locked())
         self.watcher = asyncio.create_task(self._watch())
         await super().start(start_url)
         log("started")

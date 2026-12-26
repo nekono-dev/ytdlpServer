@@ -7,16 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import ctypes
 import os
 import shutil
 import socket
 import time
 import winreg
-from ctypes import wintypes
 from pathlib import Path
 
-from browser import ChromiumBrowser, mobile_ua
+from browser import ChromiumBrowser
 from winjob import Job
 
 APP_PATHS = r"Software\Microsoft\Windows\CurrentVersion\App Paths"
@@ -82,20 +80,6 @@ def find_browser(configured: str = "") -> str:
     raise BrowserNotFoundError(msg)
 
 
-def major_version(exe: str) -> str:
-    """exe のファイルの版の、最初の数字。分からなければ Docker 版と同じ仮の値。"""
-    version = ctypes.WinDLL("version")
-    size = version.GetFileVersionInfoSizeW(exe, None)
-    data = ctypes.create_string_buffer(size or 1)
-    value, length = ctypes.c_void_p(), wintypes.UINT()
-    if (size and version.GetFileVersionInfoW(exe, 0, size, data)
-            and version.VerQueryValueW(data, "\\", ctypes.byref(value), ctypes.byref(length))):
-        # VS_FIXEDFILEINFO の 3 つ目(dwFileVersionMS)の上位 16 ビット
-        fixed = ctypes.cast(value, ctypes.POINTER(wintypes.DWORD))
-        return str(fixed[2] >> 16)
-    return "140"
-
-
 def free_port() -> int:
     """PC の中だけで使う、空いているポート。"""
     with socket.socket() as s:
@@ -103,30 +87,32 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def browser_args(exe: str, profile_dir: str, port: int, *, mobile: bool) -> list[str]:
+def browser_args(exe: str, profile_dir: str, port: int) -> list[str]:
     """ブラウザの起動コマンド。
 
     --no-sandbox や描画の指定は、コンテナの制約のためのものなので使わない。
     言語も、PC の設定のままの方が、ほかの情報と食い違わない。
     """
-    args = [
+    return [
         exe, f"--user-data-dir={profile_dir}",
         # 番号は 0(ブラウザに選ばせる)にしない。0 は自動操作の印とみなされ、
         # navigator.webdriver が true になって、人が操作していてもログインを断られる
         f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
         "--no-first-run", "--no-default-browser-check", *KEEP_RENDERING,
-        "--window-size=1280,1000",
+        "--window-size=1280,1000", "about:blank",
     ]
-    if mobile:
-        args.append(f"--user-agent={mobile_ua(major_version(exe))}")
-    return [*args, "about:blank"]
 
 
 class WindowsBrowser(ChromiumBrowser):
-    """Chrome か Edge 1 つ。停止は、子も含めて組ごと行う。"""
+    """Chrome か Edge 1 つ。停止は、子も含めて組ごと行う。
 
-    def __init__(self, *, mobile: bool) -> None:
-        super().__init__(mobile=mobile)
+    スマートフォンから使うときも、PC のブラウザのまま動かす。Docker 版のように
+    スマートフォンを名乗ると、実際の動きと食い違い、サイトにログインを断られる。
+    表示の幅は端末に合わせるので、多くのサイトは狭い画面用の配置になる。
+    """
+
+    def __init__(self, *, mobile: bool) -> None:  # noqa: ARG002
+        super().__init__(mobile=False)
         self.job: Job | None = None
         self.port: int | None = None
 
@@ -147,7 +133,7 @@ class WindowsBrowser(ChromiumBrowser):
         self.job = Job()
         self.port = free_port()
         self.procs.append(self.job.popen(
-            browser_args(exe, self.profile_dir, self.port, mobile=self.mobile),
+            browser_args(exe, self.profile_dir, self.port),
             env={"TEMP": str(tmp), "TMP": str(tmp)}))
         print("INFO: browser started:", exe)
 
