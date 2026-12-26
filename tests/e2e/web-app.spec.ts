@@ -35,6 +35,13 @@ const swipe = (page: Page, selector: string, dx: number, dy: number, step = 40) 
     await new Promise((f) => setTimeout(f, 350))
   }, [dx, dy, step])
 
+const wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
+/** タブを開く。開いた直後の描き直しで、触れている行が消えないよう、読み終わるのを待つ。 */
+const show = async (page: Page, v: string) => {
+  await Promise.all([page.waitForResponse("**/jobs"), tab(page, v)])
+  await wait(100)
+}
+
 test.describe("送信", () => {
   test("合うサイトの設定を示し、その内容で送る", async ({ page, request }) => {
     await page.goto("/")
@@ -243,12 +250,6 @@ test.describe("記録の削除", () => {
   const row = (title: string) => `[data-live=status] .row[data-id^="${title}"]`
   const count = (page: Page, v: string) => page.locator(`[data-a=filter][data-v=${v}]`)
   const deleted = async (request: APIRequestContext) => (await state(request)).requests
-  const wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
-  /** タブを開く。開いた直後の描き直しで、触れている行が消えないよう、読み終わるのを待つ。 */
-  const show = async (page: Page, v: string) => {
-    await Promise.all([page.waitForResponse("**/jobs"), tab(page, v)])
-    await wait(100)
-  }
   const start = async (page: Page) => {
     await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
     await show(page, "jobs")
@@ -640,6 +641,7 @@ test.describe("タブのスワイプ", () => {
   const start = async (page: Page) => {
     await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
     await expect(title(page)).toHaveText("ダウンロード")
+    await wait(100)  // 開いた直後の描き直しで、触れている要素が消えないようにする
   }
   /** 指を触れて dx だけ動かし、離さずにおく。続きは lift で離す。 */
   const hold = (page: Page, selector: string, dx: number) =>
@@ -690,7 +692,7 @@ test.describe("タブのスワイプ", () => {
   test("移った先は、先頭から表示する", async ({ page, request }) => {
     await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "completed", title: `完了${i}`, url: "https://youtu.be/2" })) })
     await start(page)
-    await tab(page, "jobs")
+    await show(page, "jobs")
     await page.locator("#main").evaluate((e) => { e.scrollTop = 400 })
     await swipe(page, "[data-live=status] .row >> nth=8", 200, 0)
     await expect(title(page)).toHaveText("ダウンロード")
@@ -735,8 +737,9 @@ test.describe("タブのスワイプ", () => {
   test("触れている要素が途中で消えても、元の位置に戻り、自動更新が続く", async ({ page, request }) => {
     await setState(request, { jobs })
     await start(page)
-    await tab(page, "jobs")
-    await hold(page, "[data-live=status] .row b", 100)
+    await show(page, "jobs")
+    await hold(page, "[data-live=status] .row b", 50)  // すばやく離しても、払ったとみなされない量
+    expect(await offset(page)).toBe("translateX(50px)")
     await page.locator("[data-live=status] .row b").first().evaluate((e) => e.remove())
     await lift(page)
     await expect.poll(() => offset(page)).toBe("")
