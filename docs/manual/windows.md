@@ -8,47 +8,49 @@ Windows の PC で、Docker を使わずに ytdlp Server を動かすアプリ�
 
 ## 1. yt-dlp などを用意する
 
-アプリには含まれないので、自分で用意する。置き場所はどこでもよい（例: `C:\Tools`）。
+アプリには含まれないので、自分で用意する。次の章で置く `ytdlp-server.exe` と同じフォルダに入れると、設定を書かずに使える。ほかの場所に置くなら、PATH を通すか、設定ファイルに場所を書く。
 
 | ソフトウェア | 必要か | 入手先 |
 | --- | --- | --- |
 | yt-dlp（`yt-dlp.exe`） | 必須 | [yt-dlp の Releases](https://github.com/yt-dlp/yt-dlp/releases/latest) |
 | ffmpeg（`ffmpeg.exe`・`ffprobe.exe`） | ほぼ必須。無いと、映像と音声を 1 つにまとめられず、画質が下がるか失敗する | [ffmpeg の公式サイト](https://ffmpeg.org/download.html#build-windows) |
-| deno（`deno.exe`） | YouTube を使うなら必要 | [deno の Releases](https://github.com/denoland/deno/releases/latest) |
+| deno（`deno.exe`） | YouTube を使うなら必要。YouTube は、動画の本当のアドレスを、ページの中のプログラム（JavaScript）で計算させる。その計算に使う。無いと `Requested format is not available` で失敗する | [deno の Releases](https://github.com/denoland/deno/releases/latest) |
 
 サイトへのログインには、PC に入っている Chrome か Edge を使う。
 
 ## 2. アプリを置く
 
 1. [Releases](https://github.com/nekono-dev/ytdlpServer/releases) から `ytdlp-server-windows-x64-<版>.zip` を取得する。
-2. zip を右クリックして「すべて展開」し、できたフォルダを、消さない場所（例: `C:\Tools\ytdlp-server`）に置く。
-3. `ytdlp-server.exe` を実行する。管理者の権限は要らない。
+2. zip を右クリックして「すべて展開」し、できたフォルダを、消さない場所（例: `C:\Tools\ytdlp-server`）に置く。設定ファイルを同じフォルダに作るので、`C:\Program Files` のような、書き込みに管理者の権限が要る場所は避ける。
+3. `yt-dlp.exe`・`ffmpeg.exe`・`ffprobe.exe`・`deno.exe` を、`ytdlp-server.exe` と同じフォルダに入れる。
+4. `ytdlp-server.exe` を実行する。管理者の権限は要らない。
 
 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を選ぶ。アプリに署名が無いために出る。
 
 ## 3. 設定する
 
-初めて実行すると、設定ファイルがメモ帳で開く。次の 2 つを書いて保存する。パスは一重引用符 `'` で囲む。
+`yt-dlp.exe` を同じフォルダに入れていれば、設定を書かなくても動き始める。動画は、`ytdlp-server.exe` と同じ場所の `download` フォルダに保存される。
+
+初めて実行すると、`ytdlp-server.exe` と同じフォルダに設定ファイル `config.toml` ができる。`yt-dlp.exe` が見つからなければ、メモ帳で開く。場所を変えるときは、次のように書いて保存する。パスは一重引用符 `'` で囲む。
 
 ```toml
 yt_dlp = 'C:\Tools\yt-dlp.exe'
 download_dir = 'D:\Videos'
 ```
 
-通知領域のアイコンを右クリックし、「再起動」を選ぶと動き始める。アイコンが見えないときは、`^` を押すと出てくる。赤い印が付いていたら、設定に誤りがある。マウスを乗せるか、「ログを開く」で理由が分かる。
+通知領域のアイコンを右クリックし、「再起動」を選ぶと反映される。アイコンが見えないときは、`^` を押すと出てくる。赤い印が付いていたら、設定に誤りがある。マウスを乗せるか、「ログを開く」で理由が分かる。
 
 | 項目 | 既定 | 内容 |
 | --- | --- | --- |
-| `yt_dlp` | 必須 | `yt-dlp.exe` の場所 |
-| `download_dir` | 必須 | 保存先のフォルダ。NAS は `'\\nas\videos'` のように書ける |
-| `ffmpeg`・`deno` | 空 | exe の場所。空なら、PATH の通った場所から探す |
+| `yt_dlp`・`ffmpeg`・`deno` | 空 | exe の場所。空なら、`ytdlp-server.exe` と同じフォルダ、PATH の通った場所の順に探す |
+| `download_dir` | 空 | 保存先のフォルダ。NAS は `'\\nas\videos'` のように書ける。空なら、`ytdlp-server.exe` と同じ場所の `download` フォルダ |
 | `browser` | 空 | ログインに使うブラウザの exe。空なら、Chrome、Edge の順に探す |
 | `port` | `8080` | 画面を開くときのポート番号 |
 | `max_downloads` | `1` | 同時にダウンロードする数（10 まで） |
 | `retry_count` | `5` | 失敗したダウンロードを、続けて試す回数 |
 | `allowed_hosts` | `[]` | PC を、IP アドレスと PC の名前のほかに呼ぶ名前。例: `['media.example.com']` |
 
-設定を変えたら、保存して「再起動」を選ぶ。
+設定を変えたら、保存して「再起動」を選ぶ。PATH を変えたときは、「終了」を選び、もう一度実行する。
 
 ## 4. ファイアウォールで許可する
 
@@ -86,21 +88,20 @@ PC がスリープしている間は動かない。いつでも使うなら、�
 ## 更新する
 
 - **yt-dlp**: アプリは更新しない。動画を取得できなくなったら、まず yt-dlp を新しくする。`yt-dlp.exe -U` を実行するか、新しい exe で上書きする。ダウンロードの実行中は上書きできない。
-- **アプリ**: メニューの「終了」で止め、フォルダの中身を消してから、新しい zip の中身を置いて実行する。設定や記録は別の場所にあるため、残る。
+- **アプリ**: メニューの「終了」で止め、フォルダの中の `_internal` と `licenses` を消してから、新しい zip の中身を上書きで置いて実行する。**フォルダごと消さない**。設定（`config.toml`）、`download` フォルダの動画、一緒に入れた `yt-dlp.exe` なども消える。
 
 ## データの置き場
 
-`%LOCALAPPDATA%\ytdlpServer\` に入っている（エクスプローラーのアドレス欄に、そのまま貼り付けると開く）。
+設定（`config.toml`）は、`ytdlp-server.exe` と同じフォルダにある。ほかのデータは `%LOCALAPPDATA%\ytdlpServer\` に入っている（エクスプローラーのアドレス欄に、そのまま貼り付けると開く）。
 
 | 名前 | 内容 |
 | --- | --- |
-| `config.toml` | 設定 |
 | `data.db` | 順番待ち、予約、記録（30 日で消える） |
 | `cookies\` | サイトの cookie |
 | `settings\` | サイトごとの設定 |
 | `logs\` | ログ（合計 25 MB まで） |
 
-やめるときは、メニューの「サインイン時に起動」のチェックを外して「終了」し、アプリのフォルダとこのフォルダを消す。保存した動画は残る。
+やめるときは、メニューの「サインイン時に起動」のチェックを外して「終了」し、アプリのフォルダとこのフォルダを消す。既定の `download` フォルダに保存した動画は、先に別の場所へ移す。
 
 ## Docker 版との違い
 

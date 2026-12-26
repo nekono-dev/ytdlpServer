@@ -100,13 +100,13 @@ Windows 版は起動だけのファイル以外を読み込む。Docker 版の�
 
 ### 9. ファイルの置き場と設定
 
-`%LOCALAPPDATA%\ytdlpServer\` に、`config.toml`・`data.db`・`cookies\`・`settings\`・`logs\` を置く。このフォルダは既定で本人と管理者だけが読める。Docker 版の cookie の権限指定（0600）は Windows では働かないため、これで代える。
+`config.toml` と既定の保存先 `download\` は、利用者が見つけやすいよう、exe と同じフォルダに置く。`data.db`・`cookies\`・`settings\`・`logs\` は `%LOCALAPPDATA%\ytdlpServer\` に置く。こちらのフォルダは既定で本人と管理者だけが読める。Docker 版の cookie の権限指定（0600）は Windows では働かないため、これで代える。
 
 ```toml
-yt_dlp = 'C:\Tools\yt-dlp.exe'      # 必須
-download_dir = 'D:\Videos'          # 必須
-ffmpeg = ''                         # 空なら PATH から探す
-deno = ''                           # 空なら PATH から探す
+yt_dlp = 'C:\Tools\yt-dlp.exe'      # 空なら exe と同じフォルダ、PATH の順に探す
+ffmpeg = ''                         # 同上
+deno = ''                           # 同上
+download_dir = 'D:\Videos'          # 空なら exe と同じ場所の download フォルダ
 browser = ''                        # 空なら Chrome、Edge の順に探す
 port = 8080
 max_downloads = 1
@@ -115,6 +115,8 @@ allowed_hosts = []                  # 追加で許す PC の呼び名
 ```
 
 - パスは、`\` をそのまま書ける一重引用符で示す。BOM（ファイルの先頭に付く印）付きの UTF-8 も読む。パスは絶対パスに限る。
+- 初回は、ひな形のままで動くなら、設定ファイルを開かずに始める。yt-dlp が見つからないときだけ開く。
+- exe のフォルダを丸ごと消すと、設定と既定の保存先の動画も消える。更新の手順では、アプリのものだけを消すように書く。
 - 設定を環境変数に変えてから、今のモジュールを読み込む。設定の反映は、プロセスを起動し直して行う。
 - ファイルの置き換えは、Windows では相手が開いていると失敗するため、短い間だけ繰り返す。
 - ログは 5 MB × 5 ファイルまで。

@@ -30,6 +30,16 @@ def data_dir() -> Path:
     return Path(os.environ.get("YTDLP_DATA_DIR") or Path(os.environ["LOCALAPPDATA"]) / "ytdlpServer")
 
 
+def app_dir() -> Path:
+    """設定ファイルと既定の保存先を置く場所。exe のあるフォルダ。
+
+    exe にせずに動かすときは、リポジトリに書き込まないよう、データの置き場を使う。
+    """
+    if folder := os.environ.get("YTDLP_APP_DIR"):   # 自動テストで、配布するフォルダに書き込まないため
+        return Path(folder)
+    return Path(sys.executable).parent if FROZEN else data_dir()
+
+
 def open_target(target: str) -> None:
     """ページやフォルダを、利用者の既定のアプリで開く。"""
     print("INFO: open:", target)
@@ -64,7 +74,7 @@ def lan_url(port: int) -> str:
 class App:
     def __init__(self, data: Path, instance: SingleInstance, *, restarted: bool) -> None:
         self.data, self.instance, self.restarted = data, instance, restarted
-        self.config_file = data / app_config.FILE_NAME
+        self.config_file = app_dir() / app_config.FILE_NAME
         self.port_file = data / PORT_FILE
         self.config: app_config.Config | None = None
         self.server = None
@@ -85,12 +95,15 @@ class App:
                 return
             try:
                 self.port_file.unlink(missing_ok=True)
-                if app_config.create_template(self.config_file):
+                created = app_config.create_template(self.config_file)
+                try:
+                    config = app_config.load(self.config_file)
+                except app_config.ConfigError as e:
+                    if not created:
+                        raise
                     edit(self.config_file)
-                    self._failed("設定が必要です", "開いた設定ファイルに yt-dlp と保存先のパスを書いて保存し、"
-                                                   "このアイコンのメニューから「再起動」を選んでください。")
+                    self._failed("設定が必要です", f"{e}\n済んだら、このアイコンのメニューから「再起動」を選んでください。")
                     return
-                config = app_config.load(self.config_file)
                 from server import Server  # noqa: PLC0415 (設定を確かめるまで、共用のモジュールを読み込まない)
                 server = Server(config, self.data, port_wait=10 if self.restarted else 0)
                 server.start()
@@ -184,7 +197,11 @@ class App:
             open_target(f"http://127.0.0.1:{self.config.port}/")
 
     def open_config(self) -> None:
-        app_config.create_template(self.config_file)
+        try:
+            app_config.create_template(self.config_file)
+        except app_config.ConfigError as e:
+            self.tray.notify(str(e))
+            return
         edit(self.config_file)
 
     def open_downloads(self) -> None:
@@ -200,7 +217,7 @@ def open_running(data: Path) -> None:
     try:
         port = int((data / PORT_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        edit(data / app_config.FILE_NAME)
+        edit(app_dir() / app_config.FILE_NAME)
     else:
         open_target(f"http://127.0.0.1:{port}/")
 

@@ -75,6 +75,7 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
                     "PYTHONPATH": os.pathsep.join(paths)}
         if APP:
             self.env["YTDLP_NO_OPEN"] = "1"
+            self.env["YTDLP_APP_DIR"] = str(self.data)   # 配布するフォルダに、設定を残さない
             browser = self.env["BROWSER_PATH"]
             (self.data / "config.toml").write_text(   # yt-dlp は使わないため、ある exe なら何でもよい
                 f"yt_dlp = '{browser}'\ndownload_dir = '{self.data}'\nport = {port}\nbrowser = '{browser}'\n",

@@ -24,29 +24,34 @@ class ConfigTest(Case):
         super().setUp()
         self.c = __import__("app_config")
         self.file = self.tmp / "config.toml"
-        self.exe = self.tmp / "yt-dlp.exe"
+        self.exe = self.tmp / "指定した yt-dlp.exe"
         self.exe.write_text("")
         self.base = f"yt_dlp = '{self.exe}'\ndownload_dir = '{self.tmp / '保存先'}'\n"
 
     def load(self, extra: str = "", encoding: str = "utf-8", base: str | None = None) -> object:
         self.file.write_bytes(((self.base if base is None else base) + extra).encode(encoding))
-        with mock.patch("shutil.which", return_value=None):
+        with mock.patch.dict(os.environ, {"PATH": ""}):
             return self.c.load(self.file)
+
+    def tool(self, folder: Path, name: str) -> str:
+        folder.mkdir(exist_ok=True)
+        path = folder / (f"{name}.exe" if os.name == "nt" else name)
+        path.write_text("")
+        return str(path)
 
     def problems(self, extra: str = "", **options: str) -> str:
         with self.assertRaises(self.c.ConfigError) as e:
             self.load(extra, **options)
         return str(e.exception)
 
-    def test_template_is_created_once_and_asks_for_required_items(self) -> None:
+    def test_template_is_created_once_and_works_when_ytdlp_is_beside_the_app(self) -> None:
         self.assertTrue(self.c.create_template(self.file))
-        with self.assertRaises(self.c.ConfigError) as e:
-            self.c.load(self.file)
-        self.assertEqual([x.split(":")[0] for x in str(e.exception).split("\n")], ["yt_dlp", "download_dir"])
-        # ひな形のうち 2 か所を埋めれば動く
         text = self.file.read_text(encoding="utf-8")
-        text = text.replace("yt_dlp = ''", f"yt_dlp = '{self.exe}'").replace("download_dir = ''", f"download_dir = '{self.tmp}'")
+        self.assertRegex(self.problems(text, base=""), r"^yt_dlp: yt-dlp\.exe が見つかりません[^\n]*$")
+        beside = self.tool(self.tmp, "yt-dlp")
         config = self.load(text, base="")
+        self.assertEqual((config.yt_dlp, config.download_dir), (beside, str(self.tmp / "download")))
+        self.assertTrue((self.tmp / "download").is_dir())
         self.assertEqual((config.port, config.max_downloads, config.retry_count, config.allowed_hosts), (8080, 1, 5, ()))
         self.file.write_text("mine", encoding="utf-8")
         self.assertFalse(self.c.create_template(self.file))
@@ -57,6 +62,7 @@ class ConfigTest(Case):
         config = self.load(encoding="utf-8-sig")
         self.assertEqual(config.yt_dlp, str(self.exe))
         self.assertEqual(config.download_dir, str(self.tmp / "保存先"), "無くても、後からつながることがある")
+        self.assertFalse((self.tmp / "download").exists(), "指定があれば作らない")
 
     def test_all_problems_are_shown_with_names(self) -> None:
         missing = self.tmp / "無い.exe"
@@ -64,7 +70,7 @@ class ConfigTest(Case):
             f"ffmpeg = '{missing}'\nbrowser = '{missing}'\nport = 0\nmax_downloads = true\nretry_count = '5'\n"
             "allowed_hosts = ['http://x']\ndowload = 1\n", base=f"yt_dlp = '{missing}'\n").split("\n")
         self.assertEqual({x.split(":")[0] for x in found}, {
-            "yt_dlp", "download_dir", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "dowload"})
+            "yt_dlp", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "dowload"})
         self.assertIn(f"yt_dlp: ファイルがありません: {missing}", found)
 
     def test_paths_must_be_absolute_text(self) -> None:
@@ -87,11 +93,25 @@ class ConfigTest(Case):
         with self.assertRaisesRegex(self.c.ConfigError, "開けません"):
             self.c.load(self.file)
 
-    def test_tools_are_found_in_path(self) -> None:
-        self.file.write_text(self.base, encoding="utf-8")
-        with mock.patch("shutil.which", lambda name: f"/bin/{name}"):
+    def test_tools_are_found_beside_the_app_then_in_path(self) -> None:
+        first, second = self.tmp / "1", self.tmp / "2"
+        in_path = {n: self.tool(second, n) for n in ("yt-dlp", "ffmpeg", "deno")}
+        in_first = self.tool(first, "deno")
+        beside = self.tool(self.tmp, "ffmpeg")
+        self.file.write_text("", encoding="utf-8")
+        path = os.pathsep.join(["", ".", str(first), str(second)])
+        with mock.patch.dict(os.environ, {"PATH": path}):
             config = self.c.load(self.file)
-        self.assertEqual((config.ffmpeg, config.deno), ("/bin/ffmpeg", "/bin/deno"))
+            self.assertEqual((config.yt_dlp, config.ffmpeg, config.deno), (in_path["yt-dlp"], beside, in_first))
+            self.tool(self.tmp, "yt-dlp")
+            self.file.write_text(self.base, encoding="utf-8")
+            self.assertEqual(self.c.load(self.file).yt_dlp, str(self.exe), "書いてあれば、それだけを使う")
+
+    def test_unwritable_app_folder_is_explained(self) -> None:
+        with self.assertRaisesRegex(self.c.ConfigError, "書き込めるフォルダ"):
+            self.c.create_template(self.tmp / "無い" / "config.toml")
+        (self.tmp / "download").write_text("")
+        self.assertRegex(self.problems(base=f"yt_dlp = '{self.exe}'\n"), "^download_dir: .*を作れません")
 
     def test_environment_overwrites_everything(self) -> None:
         """再起動では前の環境変数が引き継がれるため、空の項目も上書きする。"""

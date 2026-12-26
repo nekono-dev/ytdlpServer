@@ -5,6 +5,7 @@ APP_EXE に、tools/build.py で作った exe のパスを渡す。yt-dlp には
 import ctypes
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -40,6 +41,7 @@ class AppTest(unittest.TestCase):
         self.data = Path(tempfile.mkdtemp(prefix="アプリ "))
         self.port = free_port()
         self.env = {**os.environ, "YTDLP_DATA_DIR": str(self.data), "YTDLP_NO_OPEN": "1",
+                    "YTDLP_APP_DIR": str(self.data),   # 配布するフォルダに、設定や動画を残さない
                     "FAKE_LOG": str(self.data / "fake.log")}
         self.addCleanup(self.stop_all)
 
@@ -48,8 +50,8 @@ class AppTest(unittest.TestCase):
             f"yt_dlp = '{yt_dlp or FAKE}'\ndownload_dir = '{self.data / '保存先'}'\n"
             f"port = {port or self.port}\n{extra}", encoding="utf-8")
 
-    def launch(self, *args: str) -> subprocess.Popen:
-        return subprocess.Popen([EXE, *args], env=self.env)
+    def launch(self, *args: str, exe: str = EXE) -> subprocess.Popen:
+        return subprocess.Popen([exe, *args], env=self.env)
 
     def send(self, signal: str) -> int:
         return subprocess.run([EXE, f"--{signal}"], env=self.env, timeout=30, check=False).returncode
@@ -154,6 +156,24 @@ class AppTest(unittest.TestCase):
         self.until(self.ready, "新しい設定で始まらない")
         with self.assertRaises(OSError):
             socket.create_connection(("127.0.0.1", old), 2)
+
+    def test_works_without_settings_when_ytdlp_is_beside_the_exe(self) -> None:
+        """設定ファイルと保存先は exe のフォルダに作る。配布するフォルダを汚さないよう、写しで確かめる。"""
+        folder = self.data / "写し"
+        shutil.copytree(Path(EXE).parent, folder)
+        shutil.copy(FAKE, folder / "yt-dlp.exe")
+        del self.env["YTDLP_APP_DIR"]
+        self.port = 8080
+        app = self.launch(exe=str(folder / Path(EXE).name))
+        self.until(self.ready, "起動しない")
+        self.assertTrue((folder / "config.toml").is_file())
+        self.assertFalse((self.data / "config.toml").exists())
+        self.assertNotIn("INFO: edit:", self.log(), "そのまま動くなら、設定ファイルを開かない")
+        self.call("/download", {"url": "https://x/1", "async": True})
+        self.until(lambda: self.statuses() == ["completed"], "保存されない")
+        self.assertEqual(len(list((folder / "download").glob("*"))), 1)
+        self.send("quit")
+        self.assertEqual(app.wait(40), 0)
 
     def test_first_run_and_wrong_settings(self) -> None:
         app = self.launch()

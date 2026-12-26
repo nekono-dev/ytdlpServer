@@ -156,7 +156,7 @@ pip install -r services/windows/requirements.txt -r services/windows/requirement
 python services/windows/tools/build.py ytdlp_server
 ```
 
-動いているアプリは、`ytdlp-server.exe --quit` で終わらせ、`--restart` で起動し直せる。環境変数 `YTDLP_DATA_DIR` でデータの置き場を変えると、普段のものと別に動く。
+動いているアプリは、`ytdlp-server.exe --quit` で終わらせ、`--restart` で起動し直せる。環境変数 `YTDLP_DATA_DIR` でデータの置き場を、`YTDLP_APP_DIR` で設定ファイルと既定の保存先の置き場を変えると、普段のものと別に動く。
 
 ### Release
 

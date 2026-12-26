@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
@@ -12,15 +11,14 @@ FILE_NAME = "config.toml"
 TEMPLATE = r"""# ytdlp Server の設定。書き換えたら保存し、通知領域のアイコンのメニューから「再起動」を選ぶ。
 # パスは、一重引用符 ' で囲んで、C:\ などから始まる形で書く。先頭が # の行は説明で、読まれない。
 
-# yt-dlp.exe の場所(必須)。例: 'C:\Tools\yt-dlp.exe'
+# yt-dlp.exe、ffmpeg.exe、deno.exe の場所。例: 'C:\Tools\yt-dlp.exe'
+# 空なら、ytdlp-server.exe と同じフォルダ、PATH の通った場所の順に探す
 yt_dlp = ''
-
-# 動画の保存先のフォルダ(必須)。例: 'D:\Videos'
-download_dir = ''
-
-# ffmpeg.exe と deno.exe の場所。空なら、PATH の通った場所から探す
 ffmpeg = ''
 deno = ''
+
+# 動画の保存先のフォルダ。例: 'D:\Videos'。空なら、ytdlp-server.exe と同じ場所の download フォルダ
+download_dir = ''
 
 # サイトへのログインに使うブラウザの exe。空なら、Chrome、Edge の順に探す
 browser = ''
@@ -38,7 +36,9 @@ retry_count = 5
 allowed_hosts = []
 """
 HOST = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*\.?", re.IGNORECASE)
-REQUIRED = "書かれていません。必ず書いてください。"
+DOWNLOAD_NAME = "download"   # 保存先の指定が無いときに、アプリのフォルダに作る
+YTDLP_MISSING = ("yt-dlp.exe が見つかりません。ytdlp-server.exe と同じフォルダに置くか、"
+                 f"{FILE_NAME} の yt_dlp に場所を書いてください。")
 QUOTES = "パスは、一重引用符 ' で囲んで書いてください。"
 
 
@@ -70,7 +70,23 @@ def create_template(path: Path) -> bool:
             f.write(TEMPLATE)
     except FileExistsError:
         return False
+    except OSError as e:
+        msg = f"{path} を作れません: {e.strerror}。アプリを、書き込めるフォルダに置いてください。"
+        raise ConfigError(msg) from e
     return True
+
+
+def find_tool(name: str, app: Path) -> str:
+    """アプリのフォルダ、PATH の順に探す。無ければ空文字。
+
+    shutil.which は、Windows では作業中のフォルダを先に見るため使わない。
+    """
+    file = f"{name}.exe" if os.name == "nt" else name
+    for folder in (app, *os.environ.get("PATH", "").split(os.pathsep)):
+        found = Path(str(folder).strip('"')) / file
+        if found.is_absolute() and found.is_file():
+            return str(found)
+    return ""
 
 
 def _read(path: Path) -> dict:
@@ -90,7 +106,7 @@ def _path_problem(name: str, value: object) -> str:
     if not isinstance(value, str):
         return f"文字で書いてください。{QUOTES}"
     if not value:
-        return REQUIRED if name in ("yt_dlp", "download_dir") else ""
+        return ""
     if any(ord(c) < ord(" ") for c in value):   # 二重引用符で囲むと、\t などが別の文字に変わる
         return f"使えない文字が入っています。{QUOTES}"
     absolute = PureWindowsPath(value).is_absolute() if os.name == "nt" else Path(value).is_absolute()
@@ -119,13 +135,28 @@ def _problem(name: str, value: object) -> str:
 
 
 def load(path: Path) -> Config:
-    """読み込んで検査する。誤りがあれば、すべてをまとめて ConfigError にする。"""
+    """読み込んで検査し、空の項目を補う。誤りがあれば、すべてをまとめて ConfigError にする。
+
+    path のあるフォルダを、アプリのフォルダとして扱う。
+    """
+    app = path.parent
     values = {"yt_dlp": "", "download_dir": "", **_read(path)}
     problems = [f"{name}: {reason}" for name, value in values.items() if (reason := _problem(name, value))]
+    if values["yt_dlp"] == "":
+        values["yt_dlp"] = find_tool("yt-dlp", app)
+        if not values["yt_dlp"]:
+            problems.append(f"yt_dlp: {YTDLP_MISSING}")
+    if values["download_dir"] == "":
+        folder = app / DOWNLOAD_NAME
+        values["download_dir"] = str(folder)
+        try:
+            folder.mkdir(exist_ok=True)
+        except OSError as e:
+            problems.append(f"download_dir: {folder} を作れません: {e.strerror}")
     if problems:
         raise ConfigError("\n".join(problems))
     for name in ("ffmpeg", "deno"):
-        values[name] = values.get(name) or shutil.which(name) or ""
+        values[name] = values.get(name) or find_tool(name, app)
         if not values[name]:
             print(f"WARNING: {name} was not found")
     values["allowed_hosts"] = tuple(values.get("allowed_hosts", ()))

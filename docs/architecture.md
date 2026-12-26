@@ -79,7 +79,7 @@ Docker 版と同じコードを、1 つのプロセスのスレッドで動か�
 | Redis | `LocalStore`（SQLite のファイル） | Redis に公式の Windows 版が無いため |
 | worker のコンテナ | スレッド（`thread_backend.py`） | Docker が無いため |
 | `Xvfb` と Chromium | PC の Chrome か Edge（`windows_browser.py`） | 画面の無いブラウザは、サイトの人の確認に弾かれるため |
-| compose と `.env` | `config.toml`（`app_config.py`）。環境変数に変えてから、共用のコードを読み込む | 共用のコードに、設定の読み方を 2 つ持たせないため |
+| compose と `.env` | exe と同じフォルダの `config.toml`（`app_config.py`）。環境変数に変えてから、共用のコードを読み込む | 共用のコードに、設定の読み方を 2 つ持たせないため |
 
 - 入口は、通信相手が LAN 用の IPv4 アドレスか PC 自身のときだけ受け付ける。さらに `Host` が PC を指すことを確かめる。外部の名前の向き先を PC に変えたページからの操作は、`Origin` の確認だけでは防げないため。
 - yt-dlp とブラウザは、Windows のジョブオブジェクト（まとめて止められるプロセスの組）に入れて起動する。アプリが異常終了しても、孫のプロセスまで止まる。

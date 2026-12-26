@@ -7,11 +7,15 @@
 ## ADDED Requirements
 
 ### Requirement: 指定した実行ファイルの使用
-システムは、解析とダウンロードの両方で、設定ファイルに書かれた `yt-dlp.exe` だけを使わなければならない (MUST)。ffmpeg と deno のパスが書かれていれば、yt-dlp にそれを使わせなければならない (MUST)。
+システムは、解析とダウンロードの両方で、設定ファイルに書かれた `yt-dlp.exe` だけを使わなければならない (MUST)。書かれていなければ、exe と同じフォルダ、PATH の通った場所の順に探し、最初に見つかったものを使わなければならない (MUST)。ffmpeg と deno も同じ順に決め、見つかったものを yt-dlp に使わせなければならない (MUST)。
 
 #### Scenario: 別の yt-dlp が PATH にある
-- **WHEN** PATH の通った場所に別の yt-dlp がある状態で、ダウンロードする
+- **WHEN** 設定ファイルに yt-dlp のパスを書き、PATH の通った場所に別の yt-dlp がある状態で、ダウンロードする
 - **THEN** 設定ファイルに書かれたものが実行される
+
+#### Scenario: パスを書かない
+- **WHEN** 設定ファイルに yt-dlp のパスを書かず、exe と同じフォルダと PATH の通った場所の両方に yt-dlp がある
+- **THEN** exe と同じフォルダのものが実行される
 
 #### Scenario: 起動した後に yt-dlp が消える
 - **WHEN** 動作中に `yt-dlp.exe` を別の場所へ移し、ダウンロードを依頼する
