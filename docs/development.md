@@ -45,6 +45,7 @@
 | `browser/src/browser.py`        | Chromium の起動、画面の配信、入力                |
 | `browser/src/netscape.py`       | cookie の絞り込みと形式の変換                    |
 | `windows/src/windows_browser.py` | PC の Chrome・Edge の起動と停止。残りは `browser.py` を使う |
+| `windows/src/touch_to_mouse.py` | スマートフォンの指の操作を、マウスの操作へ直す   |
 | `windows/src/winjob.py`         | 子プロセスをまとめて止める仕組み（ジョブオブジェクト） |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
 | `windows/tools/build.py`        | exe と zip の作成、中身の検査                    |
@@ -96,6 +97,7 @@ npm run test:e2e
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
 | `test_licensing.py`                              | Windows 版に付けるライセンス文の収集と検査        |
+| `test_touch_to_mouse.py`                         | 指の操作からマウスの操作への変換（Windows 版）    |
 | `test_windows_login.py`                          | Windows 版のログイン。本物の Edge・Chrome を使い、Windows だけで動く |
 | `test_i18n.py`                                   | 画面の文に英語の対訳がそろっていること            |
 | `test_docs.py`                                   | 文書のリンク切れ                                  |

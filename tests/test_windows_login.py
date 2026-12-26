@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;height:4000px;background:#0a0">
 <input id="i" style="position:absolute;left:0;top:0;width:300px;height:100px">
-<script>fetch('/seen?webdriver=' + navigator.webdriver + '&ua=' + encodeURIComponent(navigator.userAgent));
+<script>onclick = (e) => fetch('/typed?v=click-' + e.pointerType);
+fetch('/seen?webdriver=' + navigator.webdriver + '&ua=' + encodeURIComponent(navigator.userAgent));
 onscroll = () => fetch('/typed?v=scrolled');
 i.oninput = () => fetch('/typed?v=' + encodeURIComponent(i.value));</script>"""
 
@@ -165,6 +166,9 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
                 await ws.send_str(json.dumps({"type": "touch", "phase": phase, "points": points}))
                 await asyncio.sleep(0.02)
             await self.until(lambda: "scrolled" in self.typed, "スクロールできない")
+        # タッチの無い PC でタッチが届くと、人の確認(Cloudflare)に受け付けられない
+        self.assertIn("click-mouse", self.typed)
+        self.assertNotIn("click-touch", self.typed)
         # 自動操作や、PC と食い違う端末とみなされると、サイトにログインを断られる
         self.assertEqual(self.seen["webdriver"], "false")
         self.assertIn("Windows NT", self.seen["ua"])

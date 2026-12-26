@@ -13,8 +13,10 @@ import socket
 import time
 import winreg
 from pathlib import Path
+from typing import Any
 
 from browser import ChromiumBrowser
+from touch_to_mouse import TouchToMouse
 from winjob import Job
 
 APP_PATHS = r"Software\Microsoft\Windows\CurrentVersion\App Paths"
@@ -115,6 +117,17 @@ class WindowsBrowser(ChromiumBrowser):
         super().__init__(mobile=False)
         self.job: Job | None = None
         self.port: int | None = None
+        self.touch = TouchToMouse()
+
+    async def handle_input(self, m: dict, client: Any) -> None:  # noqa: ANN401
+        if m.get("type") != "touch":
+            await super().handle_input(m, client)
+            return
+        for converted in self.touch.convert(m):
+            if converted["type"] == "wait":
+                await asyncio.sleep(converted["seconds"])
+            else:
+                await super().handle_input(converted, client)
 
     @staticmethod
     def _profile_root() -> str:
