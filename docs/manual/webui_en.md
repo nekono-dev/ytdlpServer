@@ -69,6 +69,15 @@ In the Sites tab, set the options, folder and file name for a site. They are use
 - Settings are saved on the server in `settings/sites.json`, so every device sees the same ones.
 - **They do not apply when you call the API directly**, for example from iOS Shortcuts.
 
+### Change the steps for a site (module)
+
+The “Module (JSON)” box holds steps that fix the URL or add options before they are passed to yt-dlp. The [format](download.md#モジュールを書く) (Japanese) is the same as in the API.
+
+- Bilibili starts with a standard module. It removes the display language (such as `/ja/`) from the URL and adds `User-Agent:yt-dlp`.
+- To go back to the standard module, clear the box or press “Restore the standard module”, then save. While you use the standard one, fixes to it in new versions apply automatically.
+- To turn off the standard steps too, enter `{"version": 1, "steps": []}`.
+- You can also change it for one download.
+
 ### Add or delete a site
 
 - Press “+ Add a site”, enter a name (letters, digits, `-` and `_`, up to 64) and its domains, then save.

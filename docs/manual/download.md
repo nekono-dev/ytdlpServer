@@ -22,6 +22,7 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 | savedir      | string | 保存先のサブディレクトリ（指定した場合、作成して保存する）。`.` と `..` は使えない（400 になる）                               |
 | namefield    | string | 保存ファイル名のテンプレート（例: `%(title)s-%(id)s`）                                                                       |
 | auth_profile | string | 使う cookie プロファイル名。省略すると URL のサイトから自動で選ぶ（[ログイン情報を指定する](#ログイン情報を指定する)） |
+| module       | string | サイトごとの処理を書いた JSON を base64 にしたもの。省略すると標準のモジュールを使う（[モジュールを書く](#モジュールを書く)） |
 
 `namefield` は yt-dlp の `%(key)s` 形式で指定する。拡張子は自動で付く。省略すると題名だけになる（画面から送るときは[規定値](webui.md#サイトごとに設定する)が使われる）。題名を取得できないときは、題名の代わりに動画の ID を使う。
 
@@ -73,6 +74,7 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 | `--extractor-args youtube:player_client=default,mweb` | YouTube で取得できる動画を増やす。`youtube:` に別の値を書いたときは、そこに足される。`player_client` を書いたときは付かない |
 | `--extractor-args youtubepot-bgutilhttp:base_url=…` | YouTube が求める確認用の情報（PO Token）を、付属のサービスから受け取る |
 | `--js-runtimes node` | YouTube の解析に使うプログラムを指定する |
+| `--add-headers User-Agent:yt-dlp` | Bilibili の動画と短縮 URL で付く（標準の[モジュール](#モジュールを書く)）。ブラウザを名乗ると Bilibili に拒まれるため |
 | `--cookies` | cookie を保存したサイト、または `auth_profile` を指定したときに付く |
 | `-o` | `savedir` と `namefield` から作った保存先 |
 | `--no-progress`、`-j`、`--flat-playlist` | 内部の処理のためのもの（後の 2 つは解析だけ）。保存される内容は変わらない |
@@ -83,6 +85,45 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 | --- | --- |
 | 動画とプレイリストの両方を指す（`watch?v=…&list=…`） | その動画だけ。`--yes-playlist` を付けると全部 |
 | プレイリストだけを指す（`playlist?list=…`） | 全部 |
+
+## モジュールを書く
+
+モジュールは、yt-dlp に渡す前に、サイトごとに URL を直したりオプションを足したりする処理を書いた JSON。Bilibili の標準のモジュールは次のとおり。
+
+```json
+{
+  "version": 1,
+  "steps": [
+    {"hosts": ["bilibili.com", "www.bilibili.com"], "path": "/{lang}/video/{rest+}", "set_path": "/video/{rest}"},
+    {"hosts": ["bilibili.com", "www.bilibili.com"], "path": "/video/{rest+}", "options": ["--add-headers", "User-Agent:yt-dlp"]},
+    {"hosts": ["b23.tv"], "path": "/{rest+}", "options": ["--add-headers", "User-Agent:yt-dlp"]}
+  ]
+}
+```
+
+`steps` を上から順に試し、`hosts` と `path` の両方に合ったものを行う。次の処理は、書き換えた後の URL で試す。
+
+| 項目       | 必須 | 内容 |
+| ---------- | ---- | ---- |
+| `hosts`    | ○    | 対象のホスト名（小文字）。完全に一致したものだけで、下位のドメインには合わない |
+| `path`     | ○    | 対象のパスの形。`{名前}` は `/` で区切った 1 つ分、`{名前+}` は残り全部（最後にだけ書ける）。名前は小文字の英字と `_` |
+| `set_path` |      | 書き換え後のパス。`path` の名前を `{名前}` で使える。ホスト名と `?` より後は変わらない |
+| `options`  |      | 足すオプション。名前と値を 1 語ずつ並べる。[使えるオプション](#使えるオプション)は `options` の項目と同じ |
+
+- `set_path` と `options` の、少なくとも一方が要る。
+- 同じオプションを依頼の `options` にも書いたときは、依頼のものを使う。
+- 送った URL に合った `options` は、解析で URL が変わった後の保存にも付く。
+- `module` を付けると、標準のモジュールは使わない。`"steps": []` なら何もしない。
+- 誤りがあると 400 が返り、何も実行されない。大きさは 16KB まで。
+- 指定した内容は、予約と、失敗したときの再試行にも使われる。
+- base64 は暗号化ではなく、内容はサーバの記録に残る。パスワードなどを書かない。
+
+`module.json` に書いて送る例:
+
+```sh
+curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/download" \
+  -d "{\"url\": \"https://www.bilibili.com/ja/video/BVXXXXXXXXXX\", \"module\": \"$(base64 < module.json | tr -d '\n')\"}"
+```
 
 ## ログイン情報を指定する
 

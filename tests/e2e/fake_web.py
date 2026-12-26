@@ -14,7 +14,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services/common"))
+
 import fake_server
+import site_modules
 from aiohttp import web
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,7 +59,20 @@ def bad_option(body: dict) -> str:
 
 
 def filled(s: dict) -> dict:
-    return {**s, **{k: s.get(k) or v for k, v in INITIAL.items()}}
+    standard = site_modules.STANDARD.get(s.get("name"))
+    return {**s, **{k: s.get(k) or v for k, v in INITIAL.items()},
+            "module": s.get("module") or standard, "standard_module": standard}
+
+
+def read_module(body: dict, name: str = "") -> str:
+    """送られたモジュールを、本物と同じ処理で読む。誤りなら理由を返す。"""
+    try:
+        module = site_modules.decode(body.pop("module", None))
+    except ValueError as e:
+        return str(e)
+    if module and module != site_modules.STANDARD.get(name):
+        body["module"] = module
+    return ""
 
 
 async def settings(_: web.Request) -> web.Response:
@@ -68,6 +84,8 @@ async def put_default(request: web.Request) -> web.Response:
     body = await request.json()
     if bad_option(body):
         return fail(f"Option {bad_option(body)} is not allowed.")
+    if reason := read_module(body):
+        return fail(reason)
     STATE["default"] = body
     return web.json_response({})
 
@@ -76,6 +94,10 @@ async def put_site(request: web.Request) -> web.Response:
     name, body = request.match_info["name"], await request.json()
     if bad_option(body):
         return fail(f"Option {bad_option(body)} is not allowed.")
+    if reason := read_module(body, name):
+        return fail(reason)
+    if name in STATE["sites"]:
+        STATE["sites"][name].pop("module", None)
     base = STATE["sites"].setdefault(name, {"name": name, "label": name, "preset": False, "start_url": None,
                                             "login": "missing", "updated_at": None})
     base.update(body)

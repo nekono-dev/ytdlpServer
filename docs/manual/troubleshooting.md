@@ -67,6 +67,20 @@ yt-dlp が対応していない URL・動画である可能性がある。しば
 
 保存先のドライブや共有フォルダ（NAS など）につながっているか、書き込めるかを確かめる。直した後、状況の画面で「再試行」を押す。詳しい理由は worker のログに `destination unavailable` として出る。
 
+## Bilibili で `HTTP Error 412` や `extracted extension ('html') is unusual` になる
+
+Bilibili は、接続元が名乗るソフトの名前（User-Agent）によって動画を断ることがある。また、yt-dlp は、画面の言語が入った URL（`/ja/video/…` など）を動画と見分けられない。標準の[モジュール](webui.md#サイトごとの処理モジュールを変える)が両方に対処するので、まず次を確かめる。
+
+- 画面の「サイト」→「Bilibili」の「モジュール（JSON）」が標準のままか。変えていたら「標準のモジュールに戻す」を押して保存する。
+- API で `module` を指定していないか。指定すると標準のものは使われない。
+- `options` に `User-Agent` を書いていないか。書くと、そちらが使われる。
+
+それでも 412 になるときは、Bilibili の判定が変わった可能性がある。モジュールの `User-Agent:yt-dlp` を別の名前に変えて試す。
+
+## `wrong --add-headers formatting` になる
+
+オプションの値を引用符で囲んでいる。`--add-headers User-Agent:yt-dlp` のように、囲まずに書く（[書き方の決まり](download.md#書き方の決まり)）。
+
 ## `この動画はご覧いただけません` になる（YouTube）
 
 もう一度リクエストする（yt-dlp の新版が自動で使われる）。改善しない場合は pot-provider を再起動する。

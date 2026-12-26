@@ -17,6 +17,7 @@ import file_names
 import intakes
 import job_status
 import probe
+import site_modules
 import site_settings
 import thumbnails
 import ytdlp_process
@@ -89,8 +90,16 @@ def parse_options(raw_options: object) -> list[str]:
     return options
 
 
+def parse_module(raw: object) -> dict | None:
+    """base64 にした JSON を読む。省略か空なら None (標準のモジュールを使う)。"""
+    try:
+        return site_modules.decode(raw)
+    except ValueError as e:
+        raise ParameterError(str(e)) from None
+
+
 def parse_request(
-        form: dict) -> tuple[str, list, str | None, str | None, str | None]:
+        form: dict) -> tuple[str, list, str | None, str | None, str | None, dict | None]:
     if not isinstance(form, dict):
         raise ParameterError
 
@@ -118,7 +127,7 @@ def parse_request(
         except ValueError as e:
             raise ParameterError(str(e)) from None
 
-    return url, options, savedir, namefield, auth_profile
+    return url, options, savedir, namefield, auth_profile, parse_module(form.get("module"))
 
 
 def parse_async(form: dict) -> bool:
@@ -133,10 +142,12 @@ def parse_setting(form: object) -> dict:
     """保存する設定を /download と同じ規則で検査し、保存する形 (空は空文字) に揃える。"""
     if not isinstance(form, dict):
         raise ParameterError
+    module = parse_module(form.get("module"))
     return {
         "options": " ".join(parse_options(form.get("options"))),
         "savedir": parse_savedir(form.get("savedir")) or "",
         "namefield": parse_namefield(form.get("namefield")) or "",
+        **({"module": module} if module else {}),
     }
 
 
@@ -145,10 +156,11 @@ def probe_jobs(
         options: list,
         savedir: str | None,
         namefield: str | None,
-        auth_profile: str | None = None) -> list[dict]:
+        auth_profile: str | None = None,
+        module: dict | None = None) -> list[dict]:
     try:
         return probe.probe_and_build_jobs(
-            url, options, savedir, namefield, auth_profile)
+            url, options, savedir, namefield, auth_profile, module=module)
     except RuntimeError as e:
         msg = str(e)
         print("ERROR: probe failed:", msg)
@@ -160,7 +172,8 @@ def add_request(
         options: list,
         savedir: str | None,
         namefield: str | None,
-        auth_profile: str | None = None) -> None:
+        auth_profile: str | None = None,
+        module: dict | None = None) -> None:
     key = f"{REQUESTS_PREFIX_BASE}"
     try:
         payload = json.dumps({
@@ -169,6 +182,7 @@ def add_request(
             "savedir": savedir,
             "namefield": namefield,
             "auth_profile": auth_profile,
+            "module": module,
             },
             ensure_ascii=False)
         redis_client.rpush(key, payload)
@@ -303,12 +317,13 @@ def handle_download(
         options: list,
         savedir: str | None,
         namefield: str | None,
-        auth_profile: str | None = None) -> tuple[dict, int]:
+        auth_profile: str | None = None,
+        module: dict | None = None) -> tuple[dict, int]:
     jobs: list[dict] = []
     profile, candidate = select_profile(url, auth_profile)
     try:
         require_valid_profile(auth_profile)
-        jobs = probe_jobs(url, options, savedir, namefield, profile)
+        jobs = probe_jobs(url, options, savedir, namefield, profile, module)
     except cookies.LoginRequiredError as e:
         # ログイン要求はサーバ不調ではないため、プロセス再起動は行わない
         return login_required_response(*login_reason(e, profile, candidate), url)
@@ -369,8 +384,10 @@ def probe_intake(
         # 許可リストの導入前に保存された予約が移ってくることがある
         check_url(url)
         check_options(options)
+        if req["module"] is not None:
+            site_modules.check(req["module"])
         require_valid_profile(req["auth_profile"])
-        jobs = probe_jobs(url, options, req["savedir"], req["namefield"], profile)
+        jobs = probe_jobs(url, options, req["savedir"], req["namefield"], profile, req["module"])
     except cookies.LoginRequiredError as e:
         name, _ = login_reason(e, profile, candidate)
         return str(e), "login_required", name
@@ -394,7 +411,7 @@ def endpoint() -> tuple[dict, int]:
     # endpoint main flow
     form = request.json
     try:
-        url, options, savedir, namefield, auth_profile = parse_request(form)
+        url, options, savedir, namefield, auth_profile, module = parse_request(form)
         is_async = parse_async(form)
     except ParameterError as e:
         print("Error: Invalid request requested:", e.message)
@@ -409,27 +426,27 @@ def endpoint() -> tuple[dict, int]:
         try:
             intake_id = intakes.add(redis_client, {
                 "url": url, "options": options, "savedir": savedir,
-                "namefield": namefield, "auth_profile": auth_profile})
+                "namefield": namefield, "auth_profile": auth_profile, "module": module})
         except Exception as e:
             print("ERROR: failed to record intake:", e)
             return jsonify({"message": "Internal server error."}), 500
         EXECUTOR.submit(run_intake, intake_id)
         return jsonify({"message": "Request accepted.", "id": intake_id}), 202
 
-    return handle_download(url, options, savedir, namefield, auth_profile)
+    return handle_download(url, options, savedir, namefield, auth_profile, module)
 
 
 @app.route("/schedule", methods=["POST"])
 def schedule_endpoint() -> tuple[dict, int]:
     form = request.json
     try:
-        url, options, savedir, namefield, auth_profile = parse_request(form)
+        url, options, savedir, namefield, auth_profile, module = parse_request(form)
     except ParameterError as e:
         print("Error: Invalid scheduled request:", e.message)
         return jsonify({"message": e.message}), 400
 
     try:
-        add_request(url, options, savedir, namefield, auth_profile)
+        add_request(url, options, savedir, namefield, auth_profile, module)
     except Exception:
         return jsonify({"message": "Internal server error."}), 500
 
@@ -457,9 +474,10 @@ def get_scheduled_requests() -> tuple[dict, int]:
             print("WARNING: failed to parse stored request; skipping", entry)
             continue
 
-        # Exclude `options` from API response
+        # Exclude `options` and `module` from API response
         if isinstance(req, dict):
             req.pop("options", None)
+            req.pop("module", None)
             results.append(req)
 
     return jsonify(results), 200
@@ -544,9 +562,11 @@ def download_scheduled() -> tuple[dict, int]:
                 # 許可リストの導入前に保存された予約が残っていることがある
                 check_url(req.get("url"))
                 check_options(req.get("options") or [])
+                if req.get("module") is not None:
+                    site_modules.check(req["module"])
                 msg, code = handle_download(
                     req.get("url"), req.get("options") or [], req.get("savedir"),
-                    req.get("namefield"), req.get("auth_profile"))
+                    req.get("namefield"), req.get("auth_profile"), req.get("module"))
             except Exception as e:
                 print("WARNING: Failed to process scheduled request:", e)
                 msg, code = None, 500

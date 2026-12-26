@@ -39,6 +39,8 @@ def add(target: Redis | Pipeline, request: dict) -> str:
         "savedir": request.get("savedir") or "",
         "namefield": request.get("namefield") or "",
         "auth_profile": request.get("auth_profile") or "",
+        # 空なら指定なし。実行するときの標準のモジュールを使う
+        "module": json.dumps(request["module"], ensure_ascii=False) if request.get("module") else "",
         "created_at": str(time.time()),
         "error": "", "error_code": "", "login_profile": "",
     })
@@ -56,6 +58,7 @@ def load(client: Redis, intake_id: str) -> dict | None:
         "savedir": data["savedir"] or None,
         "namefield": data["namefield"] or None,
         "auth_profile": data["auth_profile"] or None,
+        "module": json.loads(data.get("module") or "null"),  # 前の版の記録には無い
         "created_at": float(data["created_at"]),
     }
 

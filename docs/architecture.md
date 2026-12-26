@@ -46,6 +46,8 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 | `cookies.py`        | cookie プロファイルの保存・選択・状態の判定                          | api・worker・browser |
 | `presets.json`      | 最初から選べるサイトの定義                                           | 同上                |
 | `ytdlp_options.py`  | 使えるオプションの一覧（許可リスト）と検査、YouTube 向けの既定オプションの補完 | api・worker         |
+| `site_modules.py`   | サイトごとの処理（モジュール）の検査と、URL・オプションへの適用      | api・worker         |
+| `site_modules.json` | 標準のモジュール。サイトの名前ごとに置く                             | 同上                |
 | `store.py`          | キューと記録の保存先への接続。`redis://` なら Redis                  | api・worker・dispatcher |
 | `local_store.py`    | Redis と同じ操作で、PC の中のファイル（SQLite）へ保存する。Windows 版が使う | Windows 版 |
 | `ytdlp_process.py`  | yt-dlp のコマンドの組み立てと、起動・停止                            | api・worker         |
@@ -66,6 +68,8 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 - 行き先の名前は、起動時に固定せず引き直す。api や browser だけを作り直しても、web の再起動は要らない。
 
 画面は、組み立ての工程が無い素の HTML・CSS・JavaScript（[services/web/src](../services/web/src)）。サイトの設定は画面が URL に当てはめ、`/download` の項目に入れて送る。api が自動で当てはめないのは、送る前に内容を見せるためと、API を直接呼ぶ人の結果を変えないため。
+
+サイト固有の事情（URL の書き方や、名乗る User-Agent）は、コードに書かず、JSON の[モジュール](manual/download.md#モジュールを書く)に置く。標準のモジュールだけは、API を直接呼んだときにも使う。api の解析と worker の実行の直前に適用し、記録には送られた URL を残す。依頼で指定されたモジュールは予約とジョブの記録に持たせ、指定が無ければ、実行するときの標準を使う。処理の種類を増やすときは、`site_modules.py` の `ACTIONS` に検査と適用の組を足す。
 
 画面は、端末にアプリとしてインストールできる（PWA）。名前とアイコンは `manifest.json` で示す。Service Worker（ページの裏で通信を代行し、画面を端末に保存する仕組み）は置かない。サーバにつながらないと使えない画面なので利点が小さく、古い画面が残ることや、Cloudflare Access の認証画面へ正しく移れないことの元になるため。
 
@@ -232,6 +236,7 @@ compose は Redis の保存先を指定していない。コンテナを作り�
 - dispatcher に Docker のソケットを直接渡さず、docker-proxy で操作の種類を絞る。ただし、コンテナを作る操作は許しているため、dispatcher が乗っ取られた場合にホストを守る仕組みではない。
 - 利用者が指定できる yt-dlp のオプションは、許可リストに載せたものだけにする。コマンドの実行、パスの指定、サーバ内のファイルや認証情報の読み取りにつながるものは載せない。
   - 使えないものを並べる方式にしないのは、yt-dlp が自動で更新され、危険なオプションが後から増えても気づけないため。
+  - モジュールで足すオプションにも、同じ一覧を使う。モジュールでは、ホスト名を変えられず、正規表現も書けない（処理が終わらない書き方で止められるのを防ぐため）。
   - `-` で始まる URL も、yt-dlp がオプションとして読むため拒否する。
   - api は受け付け時と予約の実行時に、worker は実行の直前に検査する。古い版で積まれたジョブも防ぐため。
 

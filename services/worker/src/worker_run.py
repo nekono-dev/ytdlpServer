@@ -13,6 +13,7 @@ import redis
 import cookies
 import file_names
 import jobs
+import site_modules
 import ytdlp_process
 from download import (
     DESTINATION_UNAVAILABLE,
@@ -20,7 +21,7 @@ from download import (
     output_target,
     run_yt_dlp,
 )
-from ytdlp_options import InvalidOptionsError, check_options, check_url
+from ytdlp_options import check_options, check_url
 
 REDIS_TTL = int(os.environ.get("REDIS_TTL", str(30 * 24 * 60 * 60)))
 RETRY_COUNT = int(os.environ.get("RETRY_COUNT", "5"))
@@ -62,6 +63,8 @@ def _load_job_from_hash(key: str) -> dict[str, Any]:
         "savedir": data.get("savedir", ""),
         "filename": data.get("filename", ""),
         "auth_profile": data.get("auth_profile", ""),
+        "module": json.loads(data.get("module") or "null"),  # 前の版の記録には無い
+        "module_url": data.get("module_url", ""),
         "output_name": data.get("output_name", ""),
         "id": key.split(":")[-1],
     }
@@ -166,7 +169,9 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         # API でも検査しているが、許可リストの導入前に積まれたジョブが残っていることがある
         check_url(job.get("url"))
         check_options(job.get("options") or [])
-    except InvalidOptionsError as e:
+        if job.get("module") is not None:
+            site_modules.check(job["module"])
+    except ValueError as e:
         print("ERROR:", e)
         record_failure(key, job.get("auth_profile"), str(e), job.get("url"))
         return 0

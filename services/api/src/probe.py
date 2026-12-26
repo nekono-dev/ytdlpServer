@@ -7,6 +7,7 @@ import unicodedata
 import uuid
 
 import cookies
+import site_modules
 import ytdlp_process
 from thumbnails import pick_url
 
@@ -54,21 +55,24 @@ def probe_and_build_jobs(
         options: list,
         savedir: str | None,
         namefield: str | None,
-        auth_profile: str | None = None) -> list[dict]:
+        auth_profile: str | None = None,
+        module: dict | None = None) -> list[dict]:
     """Probe the `url` with yt_dlp and return a list of job records suitable for Redis.
 
     The function does NOT push to Redis; it only returns job dicts of the form:
     {"url": <target_url>, "options": <options>, "savedir": <savedir>}.
     `auth_profile` を指定すると cookie を使って probe し、ジョブにも引き継ぐ。
+    `module` はサイトごとの処理。None なら標準のものを使い、ジョブには持たせない。
     ログイン要求(cookie 未指定/失効)は cookies.LoginRequiredError を送出する。
     """
+    target, module_options = site_modules.apply(url, module)
     with cookies.cookie_file(auth_profile) as cookie_path:
         cookie_opts = ["--cookies", cookie_path] if cookie_path else []
         # 動画と再生リストの両方を指す URL では、その動画だけにする。リストだけを指す URL には影響しない。
         # yt-dlp は後の指定を優先するため、利用者の --yes-playlist で打ち消せるよう、前に置く
         cmd = ytdlp_process.command(
             ["-j", "--no-progress", "--flat-playlist", "--no-playlist", *cookie_opts],
-            options or [], [url])
+            [*module_options, *(options or [])], [target])
 
         try:
             out = ytdlp_process.run(cmd)
@@ -113,6 +117,11 @@ def probe_and_build_jobs(
         job: dict = {"options": options, "savedir": savedir}
         if auth_profile:
             job["auth_profile"] = auth_profile
+        if module is not None:
+            job["module"] = module
+        if module_options:
+            # 解析で URL が変わると、保存のときに処理の対象から外れることがある。送られた URL でも判定できるようにする
+            job["module_url"] = url
 
         thumbnail = pick_url(entry)
         if thumbnail:

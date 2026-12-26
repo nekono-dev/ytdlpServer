@@ -8,7 +8,7 @@
 | -------- | --------------------- | ---------------------------------------------------------------------- |
 | POST     | `/download`           | URL を解析し、動画ごとのジョブを積む                                   |
 | POST     | `/schedule`           | 要求を保存だけする                                                     |
-| GET      | `/schedule`           | 保存した要求の一覧（`options` は含まない）                             |
+| GET      | `/schedule`           | 保存した要求の一覧（`options` と `module` は含まない）                             |
 | POST     | `/download/scheduled` | 保存した要求を実行する。`count` に件数か `"all"`（省略時は全件）。本文は省略できない（全件なら `{}`） |
 | POST     | `/download/retry`     | 失敗したジョブを再試行の対象に戻す。`ids` で対象を絞れる（本文は省略可） |
 | GET      | `/jobs`               | [状況の一覧](#状況の一覧)                                              |
@@ -124,9 +124,10 @@ curl -H "Content-Type: application/json" -X PUT "http://<IPアドレス>:5000/se
 - `options`・`savedir`・`namefield` は `/download` と同じ規則で検査する。`domains` は 1 つ以上のホスト名（`https://` などは付けない）。合わなければ 400 と理由を返し、前の設定を残す。
 - 名前は英数字・`-`・`_` で 64 文字まで。cookie のプロファイルと同じ名前なら、同じサイトとして 1 件にまとまる。
 - `/settings/default` には `domains` が無い。
+- `module` は、[モジュール](download.md#モジュールを書く)の JSON を base64 にしたもの。省略するか空なら、標準のモジュールになる。
 - 最初からあるサイトの DELETE は 400、設定が無いサイトの DELETE は 404 になる。cookie は消えない。
 - 空の項目は、[規定値](webui.md#サイトごとに設定する)で埋めて返す。
-- `GET /settings` は `initial`（規定値）・`default`・`sites` を返す。`sites` の 1 件は、上の項目のほかに、`name`・`label`（表示名）・`preset`（最初からあるか）・`login`（`valid` / `expired` / `missing`）・`updated_at`（cookie を保存した時刻）・`start_url`（ログインを始める URL。無ければ `null`）を含む。
+- `GET /settings` は `initial`（規定値）・`default`・`sites` を返す。`sites` の 1 件は、上の項目のほかに、`name`・`label`（表示名）・`preset`（最初からあるか）・`login`（`valid` / `expired` / `missing`）・`updated_at`（cookie を保存した時刻）・`start_url`（ログインを始める URL。無ければ `null`）・`standard_module`（標準のモジュール。無ければ `null`）を含む。`module` は base64 ではなく JSON のまま返し、保存したものが無ければ標準のもの、それも無ければ `null` になる。
 
 ## ログインが必要な場合の応答（401）
 

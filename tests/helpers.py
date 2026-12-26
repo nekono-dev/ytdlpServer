@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "api_app", "probe", "worker_run", "download", "login_app", "cookies", "session", "browser", "netscape",
-    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "ytdlp_process", "store", "file_names", "files",
+    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "site_modules", "ytdlp_process", "store", "file_names", "files",
     "intakes", "job_status", "site_settings", "thumbnails")
 
 

@@ -1,6 +1,7 @@
 """操作画面のための API: サイトの設定、解析を待たない受け付け、状況の一覧。"""
 from __future__ import annotations
 
+import base64
 import io
 import json
 import tempfile
@@ -14,6 +15,13 @@ from PIL import Image
 
 JOB = {"id": "a-1", "url": "https://x.example/1", "options": [], "filename": "題名", "savedir": None}
 NICO = "https://www.nicovideo.jp/watch/sm9"
+BILI = "https://www.bilibili.com/ja/video/BV1/"
+MODULE = {"version": 1, "steps": [{"hosts": ["www.bilibili.com"], "path": "/ja/{rest+}", "set_path": "/my/{rest}",
+                                   "options": ["--no-mtime"]}]}
+
+
+def pack(module: object) -> str:
+    return base64.b64encode(json.dumps(module).encode()).decode()
 
 
 class HeldExecutor:
@@ -59,7 +67,7 @@ class SettingsTest(Base):
     def test_initial_list_has_presets_and_initial_settings(self) -> None:
         r = self.client.get("/settings")
         initial = {"options": "--format bv*+ba/best --merge-output-format mp4", "savedir": "", "namefield": "%(title)s [%(id)s]"}
-        self.assertEqual((r.json["initial"], r.json["default"]), (initial, initial))
+        self.assertEqual((r.json["initial"], r.json["default"]), (initial, {**initial, "module": None}))
         root = Path(__file__).resolve().parent.parent
         for other in ("tests/e2e/fake_web.py", "services/windows/src/login_check.py"):
             self.assertIn(f"INITIAL = {json.dumps(initial)}\n", (root / other).read_text(encoding="utf-8"),
@@ -67,7 +75,8 @@ class SettingsTest(Base):
         self.assertEqual(self.client.put("/settings/default", json=initial).status_code, 200, "そのまま保存できる")
         self.assertEqual([s["name"] for s in r.json["sites"]], ["youtube", "niconico", "instagram", "x", "bilibili"])
         self.assertEqual(self.site("niconico"), {
-            "name": "niconico", "label": "ニコニコ", "domains": ["nicovideo.jp", "nico.ms"], **initial, "preset": True, "login": "missing", "updated_at": None,
+            "name": "niconico", "label": "ニコニコ", "domains": ["nicovideo.jp", "nico.ms"], **initial, "module": None, "standard_module": None,
+            "preset": True, "login": "missing", "updated_at": None,
             "start_url": "https://account.nicovideo.jp/login"})
 
     def test_saved_settings_survive_restart(self) -> None:
@@ -84,6 +93,27 @@ class SettingsTest(Base):
         self.assertEqual((s["preset"], s["login"], s["start_url"]), (False, "missing", None))
         self.assertEqual(self.client.get("/settings").json["default"]["options"], "--no-mtime")
         self.assertTrue(is_private(saved / "sites.json"))
+
+    def test_module_setting(self) -> None:
+        standard = self.m.site_modules.STANDARD["bilibili"]
+        path = self.m.site_settings.SETTINGS_DIR / "sites.json"
+        body = {"domains": ["bilibili.com"], "options": "-f best"}
+        self.assertEqual((self.site("bilibili")["module"], self.site("bilibili")["standard_module"]), (standard, standard))
+        self.assertIn("User-Agent:yt-dlp", json.dumps(self.site("bilibili")["module"]))
+        # 前の版で保存した設定には module が無い
+        path.write_text(json.dumps({"sites": {"bilibili": body}}))
+        self.assertEqual((self.site("bilibili")["module"], self.site("bilibili")["options"]), (standard, "-f best"))
+        for module in (MODULE, {"version": 1, "steps": []}):
+            self.assertEqual(self.client.put("/settings/sites/bilibili", json={**body, "module": pack(module)}).status_code, 200)
+            self.assertEqual((self.site("bilibili")["module"], self.site("bilibili")["standard_module"]), (module, standard))
+        r = self.client.put("/settings/sites/bilibili", json={**body, "module": pack({"version": 9})})
+        self.assertEqual((r.status_code, self.site("bilibili")["module"]), (400, {"version": 1, "steps": []}), "前の設定を残す")
+        for raw in (pack(standard), ""):
+            self.client.put("/settings/sites/bilibili", json={**body, "module": raw})
+            self.assertNotIn("module", json.loads(path.read_text())["sites"]["bilibili"], "標準の写しを残さない")
+            self.assertEqual(self.site("bilibili")["module"], standard)
+        self.client.put("/settings/default", json={"module": pack(MODULE)})
+        self.assertEqual(self.client.get("/settings").json["default"]["module"], MODULE)
 
     def test_same_name_is_merged_and_cookie_is_hidden(self) -> None:
         self.m.cookies.add_history("nico", "https://nico.example/", ["nico.example"])
@@ -223,7 +253,7 @@ class IntakeTest(Base):
             self.client.post("/schedule", json={"url": url, "savedir": "s"})
         self.redis.rpush("ytdlp:requests", "broken")
 
-        def probe(url: str, *_a: object) -> list[dict]:
+        def probe(url: str, *_a: object, **_kw: object) -> list[dict]:
             if url == NICO:
                 raise self.m.cookies.LoginRequiredError("login required")
             return [{**JOB, "id": url[-1]}]
@@ -246,6 +276,68 @@ class IntakeTest(Base):
             self.held.run()
             probe.assert_not_called()
         self.assertEqual(self.jobs()[0]["error"], "Option --exec is not allowed.")
+
+
+class ModuleTest(Base):
+    """依頼のモジュールが、どの経路でも解析とジョブに引き継がれる。"""
+
+    def commands(self, body: dict, path: str) -> tuple[list[list[str]], list[dict]]:
+        """送って解析まで進め、実行した yt-dlp のコマンドと、積まれたジョブを返す。"""
+        self.redis.delete("ytdlp:queue")
+        done = json.dumps({"id": "BV1", "title": "t", "webpage_url": body["url"]})
+        with mock.patch("ytdlp_process.run", return_value=done) as run:
+            r = self.client.post(path, json=body)
+            self.assertIn(r.status_code, (200, 202), r.text)
+            if path == "/schedule":
+                self.assertNotIn("module", self.client.get("/schedule").json[0])
+                r = self.client.post("/download/scheduled", json={"async": body.get("async", False)})
+                self.assertIn(r.status_code, (200, 202), r.text)
+            self.held.run()
+        return [c.args[0] for c in run.call_args_list], [json.loads(j) for j in self.redis.lists["ytdlp:queue"]]
+
+    def test_every_route_uses_the_module(self) -> None:
+        for path in ("/download", "/schedule"):
+            for is_async in (False, True):
+                body = {"url": BILI, "options": "--add-headers User-Agent:mine", "async": is_async}
+                with self.subTest(path=path, is_async=is_async):
+                    (cmd,), (job,) = self.commands(body, path)
+                    self.assertEqual(cmd[-1], "https://www.bilibili.com/video/BV1/")
+                    self.assertLess(cmd.index("User-Agent:yt-dlp"), cmd.index("User-Agent:mine"), "利用者の指定が後")
+                    self.assertNotIn("module", job, "標準は、実行のときのものを使う")
+                    (cmd,), (job,) = self.commands({**body, "module": pack(MODULE)}, path)
+                    self.assertEqual(cmd[-1], "https://www.bilibili.com/my/video/BV1/")
+                    self.assertIn("--no-mtime", cmd)
+                    self.assertNotIn("User-Agent:yt-dlp", cmd)
+                    self.assertEqual((job["module"], job["module_url"]), (MODULE, BILI))
+
+    def test_failed_intake_is_retried_with_the_module(self) -> None:
+        with self.probe(side_effect=RuntimeError("boom")):
+            self.client.post("/download", json={"url": BILI, "module": pack(MODULE), "async": True})
+            self.held.run()
+        self.assertEqual(self.jobs()[0]["status"], "failed")
+        with self.probe(return_value=[JOB]) as probe:
+            self.client.post("/download/retry", json={"ids": [self.jobs()[0]["id"]]})
+            self.held.run()
+        self.assertEqual(probe.call_args.kwargs, {"module": MODULE})
+
+    def test_record_of_older_version_uses_standard(self) -> None:
+        self.redis.hset("ytdlp:intakes:old", mapping={
+            "status": "failed", "url": BILI, "options": "[]", "savedir": "", "namefield": "", "auth_profile": "",
+            "created_at": "1"})
+        self.assertIsNone(self.m.intakes.load(self.redis, "old")["module"])
+
+    def test_invalid_module_is_rejected(self) -> None:
+        bad = {"version": 1, "steps": [{"hosts": ["a.example"], "path": "/{rest+}", "options": ["--exec", "id"]}]}
+        with mock.patch("ytdlp_process.run") as run:
+            for path in ("/download", "/schedule"):
+                for raw in ("***", 1, pack(bad)):
+                    r = self.client.post(path, json={"url": BILI, "module": raw})
+                    self.assertEqual(r.status_code, 400, (path, raw))
+            self.assertEqual(self.redis.lists, {})
+            self.redis.rpush("ytdlp:requests", json.dumps({"url": BILI, "options": [], "module": bad}))
+            r = self.client.post("/download/scheduled", json={})
+        run.assert_not_called()
+        self.assertEqual((r.json["count"], r.json["failed"]), ("0", "1"))
 
 
 class JobsTest(Base):

@@ -9,6 +9,9 @@ const REASONS = [
   [/Option (\S+) is written in an unsupported form/, "{0} は、値との間を空白で区切って書いてください。"],
   [/does not belong to any option/, "オプションに余分な語があります。値に空白は使えません。"],
   [/Domain '(.*)' is not a host name/, "「{0}」はドメインの形ではありません。example.com のように書いてください。"],
+  [/module step (\d+): (.*)/, "モジュールの {0} 番目に誤りがあります: {1}"],
+  [/module is not valid JSON \(line (\d+)\)/, "モジュールの {0} 行目付近が、JSON の形になっていません。"],
+  [/module (?:must|has|version|steps|is)\b.*/, "モジュールに誤りがあります: {0}"],
   [/job is not finished/, "もう一度実行されているため、消せませんでした。"],
   [/savedir must not be only dots/, "保存先に、点だけの名前は使えません。"],
   [/savedir must not be/, "保存先に「.」と「..」は使えません。"],
@@ -16,7 +19,7 @@ const REASONS = [
 function translate(message) {
   for (const [pattern, text] of REASONS) {
     const hit = message.match(pattern);
-    if (hit) return t(text, hit[1]);
+    if (hit) return t(text, ...(hit.length > 1 ? hit.slice(1) : hit));
   }
   return t(message);
 }
