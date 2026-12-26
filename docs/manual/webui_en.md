@@ -133,6 +133,13 @@ Only one login can run at a time. It ends automatically after 900 seconds (chang
 - Saving again overwrites them. After you save, stop, or run out of time, the browser on the server and its history are discarded.
 - The web UI has no authentication. Use it only inside your LAN. When you use it from outside, always restrict who can connect with Cloudflare Access ([Access from outside](cloudflare.md), Japanese).
 
+## Swipe between tabs
+
+On a phone, swipe left to go to the next tab and right to go to the previous one. The order is Download, Status, Sites.
+
+- On a done or failed row, swiping left removes its record instead. To go from Status to Sites, swipe on the heading or an empty area, or press the tab at the bottom.
+- Swiping does not switch tabs while a panel or a site's settings is open, or on a wide screen where the tabs are listed on the left.
+
 ## Go back or cancel
 
 - Swipe down on a panel that opened from the bottom to discard the changes and close it.
@@ -152,4 +159,4 @@ Add the web UI to your device to open it from its own icon, without the address 
 - It does not work offline or when the server cannot be reached.
 - If it says “Your session has expired”, press “Reload” and log in again.
 - If you had already added it to an iPhone home screen, remove it and add it again to get the new icon.
-- If you stay in Safari on an iPhone, a right swipe from the left edge also triggers Safari's own back gesture, and the page appears to move twice. This does not happen when you open it from the home screen.
+- If you stay in Safari on an iPhone, a right swipe from the left edge also triggers Safari's own back gesture, so the page may appear to move twice or go back to the page you viewed before. This does not happen when you open it from the home screen.

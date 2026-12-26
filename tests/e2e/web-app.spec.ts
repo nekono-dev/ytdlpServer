@@ -38,6 +38,13 @@ const swipe = (page: Page, selector: string, dx: number, dy: number, step = 40) 
     await new Promise((f) => setTimeout(f, 350))
   }, [dx, dy, step])
 
+const wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
+/** タブを開く。開いた直後の描き直しで、触れている行が消えないよう、読み終わるのを待つ。 */
+const show = async (page: Page, v: string) => {
+  await Promise.all([page.waitForResponse("**/jobs"), tab(page, v)])
+  await wait(100)
+}
+
 test.describe("送信", () => {
   test("合うサイトの設定を示し、その内容で送る", async ({ page, request }) => {
     await page.goto("/")
@@ -246,12 +253,6 @@ test.describe("記録の削除", () => {
   const row = (title: string) => `[data-live=status] .row[data-id^="${title}"]`
   const count = (page: Page, v: string) => page.locator(`[data-a=filter][data-v=${v}]`)
   const deleted = async (request: APIRequestContext) => (await state(request)).requests
-  const wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
-  /** タブを開く。開いた直後の描き直しで、触れている行が消えないよう、読み終わるのを待つ。 */
-  const show = async (page: Page, v: string) => {
-    await Promise.all([page.waitForResponse("**/jobs"), tab(page, v)])
-    await wait(100)
-  }
   const start = async (page: Page) => {
     await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
     await show(page, "jobs")
@@ -265,6 +266,7 @@ test.describe("記録の削除", () => {
     await swipe(page, row("失敗/1"), -200, 10)
     await expect(page.locator(row("失敗/1"))).toHaveCount(0)
     await expect(count(page, "failed")).toHaveText("失敗 0")
+    await expect(page.locator("#main h1")).toHaveText("状況")
     await expect(page.locator("#nav i")).toHaveCount(0)
     await expect(act(page, "retry", "")).toHaveCount(0)
     // 一覧を読み直しても、隠したままにする
@@ -281,13 +283,19 @@ test.describe("記録の削除", () => {
     await expect(page.locator("[data-live=recent] .row")).toHaveCount(2)
   })
 
-  test("足りない動き・縦の動き・右への動き・終わっていない行では消えない", async ({ page }) => {
+  test("足りない動き・縦の動きでは消えず、右への動き・終わっていない行ではタブが移るだけ", async ({ page, request }) => {
     await swipe(page, row("完了1"), -55, 0, 80)
     expect(await page.locator(row("完了1")).evaluate((e: HTMLElement) => e.style.transform)).toBe("")
     await swipe(page, row("完了1"), -30, 200)
+    await expect(page.locator("#main h1")).toHaveText("状況")
     await swipe(page, row("完了1"), 200, 0)
+    await expect(page.locator("#main h1")).toHaveText("ダウンロード")
+    await show(page, "jobs")
     await swipe(page, row("実行中"), -200, 0)
+    await expect(page.locator("#main h1")).toHaveText("サイト")
+    await show(page, "jobs")
     await expect(page.locator("[data-live=status] .row")).toHaveCount(4)
+    expect(await deleted(request)).toEqual([])
     await expect(page.locator("#notice")).toBeHidden()
   })
 
@@ -652,6 +660,171 @@ test.describe("スワイプと戻る操作", () => {
     await page.goBack()
     await expect(page.locator("#main h1")).toHaveText("サイト")
     await expect(page.locator('#main [data-v="mine"]')).toHaveCount(1)
+  })
+})
+
+test.describe("タブのスワイプ", () => {
+  const title = (page: Page) => page.locator("#main h1")
+  const jobs = [
+    { status: "in_progress", title: "実行中", url: "https://x.com/1" },
+    { status: "completed", title: "完了1", url: "https://youtu.be/2" },
+  ]
+  const start = async (page: Page) => {
+    await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
+    await expect(title(page)).toHaveText("ダウンロード")
+    await wait(100)  // 開いた直後の描き直しで、触れている要素が消えないようにする
+  }
+  /** 指を触れて dx だけ動かし、離さずにおく。続きは lift で離す。 */
+  const hold = (page: Page, selector: string, dx: number) =>
+    page.locator(selector).first().evaluate((e, dx) => {
+      const r = e.getBoundingClientRect()
+      const fire = (type: string, d: number) => {
+        const t = new Touch({ identifier: 1, target: e, clientX: r.left + 60 + d, clientY: r.top + 10 })
+        e.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }))
+      }
+      fire("touchstart", 0); fire("touchmove", dx / 2); fire("touchmove", dx)
+      ;(window as any).lift = () => fire("touchend", dx)
+    }, dx)
+  const lift = (page: Page) => page.evaluate(() => (window as any).lift())
+  const offset = (page: Page) => page.locator("#main").evaluate((e: HTMLElement) => e.style.transform)
+
+  test("左右のスワイプで隣へ移り、両端から先へは動かない", async ({ page }) => {
+    await start(page)
+    await page.locator("#url").fill("https://youtu.be/a")
+    await swipe(page, "#main h1", 200, 0)
+    await expect(title(page)).toHaveText("ダウンロード")
+    await swipe(page, "#main h1", -200, 10)
+    await expect(title(page)).toHaveText("状況")
+    await expect(page.locator("#nav [aria-current=page]")).toHaveText("状況")
+    await swipe(page, "#main h1", -200, 0)
+    await expect(title(page)).toHaveText("サイト")
+    await hold(page, "#main h1", -200)
+    expect(await offset(page)).toBe("")
+    await lift(page)
+    await expect(title(page)).toHaveText("サイト")
+    // 一覧の行の上でも移り、行は押したことにならない
+    await swipe(page, "#main [data-a=edit]", 200, 0)
+    await expect(title(page)).toHaveText("状況")
+    await swipe(page, "#main h1", 200, 0)
+    await expect(page.locator("#url")).toHaveValue("https://youtu.be/a")
+  })
+
+  test("すばやく払うと短くても移り、足りない動きと縦の動きでは移らない", async ({ page }) => {
+    await start(page)
+    await swipe(page, "#main h1", -80, 0, 60)
+    expect(await offset(page)).toBe("")
+    await swipe(page, "#main h1", -30, 200)
+    await expect(title(page)).toHaveText("ダウンロード")
+    await expect(page.locator("#under")).toBeHidden()
+    await swipe(page, "#main h1", -80, 0, 8)
+    await expect(title(page)).toHaveText("状況")
+  })
+
+  test("移った先は、先頭から表示する", async ({ page, request }) => {
+    await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "completed", title: `完了${i}`, url: "https://youtu.be/2" })) })
+    await start(page)
+    await show(page, "jobs")
+    await page.locator("#main").evaluate((e) => { e.scrollTop = 400 })
+    await swipe(page, "[data-live=status] .row >> nth=8", 200, 0)
+    await expect(title(page)).toHaveText("ダウンロード")
+    expect(await page.locator("#main").evaluate((e) => e.scrollTop)).toBe(0)
+  })
+
+  test("入力中の欄では移らない", async ({ page }) => {
+    await start(page)
+    await page.locator("#url").fill("https://youtu.be/a")
+    await swipe(page, "#url", -200, 0)
+    await expect(title(page)).toHaveText("ダウンロード")
+    await expect(page.locator("#url")).toBeFocused()
+  })
+
+  test("動かしている間は後ろに移る先を示し、描き直さない", async ({ page, request }) => {
+    await setState(request, { jobs })
+    await start(page)
+    await hold(page, "#main h1", -100)
+    expect(await offset(page)).toBe("translateX(-100px)")
+    await expect(page.locator("#under h1")).toHaveText("状況")
+    await setState(request, { jobs: [{ status: "completed", title: "増えた", url: "https://youtu.be/4" }] })
+    await page.waitForResponse("**/jobs")
+    await page.waitForResponse("**/jobs")
+    await expect(page.locator("#main [data-live=recent]")).not.toContainText("増えた")
+    await lift(page)
+    await expect(page.locator("#under")).toBeHidden()
+    await expect(page.locator("#under *")).toHaveCount(0)
+    expect(await offset(page)).toBe("")
+    await expect(title(page)).toHaveText("ダウンロード")
+    await expect(page.locator("#main [data-live=recent]")).toContainText("増えた", { timeout: 5000 })
+    // 入力欄のある画面を後ろに示しても、同じ id は 1 つだけ
+    await tab(page, "jobs")
+    await hold(page, "#main h1", 100)
+    await expect(page.locator("#under h1")).toHaveText("ダウンロード")
+    expect(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll("[id]")].map((e) => e.id)
+      return ids.filter((id, i) => ids.indexOf(id) !== i)
+    })).toEqual([])
+    await lift(page)
+  })
+
+  test("触れている要素が途中で消えても、元の位置に戻り、自動更新が続く", async ({ page, request }) => {
+    await setState(request, { jobs })
+    await start(page)
+    await show(page, "jobs")
+    await hold(page, "[data-live=status] .row b", 50)  // すばやく離しても、払ったとみなされない量
+    expect(await offset(page)).toBe("translateX(50px)")
+    await page.locator("[data-live=status] .row b").first().evaluate((e) => e.remove())
+    await lift(page)
+    await expect.poll(() => offset(page)).toBe("")
+    await expect(title(page)).toHaveText("状況")
+    await setState(request, { jobs: [{ status: "completed", title: "増えた", url: "https://youtu.be/4" }] })
+    await expect(page.locator("[data-live=status]")).toContainText("増えた", { timeout: 6000 })
+  })
+
+  test("下から開いた欄と、サイトの設定の画面では移らない", async ({ page }) => {
+    await start(page)
+    await page.locator("#url").fill("https://youtu.be/a")
+    await act(page, "once").click()
+    for (const dx of [-200, 200]) await swipe(page, "#panel h1", dx, 0)
+    await expect(page.locator("#panel")).toBeVisible()
+    await expect(title(page)).toHaveText("ダウンロード")
+    await act(page, "cancel").click()
+    await edit(page, "youtube")
+    await swipe(page, "#main h1", -200, 0)
+    await expect(page.locator("#foot")).toBeVisible()
+    await swipe(page, "#main h1", 200, 0)
+    await expect(title(page)).toHaveText("サイト")
+  })
+
+  test("広い画面では移らない", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 760 })
+    await start(page)
+    await hold(page, "#main h1", -300)
+    expect(await offset(page)).toBe("")
+    await lift(page)
+    await expect(title(page)).toHaveText("ダウンロード")
+  })
+
+  test("ブラウザが起こす本物の指の動きでも、移動・削除・縦のスクロールが分かれる", async ({ page, request }) => {
+    await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "completed", title: `完了${i}`, url: "https://youtu.be/2" })) })
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const drag = async (x: number, y: number, dx: number, dy: number) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+      for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }] })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    }
+    await drag(300, 40, -200, 0)
+    await expect(title(page)).toHaveText("状況")
+    await expect(page.locator("#under")).toBeHidden()
+    const rows = page.locator("[data-live=status] .row")
+    await expect(rows).toHaveCount(20)
+    await drag(300, 400, -200, 0)
+    await expect(rows).toHaveCount(19)
+    await expect(title(page)).toHaveText("状況")
+    await drag(200, 500, 0, -300)
+    await expect.poll(() => page.locator("#main").evaluate((e) => e.scrollTop)).toBeGreaterThan(100)
+    await expect(title(page)).toHaveText("状況")
+    await drag(100, 400, 200, 0)
+    await expect(title(page)).toHaveText("ダウンロード")
   })
 })
 
