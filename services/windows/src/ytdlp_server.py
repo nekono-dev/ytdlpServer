@@ -214,12 +214,10 @@ def main(args: list[str]) -> int:
             return 0 if instance.send(signal) else 1
     restarted = RESTARTED in args
     log = LogFile(data / "logs")
+    sys.stdout = sys.stderr = log
     if not instance.acquire(RESTART_WAIT if restarted else 0):
-        if sys.stdout is None:
-            sys.stdout = sys.stderr = log
         open_running(data)
         return 0
-    sys.stdout = sys.stderr = log
     print("INFO: ---- ytdlp Server", " ".join(COMMAND))
     App(data, instance, restarted=restarted).run()
     print("INFO: ---- ended")

@@ -1,7 +1,6 @@
 """Windows 版アプリの起動・常駐・終了。Windows だけで動く。
 
-APP_EXE に exe のパスがあればそれを、無ければソースのまま動かす。
-yt-dlp には、fake_ytdlp.py から作った exe (FAKE_YTDLP) を使う。
+APP_EXE に、tools/build.py で作った exe のパスを渡す。yt-dlp には、fake_ytdlp.py から作った exe (FAKE_YTDLP) を使う。
 """
 import ctypes
 import json
@@ -35,15 +34,13 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-@unittest.skipUnless(WINDOWS and FAKE, "Windows と FAKE_YTDLP が要る")
+@unittest.skipUnless(WINDOWS and EXE and FAKE, "Windows と、APP_EXE・FAKE_YTDLP が要る")
 class AppTest(unittest.TestCase):
     def setUp(self) -> None:
         self.data = Path(tempfile.mkdtemp(prefix="アプリ "))
         self.port = free_port()
-        paths = [str(ROOT / "services" / p) for p in ("windows/src", "api/src", "worker/src", "browser/src", "common")]
-        self.cmd = [EXE] if EXE else [sys.executable, str(ROOT / "services/windows/src/ytdlp_server.py")]
         self.env = {**os.environ, "YTDLP_DATA_DIR": str(self.data), "YTDLP_NO_OPEN": "1",
-                    "FAKE_LOG": str(self.data / "fake.log"), "PYTHONPATH": os.pathsep.join(paths)}
+                    "FAKE_LOG": str(self.data / "fake.log")}
         self.addCleanup(self.stop_all)
 
     def config(self, extra: str = "", port: int | None = None, yt_dlp: str = "") -> None:
@@ -52,17 +49,16 @@ class AppTest(unittest.TestCase):
             f"port = {port or self.port}\n{extra}", encoding="utf-8")
 
     def launch(self, *args: str) -> subprocess.Popen:
-        return subprocess.Popen([*self.cmd, *args], env=self.env)
+        return subprocess.Popen([EXE, *args], env=self.env)
 
     def send(self, signal: str) -> int:
-        return subprocess.run([*self.cmd, f"--{signal}"], env=self.env, timeout=30, check=False).returncode
+        return subprocess.run([EXE, f"--{signal}"], env=self.env, timeout=30, check=False).returncode
 
     def stop_all(self) -> None:
         self.send("quit")
         self.until(lambda: self.send("quit") == 1, "終わらない")
-        if EXE:
-            subprocess.run(["reg", "delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-                            "/v", "ytdlpServer", "/f"], capture_output=True, check=False)
+        subprocess.run(["reg", "delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                        "/v", "ytdlpServer", "/f"], capture_output=True, check=False)
 
     def log(self) -> str:
         path = self.data / "logs/ytdlp-server.log"
@@ -145,6 +141,7 @@ class AppTest(unittest.TestCase):
         self.config()
         first = self.launch()
         self.until(self.ready, "起動しない")
+        self.until((self.data / "port").exists, "ポートを書かない")
         self.assertEqual(self.launch().wait(30), 0)
         self.assertIn(f"open: http://127.0.0.1:{self.port}/", self.log())
         self.assertIsNone(first.poll())
@@ -183,17 +180,19 @@ class AppTest(unittest.TestCase):
         self.config()
         app = self.launch()
         self.until(lambda: "INFO: started." in self.log(), "起動しない")
-        self.until(lambda: self.tray_window(app.pid), "通知領域の窓が無い")
-        window = self.tray_window(app.pid)
+        self.until(lambda: self.tray_windows(app.pid), "通知領域の窓が無い")
+        windows = self.tray_windows(app.pid)
         user32 = ctypes.WinDLL("user32")
         user32.SendMessageW.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
-        self.assertEqual(user32.SendMessageW(window, 0x0011, 0, 0), 1, "サインアウトを断っている")
-        user32.SendMessageW(window, 0x0016, 1, 0)
+        answers = [user32.SendMessageW(w, 0x0011, 0, 0) for w in windows]
+        self.assertEqual(answers, [1] * len(windows), "サインアウトを断っている")
+        for w in windows:
+            user32.SendMessageW(w, 0x0016, 1, 0)
         self.assertEqual(app.wait(20), 0)
 
     @staticmethod
-    def tray_window(pid: int) -> int | None:
-        """pystray の、通知を受ける窓。同じ種類の窓が 2 つあり、知らせに答えるほうを返す。"""
+    def tray_windows(pid: int) -> list[int]:
+        """通知領域のアイコンが使う窓。Windows は、サインアウトをこのすべてに知らせる。"""
         user32 = ctypes.WinDLL("user32")
         found: list[int] = []
 
@@ -206,10 +205,7 @@ class AppTest(unittest.TestCase):
                 found.append(window)
             return 1
         user32.EnumWindows(visit, None)
-        # 0 を返す窓が残ると断ることになるため、すべてに尋ね、1 つでも断れば、その窓を返す
-        user32.SendMessageW.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
-        refused = [w for w in found if user32.SendMessageW(w, 0x0011, 0, 0) != 1]
-        return (refused or found or [None])[0]
+        return found
 
 
 @unittest.skipUnless(WINDOWS, "Windows だけで動く")
