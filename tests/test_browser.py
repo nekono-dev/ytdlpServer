@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
 from helpers import load_service
@@ -200,7 +201,6 @@ class LaunchTest(unittest.TestCase):
         import contextlib
         import io
         import os
-        from unittest import mock
         for tz, warned in (("Asia/Tokyo", False), ("UTC", True), ("", True)):
             out = io.StringIO()
             with mock.patch.dict(os.environ, {"TZ": tz}), contextlib.redirect_stdout(out):
