@@ -64,6 +64,7 @@ def _load_job_from_hash(key: str) -> dict[str, Any]:
         "filename": data.get("filename", ""),
         "auth_profile": data.get("auth_profile", ""),
         "module": json.loads(data.get("module") or "null"),  # 前の版の記録には無い
+        "module_url": data.get("module_url", ""),
         "output_name": data.get("output_name", ""),
         "id": key.split(":")[-1],
     }

@@ -65,6 +65,10 @@ def run_yt_dlp(
     そのプロセスへ signal を送れるようにする。
     """
     url, module_options = site_modules.apply(job.get("url"), job.get("module"))
+    # 送られた URL に付いたオプションは、解析で変わった後の URL の保存にも付ける
+    _, sent_options = site_modules.apply(job.get("module_url"), job.get("module"))
+    if sent_options != module_options:
+        module_options = [*sent_options, *module_options]
     options = [*module_options, *(job.get("options") or [])]
     try:
         dest_dir, base_name = output_target(job)

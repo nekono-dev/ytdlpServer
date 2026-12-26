@@ -119,6 +119,9 @@ def probe_and_build_jobs(
             job["auth_profile"] = auth_profile
         if module is not None:
             job["module"] = module
+        if module_options:
+            # 解析で URL が変わると、保存のときに処理の対象から外れることがある。送られた URL でも判定できるようにする
+            job["module_url"] = url
 
         thumbnail = pick_url(entry)
         if thumbnail:

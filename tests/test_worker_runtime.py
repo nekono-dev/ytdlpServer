@@ -185,6 +185,19 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(cmd[-1], "https://www.bilibili.com/my/video/BV1/")
             self.assertNotIn("User-Agent:yt-dlp", cmd)
 
+    def test_options_for_the_sent_url_are_kept_after_probe(self) -> None:
+        """解析で URL が変わり、処理の対象から外れても、保存でオプションが付く。"""
+        step = {"hosts": ["www.bilibili.com"], "path": "/{lang}/video/{rest+}", "options": ["-f", "wa"]}
+        self.redis.rpush("ytdlp:queue", json.dumps({
+            "id": "j", "url": "https://www.bilibili.com/video/BV1/", "module_url": "https://www.bilibili.com/ja/video/BV1/",
+            "options": [], "savedir": "", "filename": "f", "module": {"version": 1, "steps": [step]}}))
+        for _ in ("最初", "再試行"):
+            proc = mock.Mock(returncode=1, **{"communicate.return_value": ("", "boom"), "poll.return_value": 1})
+            with mock.patch("subprocess.Popen", return_value=proc) as popen:
+                self.m.run_once("w1", threading.Event())
+            cmd = popen.call_args.args[0]
+            self.assertEqual((cmd[-1], cmd.count("wa")), ("https://www.bilibili.com/video/BV1/", 1))
+
     def test_job_with_disallowed_module_is_not_executed(self) -> None:
         module = {"version": 1, "steps": [{"hosts": ["a"], "path": "/", "options": ["--exec", "id"]}]}
         self.redis.rpush("ytdlp:queue", json.dumps({"id": "q", "url": "u", "options": [], "module": module}))

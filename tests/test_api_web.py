@@ -308,7 +308,7 @@ class ModuleTest(Base):
                     self.assertEqual(cmd[-1], "https://www.bilibili.com/my/video/BV1/")
                     self.assertIn("--no-mtime", cmd)
                     self.assertNotIn("User-Agent:yt-dlp", cmd)
-                    self.assertEqual(job["module"], MODULE)
+                    self.assertEqual((job["module"], job["module_url"]), (MODULE, BILI))
 
     def test_failed_intake_is_retried_with_the_module(self) -> None:
         with self.probe(side_effect=RuntimeError("boom")):
