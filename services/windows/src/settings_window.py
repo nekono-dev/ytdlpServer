@@ -145,22 +145,26 @@ class SettingsWindow:
         self.font = font
         style.configure(".", font=font)
         style.configure("Page.TFrame", background=WHITE)
-        style.configure("Page.TButton", background=WHITE)
         style.configure("Page.TCheckbutton", background=WHITE)
         for name, options in {"Page": {}, "Name": {"font": (*font, "bold")}, "Sub": {"foreground": GREY},
                               "Link": {"foreground": BLUE, "font": (*font, "underline")}}.items():
             style.configure(f"{name}.TLabel", background=WHITE, **options)
 
-        # Windows 標準のボタンは色を変えられないため、色を付けるものだけ、枠を別の見た目 (clam) から借りる
+        # Windows 標準のボタンは色を変えられないため、枠を別の見た目 (clam) から借りる。形をそろえるため、すべてのボタンに使う
         style.element_create("Fill.border", "from", "clam")
-        for name, color, dark in (("Primary", BLUE, "#083f78"), ("Danger", RED, "#8c1d18")):
-            style.layout(f"{name}.TButton", [("Fill.border", {"sticky": "nswe", "children": [
+        for name, ink, color, edge, over, over_edge in (
+                ("", "#1b1b1b", "#fdfdfd", "#b8b8b8", "#e5f1fb", BLUE),
+                ("Primary.", WHITE, BLUE, BLUE, "#083f78", "#083f78"),
+                ("Danger.", WHITE, RED, RED, "#8c1d18", "#8c1d18")):
+            button, on = f"{name}TButton", ("pressed", "active", "focus")
+            style.layout(button, [("Fill.border", {"sticky": "nswe", "children": [
                 ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
-            fills = [("disabled", "#c8c8c8"), ("pressed", dark), ("active", dark), ("focus", dark)]
-            style.configure(f"{name}.TButton", background=color, foreground=WHITE, bordercolor=color, lightcolor=color,
-                            darkcolor=color, relief="flat", anchor="center", padding=self.px(12, 4), font=(*font, "bold"))
-            style.map(f"{name}.TButton", foreground=[("disabled", GREY)],
-                      **{part: fills for part in ("background", "bordercolor", "lightcolor", "darkcolor")})
+            style.configure(button, background=color, foreground=ink, bordercolor=edge, lightcolor=color, darkcolor=color,
+                            relief="raised", anchor="center", padding=self.px(9, 4), font=(*font, "bold") if name else font)
+            fills = [("disabled", "#c8c8c8" if name else "#f3f3f3"), *((state, over) for state in on)]
+            style.map(button, foreground=[("disabled", GREY if name else "#8a8a8a")],
+                      bordercolor=[("disabled", "#c8c8c8"), *((state, over_edge) for state in on)],
+                      **{part: fills for part in ("background", "lightcolor", "darkcolor")})
 
     def _path(self, page: ttk.Frame, name: str, title: str, *, folder: bool = False) -> ttk.Frame:
         """題名、場所の欄、「参照...」。"""
@@ -177,7 +181,7 @@ class SettingsWindow:
         """場所の欄と「参照...」。"""
         line = ttk.Frame(parent, style="Page.TFrame")
         entry = ttk.Entry(line, textvariable=self.vars[name], font=self.font)
-        browse = ttk.Button(line, text="参照...", style="Page.TButton", command=lambda: self.browse(name, folder=folder))
+        browse = ttk.Button(line, text="参照...", command=lambda: self.browse(name, folder=folder))
         browse.pack(side="right", padx=(self.px(8), 0))
         entry.pack(side="left", fill="x", expand=True)
         entry.lift(browse)   # Tab キーは、欄から「参照...」へ移る
@@ -210,7 +214,7 @@ class SettingsWindow:
             line.pack_propagate(flag=False)   # ボタンが消えても、下の欄を動かさない
             for action in ACTIONS:
                 self.buttons[action] = ttk.Button(line, text=action.label,
-                                                  style="Primary.TButton" if action in (INSTALL, UPGRADE) else "Page.TButton",
+                                                  style="Primary.TButton" if action in (INSTALL, UPGRADE) else "TButton",
                                                   command=lambda action=action: self.act(action))
             ttk.Checkbutton(self.basic, text="winget で入れたものを、ダウンロードしていないときに自動で更新する",
                             style="Page.TCheckbutton", variable=self.auto).pack(anchor="w")
