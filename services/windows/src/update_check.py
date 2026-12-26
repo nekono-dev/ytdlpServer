@@ -1,15 +1,13 @@
-"""新しい版の確認と、yt-dlp の更新。
+"""新しい版の確認と、winget で入れたものの自動更新。
 
-今の版は各コマンドから、最新の版は配布元から取って比べる。確認は常駐する側だけが行い、
+今の版は各コマンドから、最新の版は配布元か winget から取って比べる。確認は常駐する側だけが行い、
 結果を updates.json に残す。設定画面はそれを読む。
 """
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
-import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -17,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import app_config
 import updater
-import ytdlp_process
+import winget
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,14 +26,12 @@ APP = "app"
 NAMES = {**app_config.TOOLS, APP: "ytdlp Server"}
 REPOS = {"yt_dlp": "yt-dlp/yt-dlp", "deno": "denoland/deno", APP: "nekono-dev/ytdlpServer"}
 FFMPEG_URL = "https://www.gyan.dev/ffmpeg/builds/release-version"
-FIRST_DELAY, INTERVAL, RETRY = 60, 24 * 60 * 60, 60 * 60
-VERSION_TIMEOUT, UPDATE_TIMEOUT = 60, 600
+FIRST_DELAY, INTERVAL, RETRY, BUSY_RETRY = 60, 24 * 60 * 60, 60 * 60, 10 * 60
+VERSION_TIMEOUT = 60
 # 番号だけの正式な版を読む。開発版などは読めず、比べない
 PATTERNS = {"yt_dlp": r"(\d+(?:\.\d+)+)\s*$", "deno": r"deno (\d+(?:\.\d+)+)\s",
             "ffmpeg": r"ffmpeg version n?(\d+(?:\.\d+)+)(?=[-\s])"}
 NUMBER = re.compile(r"v?(\d+(?:\.\d+)+)")
-IN_USE = "使用中です。ダウンロードが終わってから、もう一度押してください。"
-UPDATING = threading.Lock()   # 更新の間、持つ。途中でプロセスを終えないため
 
 
 def _number(text: str) -> str:
@@ -52,28 +48,18 @@ def app_version() -> str:
 
 
 def newer(latest: str, now: str) -> bool:
-    """latest が now より新しいか。どちらかが分からなければ False。"""
+    """latest が now より新しいか。どちらかが番号でなければ False。"""
+    latest, now = _number(latest), _number(now)
     return bool(latest and now) and [*map(int, latest.split("."))] > [*map(int, now.split("."))]
-
-
-def _run(cmd: list[str], timeout: float) -> tuple[int, str, str]:
-    proc = ytdlp_process.start(cmd)
-    timer = threading.Timer(timeout, ytdlp_process.stop, (proc, 5))
-    timer.start()
-    try:
-        out, err = ytdlp_process.communicate(proc)
-    finally:
-        timer.cancel()
-    return proc.returncode, out or "", err or ""
 
 
 def installed(key: str, path: str) -> str:
     """exe の版。分からなければ空文字。"""
     if key == "ffmpeg" and Path(path).is_dir():   # 設定ファイルには、フォルダも書ける
-        path = str(Path(path) / f"ffmpeg{'.exe' if os.name == 'nt' else ''}")
+        path = str(Path(path) / f"ffmpeg{winget.SUFFIX}")
     args = {"yt_dlp": ["--ignore-config", "--version"], "ffmpeg": ["-version"]}.get(key, ["--version"])
     try:
-        _, out, _ = _run([path, *args], VERSION_TIMEOUT)
+        _, out, _ = winget.run([path, *args], VERSION_TIMEOUT)
     except OSError as e:
         print(f"WARNING: could not get the version of {key}:", e)
         return ""
@@ -81,8 +67,15 @@ def installed(key: str, path: str) -> str:
     return found[1] if found else ""
 
 
-def fetch_latest(key: str) -> str:
-    """配布元にある最新の版。"""
+def _recent(entry: dict, name: str) -> bool:
+    """1 日以内の時刻か。時計が戻っていれば、過ぎたものとみなす。"""
+    return 0 <= time.time() - entry.get(name, 0) < INTERVAL
+
+
+def fetch_latest(key: str, package: str = "") -> str:
+    """最新の版。winget で入れたものなら、winget にあるもの (番号でないこともある)。"""
+    if package:
+        return winget.latest(package)
     if key in REPOS:
         text = updater.latest_tag(REPOS[key])
     else:
@@ -108,86 +101,80 @@ def read_latest(data: Path) -> dict[str, str]:
 
 
 class Checker:
-    def __init__(self, data: Path, tools: dict[str, str], notify: Callable[[str, str], None]) -> None:
-        """tools は exe の場所。notify は (本文, 題名) を受け取る。"""
-        self.file, self.tools, self.notify = data / FILE_NAME, tools, notify
+    def __init__(self, data: Path, tools: Callable[[], dict[str, str]], notify: Callable[[str, str], None],
+                 *, tell: bool = True, auto: bool = False) -> None:
+        """tools は今の exe の場所を返す。notify は (本文, 題名) を受け取る。
+
+        tell は新しい版を知らせるか。auto は、winget で入れたものを更新するか。
+        """
+        self.file, self.tools, self.notify, self.tell, self.auto = data / FILE_NAME, tools, notify, tell, auto
+        self.done: dict[str, tuple] = {}   # 確かめ終えたもの。取り直すまで、exe を動かして調べ直さない
 
     def run(self, delay: float = FIRST_DELAY) -> None:
         """確認し続ける。戻らない。"""
         time.sleep(delay)
         while True:
+            waiting = False
             try:
-                self.check()
+                waiting = self.check()
             except Exception as e:  # noqa: BLE001 (確認できなくても、ほかの動作は続ける)
                 print("WARNING: could not check for updates:", repr(e))
-            time.sleep(RETRY)
+            time.sleep(BUSY_RETRY if waiting else RETRY)
 
-    def check(self) -> None:
-        """期限の来たものを配布元に確かめ、まだ知らせていない新しい版を知らせる。"""
-        state, now, lines = _read(self.file), time.time(), []
+    def check(self) -> bool:
+        """期限の来たものを確かめ、更新するか知らせる。使用中で更新できなかったものがあれば True。"""
+        state, tools, waiting = _read(self.file), self.tools(), False
+        told, updated = [], []
         for key, name in NAMES.items():
-            entry = state[key]
-            if key == APP and not app_version():
+            entry, path = state[key], tools.get(key, "")
+            if not (app_version() if key == APP else path):
                 continue
-            if not 0 <= now - entry.get("at", 0) < INTERVAL:
+            package = winget.package_of(path)
+            self._refresh(entry, key, package)
+            latest, seen = entry.get("latest", ""), (path, entry.get("at", 0))
+            if not latest or self.done.get(key) == seen:
+                continue
+            current = app_version() if key == APP else installed(key, path)
+            if self.auto and package and not winget.needs_admin(path) and self._should_update(latest, current):
                 try:
-                    entry.update(latest=fetch_latest(key), at=now)
-                except (OSError, ValueError) as e:
-                    print(f"WARNING: could not check the latest version of {name}:", e)
-            latest = entry.get("latest", "")
-            if not latest or entry.get("notified") == latest:
-                continue
-            current = self._current(key)
-            if newer(latest, current):
+                    winget.upgrade(path, tools["yt_dlp"])
+                except winget.InUseError:
+                    waiting = True
+                    continue
+                except winget.WingetError as e:
+                    print(f"WARNING: could not update {name}:", e)
+                now = installed(key, self.tools()[key])
+                if now != current:
+                    updated.append(f"{name} {now or latest}")
+                    continue
+            self.done[key] = seen
+            if self.tell and newer(latest, current) and entry.get("notified") != latest:
                 print(f"INFO: update available: {name} {current} -> {latest}")
-                lines.append(f"{name} {latest}（今は {current}）")
+                told.append(f"{name} {latest}（今は {current}）")
                 entry["notified"] = latest
         new = self.file.with_name(f"{FILE_NAME}.new")
         new.write_text(json.dumps(state), encoding="utf-8")
         new.replace(self.file)
-        if lines:
-            self.notify("\n".join([*lines, "メニューの「設定」で、入手先の確認と yt-dlp の更新ができます。"]),
-                        "新しい版があります")
+        if updated:
+            print("INFO: updated:", "、".join(updated))
+            self.notify("\n".join(updated), "更新しました")
+        if told:
+            self.notify("\n".join([*told, "詳しくは、メニューの「設定」を見てください。"]), "新しい版があります")
+        return waiting
 
-    def _current(self, key: str) -> str:
-        if key == APP:
-            return app_version()
-        return installed(key, self.tools[key]) if self.tools.get(key) else ""
-
-
-def in_use(path: str) -> bool:
-    """動いている exe か。"""
-    if os.name != "nt":
-        return False
-    import exe_lock  # noqa: PLC0415 (Windows でしか読み込めない)
-    return exe_lock.in_use(path)
-
-
-def update_ytdlp(path: str) -> str:
-    """yt-dlp 自身に更新させる。できなかった理由を返す。できたら空文字。"""
-    with UPDATING, ytdlp_process.exclusive(path):   # この間に頼まれたダウンロードは、起動の手前で待つ
-        if in_use(path):
-            return IN_USE
-        print("INFO: updating yt-dlp:", path)
-        try:
-            code, out, err = _run([path, "--ignore-config", "--encoding", "utf-8", "-U"], UPDATE_TIMEOUT)
-        except OSError as e:
-            code, out, err = 1, "", str(e)
-        print("INFO: yt-dlp -U:", code, out.strip().replace("\n", " / "), err.strip().replace("\n", " / "))
-        if code:
-            lines = err.strip().splitlines()
-            return lines[-1].removeprefix("ERROR: ") if lines else "途中で止まりました。"
-        _remove_old(Path(f"{os.path.realpath(path)}.old"))
-        return ""
-
-
-def _remove_old(old: Path) -> None:
-    """yt-dlp が残す、前の版を消す。yt-dlp も後で消そうとするが、組ごと止めているため行われない。"""
-    for _ in range(20):
-        try:
-            old.unlink(missing_ok=True)
-        except OSError:   # 終わった直後は、まだ Windows が離していないことがある
-            time.sleep(0.25)
-        else:
+    @staticmethod
+    def _refresh(entry: dict, key: str, package: str) -> None:
+        """最新の版を取り直す。期限の前なら、入れ方が変わったときだけ。"""
+        if entry.get("package", "") != package:
+            entry.update(package=package, latest="", at=0)
+        if _recent(entry, "at"):
             return
-    print("WARNING: could not remove:", old)   # 次の更新のときに、yt-dlp が消す
+        try:
+            entry.update(latest=fetch_latest(key, package), at=time.time())
+        except (OSError, ValueError, winget.WingetError) as e:
+            print(f"WARNING: could not check the latest version of {NAMES[key]}:", e)
+
+    @staticmethod
+    def _should_update(latest: str, current: str) -> bool:
+        """番号で比べられないものは、1 日 1 回、winget に任せる。"""
+        return newer(latest, current) or not (_number(latest) and current)

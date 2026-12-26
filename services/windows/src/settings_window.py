@@ -16,12 +16,15 @@ from typing import TYPE_CHECKING
 
 import app_config
 import update_check
+import winget
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 TITLE = "ytdlp Server の設定"
 WHITE, GREY, RED, GREEN, AMBER, BLUE = "#ffffff", "#5a5a5a", "#b3261e", "#0f6b2f", "#8a4b00", "#0b5cad"
+IN_USE = "ダウンロード中は、入れ替えができません"
+WORKING = "winget で入れています…"
 SHORT_OF = ("依存パッケージが不足する場合、正しく動作しない可能性があります。\n"
             "入手先よりバイナリを取得してください。")
 
@@ -44,6 +47,7 @@ TOOLS = (
          "deno-x86_64-pc-windows-msvc.zip"),
 )
 RELEASES = "https://github.com/nekono-dev/ytdlpServer/releases/latest"
+INSTALL, REPLACE, UPGRADE = "winget でインストール", "winget版に変更", "更新"
 POLL = 200   # 別のスレッドの結果を受け取る間隔 (ミリ秒)
 NUMBERS = (("port", "ポート番号"), ("max_downloads", "同時にダウンロードする数"), ("retry_count", "失敗したときに試す回数"))
 
@@ -65,9 +69,13 @@ class SettingsWindow:
         self.latest, self.version = (latest or {}) if self.check.get() else {}, version
         self.versions: dict[tuple[str, str], str | None] = {}   # 項目と場所ごとの、今の版。None は調べている間
         self.results: queue.Queue[Callable[[], None]] = queue.Queue()   # 別のスレッドから、画面のスレッドに頼むこと
-        self.updating = self.used = False
+        self.auto = tk.BooleanVar(root, start["auto_update"] is True)
+        self.has_winget = bool(winget.executable())
+        self.busy, self.used = "", False   # 入れ替えている項目と、yt-dlp が動いているか
+        self.actions: dict[str, tuple[ttk.Button, str]] = {}   # 行の右下のボタンと、押したときに行うこと
+        self.running = app_config.find_tools(start, file.parent)["yt_dlp"]   # 常駐する側が使っている yt-dlp
         self.vars = {name: tk.StringVar(root, str(value)) for name, value in start.items()
-                     if name not in ("allowed_hosts", "check_updates")}
+                     if name not in ("allowed_hosts", "check_updates", "auto_update")}
         self.notes: dict[str, ttk.Label] = {}   # 項目の横に出す、状態や誤り
         self.hints: dict[str, tk.Label] = {}
         self._styles()
@@ -83,11 +91,13 @@ class SettingsWindow:
         self._basic_page()
         self._advanced_page([str(h) for h in hosts] if isinstance(hosts, list) else [])
         self._buttons()
+        self.message["text"] = "\n"   # 下の文は 2 行まで出す
         root.update_idletasks()   # 警告が消えても大きさが変わらないよう、出した状態の大きさに決める
         root.geometry(f"{root.winfo_reqwidth()}x{root.winfo_reqheight()}")
         for name, var in self.vars.items():
             var.trace_add("write", lambda *_, n=name: self._changed(n))
         self.hosts.bind("<<Modified>>", self._hosts_changed)
+        self.message["text"] = ""
         self.refresh()
         self._poll()
         self.book.bind("<Destroy>", lambda _: root.after_cancel(self.polling))
@@ -135,13 +145,13 @@ class SettingsWindow:
         for tool in TOOLS:
             box = self._path(self.basic, tool.key, tool.name)
             line = ttk.Frame(box, style="Page.TFrame")
-            line.grid(row=2, column=0, columnspan=2, sticky="w")
+            line.grid(row=2, column=0, columnspan=2, sticky="ew")
             ttk.Label(line, text="入手先: ", style="Sub.TLabel").pack(side="left")
             self._link(line, tool.site, tool.url)
             ttk.Label(line, text=f" の {tool.file}", style="Sub.TLabel").pack(side="left")
-            if tool.key == "yt_dlp":
-                self.update_button = ttk.Button(box, text="更新", style="Page.TButton", command=self.update_ytdlp)
-                self.update_button.grid(row=2, column=1, padx=(self.px(8), 0))
+            button = ttk.Button(line, text=INSTALL, style="Page.TButton", command=lambda key=tool.key: self.act(key))
+            button.pack(side="right", padx=(self.px(12), 0))   # 出さないときも、場所は空けておく
+            self.actions[tool.key] = (button, "")
         ttk.Separator(self.basic).pack(fill="x", pady=(0, self.px(14)))
         self._path(self.basic, "download_dir", "動画の保存先", folder=True).pack_configure(pady=0)
 
@@ -172,6 +182,8 @@ class SettingsWindow:
         self.notes["allowed_hosts"].pack(anchor="w", pady=(0, self.px(14)))
         ttk.Checkbutton(self.advanced, text="新しい版が出たら知らせる（1 日 1 回、GitHub と gyan.dev に問い合わせる）",
                         style="Page.TCheckbutton", variable=self.check).pack(anchor="w")
+        ttk.Checkbutton(self.advanced, text="winget で入れたものを、ダウンロードしていないときに自動で更新する",
+                        style="Page.TCheckbutton", variable=self.auto).pack(anchor="w", pady=(self.px(3), 0))
         line = ttk.Frame(self.advanced, style="Page.TFrame")
         line.pack(anchor="w", pady=(self.px(3), 0))
         now, latest = self.version, self.latest.get(update_check.APP, "")
@@ -202,7 +214,7 @@ class SettingsWindow:
             if found[name].isdecimal():
                 found[name] = int(found[name])
         found["allowed_hosts"] = self.hosts.get("1.0", "end").split()
-        found["check_updates"] = self.check.get()
+        found["check_updates"], found["auto_update"] = self.check.get(), self.auto.get()
         return {name: found[name] for name in app_config.DEFAULTS}
 
     def _changed(self, name: str) -> None:
@@ -226,8 +238,9 @@ class SettingsWindow:
             if found[tool.key]:
                 self._note(tool.key, *self._found(tool.key, found[tool.key], chosen=bool(values[tool.key])), problems)
             else:
-                self._note(tool.key, "見つかりません", AMBER, problems)
-        self._show_update(found["yt_dlp"])
+                self._note(tool.key, WORKING if self.busy == tool.key else "見つかりません", AMBER, problems)
+            self._show_action(tool.key, found[tool.key])
+        self.found = found
         for name, (low, high) in app_config.NUMBERS.items():
             self._note(name, f"{low}〜{high}", GREY, problems)
         self._note("allowed_hosts", "IP アドレスと PC 名のほかに使う名前。1 行に 1 つ", GREY, problems)
@@ -251,18 +264,17 @@ class SettingsWindow:
 
     def _found(self, key: str, path: str, *, chosen: bool) -> tuple[str, str]:
         """見つかった exe の横に出す文と色。版は、分かってから足す。"""
-        text = "指定した場所を使います" if chosen else "自動で見つけました"
+        text = "winget版を使います" if winget.package_of(path) else "指定した場所を使います" if chosen else "自動で見つけました"
         now, latest = self._version(key, path), self.latest.get(key, "")
-        if self.updating and key == "yt_dlp":
-            return "更新しています…", GREY
+        if self.busy == key:
+            return WORKING, GREY
         if now is None or (not now and not latest):
             return text, GREEN
         if not now:
             return f"{text}（新しい版があるかは、確認できません）", GREEN
         if not update_check.newer(latest, now):
             return f"{text}（{now}）", GREEN
-        used = "。使用中のため、まだ更新できません" if self.used and key == "yt_dlp" else ""
-        return f"新しい版 {latest} があります（今は {now}）{used}", AMBER
+        return f"新しい版 {latest} があります（今は {now}）", AMBER
 
     def _version(self, key: str, path: str) -> str | None:
         """exe の版。調べている間は None。"""
@@ -279,22 +291,34 @@ class SettingsWindow:
             threading.Thread(target=look, daemon=True).start()
         return self.versions.get((key, path))
 
-    def _show_update(self, path: str) -> None:
-        """yt-dlp に新しい版があるときだけ、「更新」を出す。"""
-        self.can_update = path if update_check.newer(self.latest.get("yt_dlp", ""), self.versions.get(("yt_dlp", path)) or "") else ""
-        if self.can_update or self.updating:
-            self.update_button.grid()
-            self.update_button.state(["disabled" if self.updating or self.used else "!disabled"])
+    def _show_action(self, key: str, path: str) -> None:
+        """行の右下に、今できることのボタンを出す。"""
+        button, _ = self.actions[key]
+        if not path:
+            action = INSTALL
+        elif not winget.package_of(path):
+            action = REPLACE
         else:
-            self.update_button.grid_remove()
+            action = UPGRADE if update_check.newer(self.latest.get(key, ""), self.versions.get((key, path)) or "") else ""
+        if not self.has_winget or not Path(path or ".").exists():
+            action = ""
+        self.actions[key] = (button, action)
+        if action:
+            button.configure(text=action)
+            button.state(["disabled" if self.busy or self.used else "!disabled"])
+            button.pack(side="right", padx=(self.px(12), 0))
+        else:
+            button.pack_forget()
 
     def _poll(self) -> None:
         while not self.results.empty():
             self.results.get()()
-        used = bool(self.can_update) and not self.updating and update_check.in_use(self.can_update)
+        used = self.has_winget and not self.busy and any(winget.in_use(p) for p in {self.running, self.found["yt_dlp"]})
         if used != self.used:
             self.used = used
             self.refresh()
+            if not self.message["text"] or self.message["text"] == IN_USE:
+                self.message["text"] = IN_USE if used else ""
         self.polling = self.root.after(POLL, self._poll)
 
     def _note(self, name: str, text: str, color: str, problems: dict[str, str]) -> None:
@@ -315,21 +339,51 @@ class SettingsWindow:
         if chosen:
             self.vars[name].set(os.path.normpath(chosen))   # Tk は、区切りを / で返す
 
-    def update_ytdlp(self) -> None:
-        path, self.updating = self.can_update, True
+    def act(self, key: str) -> None:
+        """行の右下のボタン。winget で入れる・置き換える・更新する。"""
+        action, path = self.actions[key][1], self.found[key]
+        name, package = app_config.TOOLS[key], winget.PACKAGES[key][0]
+        terms = f"続けると、winget と {name} の利用条件に同意したことになります。"
+        if action == INSTALL and not self.confirm(
+                f"winget で {name} をインストールしますか？", f"{package} をインストールします。\n{terms}", "インストール", "やめる"):
+            return
+        files = "\n".join(map(str, winget.files_of(key, path)))
+        if action == REPLACE and not self.confirm(
+                f"{name} を winget版に変更しますか？",
+                f"{package} をインストールした後、次のファイルを削除します。元には戻せません。\n\n{files}\n\n{terms}", "変更", "やめる"):
+            return
+        self.busy = key
         self.message["text"] = ""
         self.refresh()
 
         def work() -> None:
-            reason = update_check.update_ytdlp(path)
-
-            def show() -> None:
-                self.updating = False
-                self.versions.pop(("yt_dlp", path), None)   # 版を調べ直す
-                self.message["text"] = f"yt-dlp を更新できませんでした: {reason}" if reason else ""
-                self.refresh()
-            self.results.put(show)
+            left, reason = [], ""
+            try:
+                if action == UPGRADE:
+                    winget.upgrade(path, self.running, self.found["yt_dlp"])
+                else:
+                    left = winget.install(key, path, self.running, self.found["yt_dlp"])
+            except winget.WingetError as e:
+                reason = f"{name}: {e}"
+            except Exception as e:  # noqa: BLE001 (画面が「入れています」のままにならないように)
+                reason = f"{name}: {e!r}"
+            self.results.put(lambda: self._done(key, action, left, reason))
         threading.Thread(target=work, daemon=True).start()
+
+    def _done(self, key: str, action: str, left: list[Path], reason: str) -> None:
+        self.busy = ""
+        self.versions = {k: v for k, v in self.versions.items() if k[0] != key}   # 版を調べ直す
+        if not reason and action != UPGRADE:
+            self.latest.pop(key, None)   # 配布元で確かめた版。winget には、まだ無いことがある
+            try:
+                app_config.forget_tool(self.file, key)   # 消したファイルの場所を、設定に残さない
+            except app_config.ConfigError as e:
+                reason = str(e)
+            self.vars[key].set("")
+        if left:
+            reason = f"消せませんでした。自分で消してください: {'、'.join(map(str, left))}"
+        self.refresh()
+        self.message["text"] = reason
 
     def save(self) -> None:
         problems = self.refresh()
@@ -340,7 +394,7 @@ class SettingsWindow:
         elif "yt-dlp.exe" in self.missing:
             self.book.select(self.basic)
             self.message["text"] = "yt-dlp.exe を指定してください"
-        elif not self.missing or self.confirm():
+        elif not self.missing or self.confirm("設定が不足しています", SHORT_OF, "このまま保存", "設定に戻る"):
             try:
                 app_config.save(self.file, self.values())
             except app_config.ConfigError as e:
@@ -349,8 +403,8 @@ class SettingsWindow:
             self.saved(self.missing)
             self.root.destroy()
 
-    def confirm(self) -> bool:
-        """足りないまま保存するか。"""
+    def confirm(self, title: str, text: str, go: str, stay: str) -> bool:
+        """続けるかを尋ねる。既定は、続けないほう。"""
         box = tk.Toplevel(self.root, background=WHITE)
         box.title(TITLE)
         box.transient(self.root)
@@ -358,19 +412,19 @@ class SettingsWindow:
         answer = tk.BooleanVar(box, value=False)
         page = ttk.Frame(box, padding=self.px(20), style="Page.TFrame")
         page.pack(fill="both")
-        ttk.Label(page, text="設定が不足しています", style="Name.TLabel", font=("Yu Gothic UI", 12, "bold")).pack(anchor="w")
-        ttk.Label(page, text=SHORT_OF, style="Page.TLabel").pack(anchor="w", pady=(self.px(10), 0))
+        ttk.Label(page, text=title, style="Name.TLabel", font=("Yu Gothic UI", 12, "bold")).pack(anchor="w")
+        ttk.Label(page, text=text, wraplength=self.px(520), style="Page.TLabel").pack(anchor="w", pady=(self.px(10), 0))
         buttons = ttk.Frame(box, padding=self.px(20, 12))
         buttons.pack(fill="x")
 
-        def close(*, go: bool) -> None:
-            answer.set(go)
+        def close(*, yes: bool) -> None:
+            answer.set(yes)
             box.destroy()
-        ttk.Button(buttons, text="このまま保存", command=lambda: close(go=True)).pack(side="right", padx=(self.px(8), 0))
-        back = ttk.Button(buttons, text="設定に戻る", command=lambda: close(go=False), default="active")
+        ttk.Button(buttons, text=go, command=lambda: close(yes=True)).pack(side="right", padx=(self.px(8), 0))
+        back = ttk.Button(buttons, text=stay, command=lambda: close(yes=False), default="active")
         back.pack(side="right")
         box.bind("<Return>", lambda _: box.focus_get().invoke())
-        box.bind("<Escape>", lambda _: close(go=False))
+        box.bind("<Escape>", lambda _: close(yes=False))
         box.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - box.winfo_reqwidth()) // 2
         y = self.root.winfo_rooty() + (self.root.winfo_height() - box.winfo_reqheight()) // 2

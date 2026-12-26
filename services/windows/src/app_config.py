@@ -8,13 +8,15 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
+import winget
+
 FILE_NAME = "config.toml"
 TEMPLATE = r"""# ytdlp Server の設定。通知領域のアイコンのメニューの「設定」で変えられる。
 # 直接書き換えたら保存し、同じメニューから「再起動」を選ぶ。
 # パスは、一重引用符 ' で囲んで、C:\ などから始まる形で書く。先頭が # の行は説明で、読まれない。
 
 # yt-dlp.exe、ffmpeg.exe、deno.exe の場所。例: 'C:\Tools\yt-dlp.exe'
-# 空なら、ytdlp-server.exe と同じフォルダ、PATH の通った場所の順に探す
+# 空なら、ytdlp-server.exe と同じフォルダ、winget で入れた場所、PATH の通った場所の順に探す
 yt_dlp = ''
 ffmpeg = ''
 deno = ''
@@ -39,6 +41,9 @@ allowed_hosts = []
 
 # yt-dlp などに新しい版が出たら知らせるか。1 日 1 回、GitHub と gyan.dev に問い合わせる。止めるなら false
 check_updates = true
+
+# winget で入れた yt-dlp などを、ダウンロードしていないときに自動で更新するか。するなら true
+auto_update = false
 """
 HOST = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*\.?", re.IGNORECASE)
 DOWNLOAD_NAME = "download"   # 保存先の指定が無いときに、アプリのフォルダに作る
@@ -62,6 +67,7 @@ class Config:
     retry_count: int = 5
     allowed_hosts: tuple[str, ...] = ()
     check_updates: bool = True
+    auto_update: bool = False
     missing: tuple[str, ...] = ()   # 見つからなかった ffmpeg・deno のファイル名
 
 
@@ -70,7 +76,7 @@ PATHS = ("yt_dlp", "download_dir", "ffmpeg", "deno", "browser")
 # 設定ファイルに書いていないときの値
 DEFAULTS = {"yt_dlp": "", "ffmpeg": "", "deno": "", "download_dir": "", "browser": "",
             "port": 8080, "max_downloads": 1, "retry_count": 5, "allowed_hosts": [],
-            "check_updates": True}
+            "check_updates": True, "auto_update": False}
 TOOLS = {"yt_dlp": "yt-dlp", "ffmpeg": "ffmpeg", "deno": "deno"}   # 利用者が用意するもの
 
 
@@ -89,20 +95,20 @@ def create_template(path: Path) -> bool:
 
 def find_tools(values: dict, app: Path) -> dict[str, str]:
     """使う exe の場所。書いてあればそれを、空なら探したものを返す。無ければ空文字。"""
-    return {key: values.get(key) or find_tool(name, app) for key, name in TOOLS.items()}
+    return {key: values.get(key) or find_tool(key, app) for key in TOOLS}
 
 
-def find_tool(name: str, app: Path) -> str:
-    """アプリのフォルダ、PATH の順に探す。無ければ空文字。
+def find_tool(key: str, app: Path) -> str:
+    """アプリのフォルダ、winget で入れた場所、PATH の順に探す。無ければ空文字。
 
     shutil.which は、Windows では作業中のフォルダを先に見るため使わない。
     """
-    file = f"{name}.exe" if os.name == "nt" else name
-    for folder in (app, *os.environ.get("PATH", "").split(os.pathsep)):
-        found = Path(str(folder).strip('"')) / file
-        if found.is_absolute() and found.is_file():
-            return str(found)
-    return ""
+    file = f"{TOOLS[key]}{winget.SUFFIX}"
+
+    def inside(folders: list) -> str:
+        found = (Path(str(folder).strip('"')) / file for folder in folders)
+        return next((str(p) for p in found if p.is_absolute() and p.is_file()), "")
+    return inside([app]) or winget.find(key) or inside(os.environ.get("PATH", "").split(os.pathsep))
 
 
 def _read(path: Path) -> dict:
@@ -147,7 +153,7 @@ def _problem(name: str, value: object) -> str:
     if name == "allowed_hosts":
         ok = isinstance(value, list) and all(isinstance(h, str) and HOST.fullmatch(h) for h in value)
         return "" if ok else "media.example.com のように、名前だけを書いてください。"
-    if name == "check_updates":
+    if name in ("check_updates", "auto_update"):
         return "" if isinstance(value, bool) else "true か false で書いてください。"
     return "知らない項目です。書き間違いがないか確かめてください。"
 
@@ -237,6 +243,32 @@ def load(path: Path) -> Config:
         print(f"WARNING: {name} was not found")
     values["allowed_hosts"] = tuple(values.get("allowed_hosts", ()))
     return Config(**{**values, **tools}, missing=missing)
+
+
+def forget_tool(path: Path, key: str) -> None:
+    """設定ファイルに書いた exe の場所を、空にする。書いていなければ何もしない。"""
+    values = read_for_edit(path)
+    if values[key]:
+        save(path, {**values, key: ""})
+
+
+ENVIRONMENT = {"yt_dlp": "YTDLP_PATH", "ffmpeg": "FFMPEG_PATH", "deno": "DENO_PATH"}
+
+
+def relocate(path: Path, cmd: list[str]) -> list[str]:
+    """yt-dlp のコマンドの中の exe の場所を、入れ替えなどで無くなっていれば、探し直したものに直す。"""
+    old = {key: os.environ.get(name, "") for key, name in ENVIRONMENT.items()}
+    if cmd[0] != old["yt_dlp"] or all(p and Path(p).exists() for p in old.values()):
+        return cmd
+    now = find_tools(read_for_edit(path), path.parent)
+    changed = {}
+    for key, before in old.items():
+        if now[key] and not (before and Path(before).exists()):
+            print(f"INFO: {TOOLS[key]} is now at:", now[key])
+            os.environ[ENVIRONMENT[key]] = now[key]
+            prefix = "deno:" if key == "deno" else ""
+            changed[prefix + before] = prefix + now[key]
+    return [changed.get(x, x) if x else x for x in cmd]
 
 
 def environment(config: Config, data: Path) -> dict[str, str]:

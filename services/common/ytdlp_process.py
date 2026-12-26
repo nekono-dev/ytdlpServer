@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from ytdlp_options import with_youtube_defaults
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from contextlib import AbstractContextManager
 
 WINDOWS = os.name == "nt"
@@ -37,12 +38,20 @@ def command(args: list[str], options: list[str], tail: list[str]) -> list[str]:
     return [*head, *args, *options, *tail]
 
 
-def exclusive(exe: str) -> AbstractContextManager[None]:
-    """exe の起動と入れ替えを、ほかと重ねずに行う。Docker 版は版ごとのフォルダを切り替えるため、要らない。"""
+def _same(cmd: list[str]) -> list[str]:
+    return cmd
+
+
+# 起動の直前に、コマンドの中の場所を今のものに直す。Windows 版が、入れ替えで場所が変わったときのために差し替える
+relocate: Callable[[list[str]], list[str]] = _same
+
+
+def exclusive() -> AbstractContextManager[object]:
+    """yt-dlp などの起動と入れ替えを、重ねずに行う。Docker 版は版ごとのフォルダを切り替えるため、要らない。"""
     if not WINDOWS:
         return nullcontext()
     import exe_lock  # noqa: PLC0415 (services/windows/src。Windows でしか読み込めない)
-    return exe_lock.exclusive(exe)
+    return exe_lock.exclusive()
 
 
 def start(cmd: list[str]) -> subprocess.Popen:
@@ -54,9 +63,9 @@ def start(cmd: list[str]) -> subprocess.Popen:
     # yt-dlp.exe は自分の子を起動する。まとめて止められるよう、組に入れる
     job = Job()
     try:
-        with exclusive(cmd[0]):   # 更新の途中なら、終わるまで待つ
+        with exclusive():   # 入れ替えの途中なら、終わるまで待つ
             proc = job.popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                relocate(cmd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
                 creationflags=CREATE_NO_WINDOW)
     except BaseException:
         job.stop()

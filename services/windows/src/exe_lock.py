@@ -1,11 +1,10 @@
-"""yt-dlp.exe の起動と入れ替えが重ならないようにする印。Windows だけで動く。
+"""yt-dlp の起動と、yt-dlp・ffmpeg・deno の入れ替えが重ならないようにする印。Windows だけで動く。
 
-更新は設定画面のプロセスが、起動は常駐するプロセスが行うため、プロセスをまたぐ印を使う。
+入れ替えは設定画面のプロセスも、起動は常駐するプロセスが行うため、プロセスをまたぐ印を使う。
 """
 from __future__ import annotations
 
 import ctypes
-import hashlib
 import os
 from contextlib import contextmanager
 from ctypes import wintypes
@@ -14,7 +13,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+NAME = r"Local\ytdlpServer-tools"
 INFINITE = 0xFFFFFFFF
+WAIT_TIMEOUT = 0x102
 GENERIC_WRITE = 0x40000000
 SHARE_ALL = 0x7
 OPEN_EXISTING = 3
@@ -31,18 +32,22 @@ _k32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, w
 
 
 @contextmanager
-def exclusive(exe: str) -> Iterator[None]:
-    """同じ exe について、ほかが終わるまで待ってから行う。同じスレッドの中では重ねて使える。"""
-    key = hashlib.sha256(os.path.normcase(os.path.realpath(exe)).encode()).hexdigest()[:16]
-    handle = _k32.CreateMutexW(None, False, rf"Local\ytdlpServer-exe-{key}")  # noqa: FBT003
+def exclusive(*, wait: bool = True) -> Iterator[bool]:
+    """ほかが終わるまで待ってから行う。同じスレッドの中では重ねて使える。
+
+    wait が False なら待たない。ほかが使っていれば、False を渡す。
+    """
+    handle = _k32.CreateMutexW(None, False, NAME)  # noqa: FBT003
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        _k32.WaitForSingleObject(handle, INFINITE)   # 持ち主が異常終了したときも、ここで受け取れる
+        # 持ち主が異常終了したときも、ここで受け取れる
+        mine = _k32.WaitForSingleObject(handle, INFINITE if wait else 0) != WAIT_TIMEOUT
         try:
-            yield
+            yield mine
         finally:
-            _k32.ReleaseMutex(handle)
+            if mine:
+                _k32.ReleaseMutex(handle)
     finally:
         _k32.CloseHandle(handle)
 

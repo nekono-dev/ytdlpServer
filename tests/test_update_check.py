@@ -1,12 +1,7 @@
-"""新しい版の確認と yt-dlp の更新 (update_check.py、exe_lock.py)。配布元には問い合わせない。"""
+"""新しい版の確認と自動更新 (update_check.py)。配布元には問い合わせない。"""
 import io
-import json
-import os
-import shutil
 import sys
 import tempfile
-import threading
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -14,7 +9,6 @@ from unittest import mock
 from helpers import ROOT
 
 PATHS = [str(ROOT / "services" / p) for p in ("windows/src", "worker/src", "common")]
-FAKE = os.environ.get("FAKE_YTDLP", "")
 GYAN = "ffmpeg version 9.0.3-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers\nbuilt with"
 
 
@@ -24,10 +18,6 @@ class Case(unittest.TestCase):
         self.addCleanup(lambda: [sys.path.remove(p) for p in PATHS])
         self.u = __import__("update_check")
         self.tmp = Path(tempfile.mkdtemp(prefix="更新 "))
-        # ほかのテストが、Docker 版の動作に切り替えたものを残していることがある
-        native = mock.patch.object(self.u.ytdlp_process, "WINDOWS", os.name == "nt")
-        native.start()
-        self.addCleanup(native.stop)
 
 
 class VersionTest(Case):
@@ -41,13 +31,14 @@ class VersionTest(Case):
                 ("ffmpeg", "ffmpeg version n9.0.2-7-gabcdef-20261201 Copyright", "9.0.2"),
                 ("ffmpeg", "ffmpeg version 2026-12-24-git-2e805fa820-full_build-www.gyan.dev Copyright", ""),
                 ("ffmpeg", "ffmpeg version N-118000-gabcdef Copyright", "")):
-            with self.subTest(out=out), mock.patch.object(self.u, "_run", return_value=(0, out, "")):
+            with self.subTest(out=out), mock.patch.object(self.u.winget, "run", return_value=(0, out, "")):
                 self.assertEqual(self.u.installed(key, "x"), want)
-        self.assertEqual(self.u.installed("deno", str(self.tmp / "無い.exe")), "")
+        with mock.patch.object(self.u.winget, "run", side_effect=FileNotFoundError):
+            self.assertEqual(self.u.installed("deno", "無い.exe"), "")
 
     def test_newer(self) -> None:
         for latest, now, want in (("2.10.0", "2.9.9", True), ("9.1", "9.1", False), ("9.1", "9.0.3", True),
-                                  ("2026.12.12", "2026.12.12.230815", False), ("", "1.0", False), ("1.0", "", False)):
+                                  ("2026.12.12", "2026.12.12.230815", False), ("N-1-gabc", "9.1", False), ("", "1.0", False), ("1.0", "", False)):
             with self.subTest(latest=latest, now=now):
                 self.assertEqual(self.u.newer(latest, now), want)
 
@@ -73,27 +64,36 @@ class CheckerTest(Case):
         self.now = 1_000_000.0
         self.latest = {"yt_dlp": "2026.12.12", "ffmpeg": "9.1", "deno": "2.9.10", "app": "1.4"}
         self.have = {"yt_dlp": "2026.10.26", "ffmpeg": "", "deno": "2.9.10"}
-        self.asked, self.told = [], []
-        for name, new in (("fetch_latest", self.fetch), ("installed", lambda key, _: self.have[key]),
-                          ("app_version", lambda: "1.3")):
-            patch = mock.patch.object(self.u, name, new)
+        self.packages, self.asked, self.told, self.upgraded = {}, [], [], []
+        for target, name, new in (
+                (self.u, "fetch_latest", self.fetch), (self.u, "installed", lambda key, _: self.have[key]),
+                (self.u, "app_version", lambda: "1.3"), (self.u.time, "time", lambda: self.now),
+                (self.u.winget, "package_of", lambda path: self.packages.get(path, "")),
+                (self.u.winget, "needs_admin", lambda path: path == "admin"), (self.u.winget, "upgrade", self.upgrade)):
+            patch = mock.patch.object(target, name, new)
             patch.start()
             self.addCleanup(patch.stop)
-        patch = mock.patch.object(self.u.time, "time", lambda: self.now)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.result = None
 
-    def fetch(self, key: str) -> str:
-        self.asked.append(key)
+    def fetch(self, key: str, package: str) -> str:
+        self.asked.append((key, package) if package else key)
         if not self.latest[key]:
             raise OSError("offline")
         return self.latest[key]
 
-    def check(self) -> list[str]:
+    def upgrade(self, path: str, running: str) -> None:
+        self.upgraded.append(path)
+        self.assertEqual(running, "yt_dlp")
+        if self.result:
+            raise self.result
+        self.have[path] = self.latest[path]
+
+    def check(self, **options: bool) -> list[str]:
         """知らせた文の行。毎回、起動し直したものとして確かめる。"""
-        self.asked, self.told = [], []
-        self.u.Checker(self.tmp, dict.fromkeys(self.have, "x"), lambda text, _: self.told.append(text)).check()
-        return self.told[0].split("\n")[:-1] if self.told else []
+        self.asked, self.told, self.upgraded = [], [], []
+        checker = self.u.Checker(self.tmp, lambda: {k: k for k in self.have}, lambda text, _: self.told.append(text), **options)
+        self.waiting = checker.check()
+        return self.told[-1].split("\n")[:-1] if self.told else []
 
     def test_each_version_is_told_once(self) -> None:
         self.assertEqual(self.check(), ["yt-dlp 2026.12.12（今は 2026.10.26）", "ytdlp Server 1.4（今は 1.3）"])
@@ -104,6 +104,47 @@ class CheckerTest(Case):
         self.now += 24 * 60 * 60
         self.latest["yt_dlp"] = "2027.01.05"
         self.assertEqual(self.check(), ["yt-dlp 2027.01.05（今は 2026.10.26）"])
+
+    def test_only_winget_ones_are_updated_automatically(self) -> None:
+        self.have["deno"] = "2.9.9"
+        self.packages = {"yt_dlp": "yt-dlp.yt-dlp"}
+        self.assertEqual(self.check(auto=True), ["deno 2.9.10（今は 2.9.9）", "ytdlp Server 1.4（今は 1.3）"])
+        self.assertEqual((self.upgraded, self.told[0]), (["yt_dlp"], "yt-dlp 2026.12.12"))
+        self.assertIn(("yt_dlp", "yt-dlp.yt-dlp"), self.asked, "winget にある版と比べる")
+        self.check(auto=True)
+        self.assertEqual((self.upgraded, self.told), ([], []))
+
+    def test_not_updated_unless_chosen_or_without_admin(self) -> None:
+        self.packages = {"yt_dlp": "yt-dlp.yt-dlp"}
+        self.assertEqual((len(self.check()), self.upgraded), (2, []))
+        with mock.patch.object(self.u.winget, "needs_admin", return_value=True):
+            self.check(auto=True)
+        self.assertEqual(self.upgraded, [])
+
+    def test_waits_while_in_use_and_tells_when_it_fails(self) -> None:
+        self.packages = {"yt_dlp": "yt-dlp.yt-dlp"}
+        self.result = self.u.winget.InUseError("x")
+        self.assertEqual((self.check(auto=True), self.waiting), (["ytdlp Server 1.4（今は 1.3）"], True))
+        self.result = self.u.winget.WingetError("x")
+        self.assertEqual((self.check(auto=True), self.waiting), (["yt-dlp 2026.12.12（今は 2026.10.26）"], False))
+
+    def test_unnumbered_winget_version_is_left_to_winget_once_a_day(self) -> None:
+        self.packages, self.latest["ffmpeg"] = {"ffmpeg": "yt-dlp.FFmpeg"}, "N-129398-gbfce5ca571-20261129"
+        self.result = self.u.winget.NoUpdateError("x")
+        told = []
+        checker = self.u.Checker(self.tmp, lambda: {k: k for k in self.have}, lambda *a: told.append(a), tell=False, auto=True)
+        checker.check()
+        checker.check()
+        self.assertEqual((self.upgraded, told), (["ffmpeg"], []))
+        self.now += 24 * 60 * 60
+        checker.check()
+        self.assertEqual(self.upgraded, ["ffmpeg"] * 2)
+
+    def test_source_is_asked_again_when_moved_to_winget(self) -> None:
+        self.check()
+        self.packages = {"yt_dlp": "yt-dlp.yt-dlp"}
+        self.check()
+        self.assertEqual(self.asked, [("yt_dlp", "yt-dlp.yt-dlp")])
 
     def test_failed_source_is_asked_again_without_the_others(self) -> None:
         self.latest["deno"] = ""
@@ -129,69 +170,6 @@ class CheckerTest(Case):
         with mock.patch.object(self.u, "app_version", lambda: ""):
             self.assertEqual(len(self.check()), 1)
         self.assertNotIn("app", self.asked)
-
-
-class UpdateResultTest(Case):
-    def test_reason_of_failure(self) -> None:
-        for result, want in (((0, "Updated", ""), ""), ((100, "", "WARNING: x\nERROR: Unable to y\n"), "Unable to y"),
-                             ((1, "", ""), "途中で止まりました。"), (OSError("消えた"), "消えた")):
-            effect = {"side_effect": result} if isinstance(result, OSError) else {"return_value": result}
-            with self.subTest(want=want), mock.patch.object(self.u, "_run", **effect), \
-                    mock.patch.object(self.u, "in_use", return_value=False):
-                self.assertEqual(self.u.update_ytdlp(str(self.tmp / "yt-dlp.exe")), want)
-
-    def test_running_exe_is_not_replaced(self) -> None:
-        with mock.patch.object(self.u, "in_use", return_value=True), mock.patch.object(self.u, "_run") as run:
-            self.assertEqual(self.u.update_ytdlp("x"), self.u.IN_USE)
-        run.assert_not_called()
-
-
-@unittest.skipUnless(sys.platform == "win32" and FAKE, "Windows と FAKE_YTDLP が要る")
-class WindowsUpdateTest(Case):
-    def setUp(self) -> None:
-        super().setUp()
-        self.exe = str(self.tmp / "yt-dlp.exe")
-        shutil.copy(FAKE, self.exe)
-        env = mock.patch.dict(os.environ, {"FAKE_LOG": str(self.tmp / "log.txt"), "YTDLP_PATH": self.exe})
-        env.start()
-        self.addCleanup(env.stop)
-        self.p = self.u.ytdlp_process
-
-    def files(self) -> list[str]:
-        return sorted(p.name for p in self.tmp.iterdir())
-
-    def test_replaced_and_old_one_is_removed(self) -> None:
-        self.assertEqual(self.u.installed("yt_dlp", self.exe), "2026.10.26")
-        self.assertEqual(self.u.update_ytdlp(self.exe), "")
-        self.assertEqual(self.u.installed("yt_dlp", self.exe), "2026.12.12")
-        self.assertEqual(self.files(), ["yt-dlp.exe", "yt-dlp.exe.updated"])
-
-    def test_refused_by_ytdlp(self) -> None:
-        (self.tmp / "yt-dlp.exe.refuse").write_text("")
-        self.assertIn("package manager", self.u.update_ytdlp(self.exe))
-        self.assertEqual(self.u.installed("yt_dlp", self.exe), "2026.10.26")
-
-    def test_not_replaced_while_running(self) -> None:
-        self.assertFalse(self.u.in_use(self.exe))
-        proc = self.p.start([self.exe, "https://x/hang"])
-        try:
-            self.assertTrue(self.u.in_use(self.exe))
-            self.assertEqual(self.u.update_ytdlp(self.exe), self.u.IN_USE)
-        finally:
-            self.p.stop(proc, 5)
-            self.p.communicate(proc)
-        self.assertFalse(self.u.in_use(self.exe))
-
-    def test_start_waits_for_the_update(self) -> None:
-        thread = threading.Thread(target=self.u.update_ytdlp, args=(self.exe,))
-        thread.start()
-        while not self.u.UPDATING.locked():
-            time.sleep(0.01)
-        time.sleep(0.5)
-        out = self.p.run([self.exe, "-j", "https://x/1"])   # 更新には 3 秒かかる
-        self.assertTrue((self.tmp / "yt-dlp.exe.updated").exists(), "更新の途中で起動した")
-        self.assertEqual(json.loads(out)["id"], "v1")
-        thread.join()
 
 
 if __name__ == "__main__":

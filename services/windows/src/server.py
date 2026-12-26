@@ -10,6 +10,7 @@ import os
 import sys
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,7 +48,7 @@ def _ignore_reset(loop: asyncio.AbstractEventLoop, context: dict) -> None:
 
 
 class Server:
-    def __init__(self, config: app_config.Config, data: Path, *, port_wait: float = 0) -> None:
+    def __init__(self, config: app_config.Config, config_file: Path, data: Path, *, port_wait: float = 0) -> None:
         """準備をする。ポートを開けないときは、何も始めずに ConfigError。"""
         sock = listen(config.port, port_wait)
         try:
@@ -58,10 +59,12 @@ class Server:
             import intakes  # noqa: PLC0415
             import login_app  # noqa: PLC0415
             import worker_run  # noqa: PLC0415
+            import ytdlp_process  # noqa: PLC0415
             from session import SessionManager  # noqa: PLC0415
             from thread_backend import ThreadBackend, release_all_leases  # noqa: PLC0415
             from windows_browser import WindowsBrowser, remove_leftovers  # noqa: PLC0415
 
+            ytdlp_process.relocate = partial(app_config.relocate, config_file)
             for folder in ("cookies", "settings"):
                 (data / folder).mkdir(parents=True, exist_ok=True)
             remove_leftovers()

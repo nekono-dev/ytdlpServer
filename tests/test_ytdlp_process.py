@@ -59,7 +59,7 @@ class YtdlpProcessTest(unittest.TestCase):
             proc = self.p.start(["x"])
             kw = job.popen.call_args.kwargs
             self.assertEqual((kw["encoding"], kw["errors"], kw["creationflags"]), ("utf-8", "replace", 0x08000000))
-            lock.exclusive.assert_called_once_with("x")
+            lock.exclusive.assert_called_once_with()
             proc.communicate.return_value = ("out", "")
             self.assertEqual(self.p.communicate(proc), ("out", ""))
             job.stop.assert_called_once_with()

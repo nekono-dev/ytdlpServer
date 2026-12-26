@@ -10,6 +10,7 @@ from unittest import mock
 from helpers import ROOT
 
 SRC = str(ROOT / "services/windows/src")
+EXE = ".exe" if os.name == "nt" else ""
 
 
 class Case(unittest.TestCase):
@@ -30,7 +31,7 @@ class ConfigTest(Case):
 
     def load(self, extra: str = "", encoding: str = "utf-8", base: str | None = None) -> object:
         self.file.write_bytes(((self.base if base is None else base) + extra).encode(encoding))
-        with mock.patch.dict(os.environ, {"PATH": ""}):
+        with mock.patch.dict(os.environ, {"PATH": "", "LOCALAPPDATA": "", "ProgramFiles": ""}):
             return self.c.load(self.file)
 
     def tool(self, folder: Path, name: str) -> str:
@@ -68,9 +69,9 @@ class ConfigTest(Case):
         missing = self.tmp / "無い.exe"
         found = self.problems(
             f"ffmpeg = '{missing}'\nbrowser = '{missing}'\nport = 0\nmax_downloads = true\nretry_count = '5'\n"
-            "allowed_hosts = ['http://x']\ncheck_updates = 'no'\ndowload = 1\n", base=f"yt_dlp = '{missing}'\n").split("\n")
+            "allowed_hosts = ['http://x']\ncheck_updates = 'no'\nauto_update = 1\ndowload = 1\n", base=f"yt_dlp = '{missing}'\n").split("\n")
         self.assertEqual({x.split(":")[0] for x in found}, {
-            "yt_dlp", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "check_updates",
+            "yt_dlp", "ffmpeg", "browser", "port", "max_downloads", "retry_count", "allowed_hosts", "check_updates", "auto_update",
             "dowload"})
         self.assertIn(f"yt_dlp: ファイルがありません: {missing}", found)
 
@@ -107,6 +108,36 @@ class ConfigTest(Case):
             self.tool(self.tmp, "yt-dlp")
             self.file.write_text(self.base, encoding="utf-8")
             self.assertEqual(self.c.load(self.file).yt_dlp, str(self.exe), "書いてあれば、それだけを使う")
+
+    def test_winget_is_searched_between_the_app_folder_and_path(self) -> None:
+        packages = self.tmp / "local/Microsoft/WinGet/Packages"
+        old = packages / "Gyan.FFmpeg.Essentials_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.3/bin"
+        old.mkdir(parents=True)
+        in_winget, in_path = self.tool(old, "ffmpeg"), self.tool(self.tmp / "2", "ffmpeg")
+        self.tool(self.tmp, "yt-dlp")
+        self.file.write_text("", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PATH": str(Path(in_path).parent), "LOCALAPPDATA": str(self.tmp / "local"),
+                                          "ProgramFiles": ""}):
+            config = self.c.load(self.file)
+            self.assertEqual(config.ffmpeg, in_winget)
+            os.environ.update(self.c.environment(config, self.tmp))
+            cmd = [config.yt_dlp, "--ffmpeg-location", in_winget, "u"]
+            self.assertEqual(self.c.relocate(self.file, cmd), cmd)
+            old.parent.rename(old.parents[1] / "ffmpeg-9.1")   # 更新で、フォルダの名前が変わる
+            now = in_winget.replace("9.0.3", "9.1")
+            self.assertEqual(self.c.relocate(self.file, cmd), [config.yt_dlp, "--ffmpeg-location", now, "u"])
+            self.assertEqual(os.environ["FFMPEG_PATH"], now, "次からは初めから今の場所")
+            self.assertEqual(self.c.relocate(self.file, ["winget", in_winget]), ["winget", in_winget])
+            Path(self.tool(self.tmp, "ffmpeg"))
+            self.assertEqual(self.c.load(self.file).ffmpeg, str(self.tmp / f"ffmpeg{EXE}"))
+
+    def test_forget_tool_keeps_the_rest(self) -> None:
+        self.file.write_text(f"# メモ\nyt_dlp = '{self.exe}'\nport = 81\n", encoding="utf-8")
+        self.c.forget_tool(self.file, "yt_dlp")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "# メモ\nyt_dlp = ''\nport = 81\n")
+        before = self.file.stat().st_mtime_ns
+        self.c.forget_tool(self.file, "deno")
+        self.assertEqual(self.file.stat().st_mtime_ns, before)
 
     def test_missing_tools_are_listed(self) -> None:
         self.assertEqual(self.load().missing, ("ffmpeg.exe", "deno.exe"))

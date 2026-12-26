@@ -14,6 +14,7 @@ from pathlib import Path
 
 import app_config
 import update_check
+import winget
 from autostart import Autostart
 from gateway import is_lan
 from log_file import LogFile
@@ -89,7 +90,7 @@ def run_settings(data: Path, port_problem: str) -> None:
 
     def wait_quit() -> None:   # アプリを終わらせたら閉じる。開いたままだと、exe を入れ替えられない
         instance.wait_signal()
-        with update_check.UPDATING:
+        with winget.UPDATING:
             os._exit(0)
 
     def saved(missing: set[str]) -> None:
@@ -100,7 +101,7 @@ def run_settings(data: Path, port_problem: str) -> None:
     settings_window.run(app_dir() / app_config.FILE_NAME, saved=saved, open_link=open_target,
                         port_problem=port_problem, latest=update_check.read_latest(data),
                         version=update_check.app_version())
-    with update_check.UPDATING:   # 画面を閉じても、yt-dlp の更新は終わらせる
+    with winget.UPDATING:   # 画面を閉じても、始めた入れ替えは終わらせる
         pass
 
 
@@ -147,7 +148,7 @@ class App:
                     open_settings()
                     return
                 from server import Server  # noqa: PLC0415 (設定を確かめるまで、共用のモジュールを読み込まない)
-                server = Server(config, self.data, port_wait=10 if self.restarted else 0)
+                server = Server(config, self.config_file, self.data, port_wait=10 if self.restarted else 0)
                 server.start()
             except app_config.ConfigError as e:   # ポートが使用中か、フォルダに書き込めない
                 self._failed("設定に誤りがあります", str(e))
@@ -180,10 +181,14 @@ class App:
             open_settings()
         if accepted - missing:   # 用意されたものがまた無くなったら、改めて知らせる
             write_accepted(self.data, accepted & missing)
-        if self.config.check_updates:
-            tools = {key: getattr(self.config, key) for key in app_config.TOOLS}
-            checker = update_check.Checker(self.data, tools, self.tray.notify)
+        if self.config.check_updates or self.config.auto_update:
+            checker = update_check.Checker(self.data, self._tools, self.tray.notify,
+                                           tell=self.config.check_updates, auto=self.config.auto_update)
             threading.Thread(target=checker.run, args=(UPDATE_DELAY,), daemon=True).start()
+
+    def _tools(self) -> dict[str, str]:
+        """今の exe の場所。設定画面での入れ替えで変わることがある。"""
+        return app_config.find_tools(app_config.read_for_edit(self.config_file), self.config_file.parent)
 
     def _show_running(self, url: str) -> None:
         missing = "、".join(self.config.missing)
@@ -208,6 +213,8 @@ class App:
                 self.port_file.unlink(missing_ok=True)
                 if self.server:
                     self.server.stop()
+                with winget.UPDATING:   # 自動更新の途中なら、終わらせる
+                    pass
             except Exception:  # noqa: BLE001 (止めきれなくても、プロセスの終了で一緒に止まる)
                 traceback.print_exc()
             if not restart:
