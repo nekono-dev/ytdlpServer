@@ -56,13 +56,16 @@ class SettingsTest(Base):
     def site(self, name: str) -> dict:
         return next(s for s in self.client.get("/settings").json["sites"] if s["name"] == name)
 
-    def test_initial_list_has_presets_and_empty_settings(self) -> None:
+    def test_initial_list_has_presets_and_initial_settings(self) -> None:
         r = self.client.get("/settings")
-        self.assertEqual(r.json["default"], {"options": "", "savedir": "", "namefield": ""})
+        initial = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
+        self.assertEqual((r.json["initial"], r.json["default"]), (initial, initial))
+        self.assertIn(f"INITIAL = {json.dumps(initial)}\n",
+                      (Path(__file__).parent / "e2e/fake_web.py").read_text(encoding="utf-8"), "E2E の偽の応答と同じ")
+        self.assertEqual(self.client.put("/settings/default", json=initial).status_code, 200, "そのまま保存できる")
         self.assertEqual([s["name"] for s in r.json["sites"]], ["youtube", "niconico", "instagram", "x", "bilibili"])
         self.assertEqual(self.site("niconico"), {
-            "name": "niconico", "label": "ニコニコ", "domains": ["nicovideo.jp", "nico.ms"], "options": "",
-            "savedir": "", "namefield": "", "preset": True, "login": "missing", "updated_at": None,
+            "name": "niconico", "label": "ニコニコ", "domains": ["nicovideo.jp", "nico.ms"], **initial, "preset": True, "login": "missing", "updated_at": None,
             "start_url": "https://account.nicovideo.jp/login"})
 
     def test_saved_settings_survive_restart(self) -> None:
@@ -74,7 +77,7 @@ class SettingsTest(Base):
         self.m.site_settings.SETTINGS_DIR = saved
         self.client = self.m.app.test_client()
         s = self.site("new")
-        self.assertEqual((s["options"], s["savedir"], s["namefield"]), ("-f best", "a_b", ""))
+        self.assertEqual((s["options"], s["savedir"], s["namefield"]), ("-f best", "a_b", "%(title)s [%(id)s]"), "保存した空欄は規定値になる")
         self.assertEqual(s["domains"], ["www.example.com", "xn--wgv71a119e.jp"])
         self.assertEqual((s["preset"], s["login"], s["start_url"]), (False, "missing", None))
         self.assertEqual(self.client.get("/settings").json["default"]["options"], "--no-mtime")

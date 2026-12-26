@@ -23,7 +23,7 @@ HTTPS（nginx）の場合は URL を `https://<IPアドレス>/download` にし�
 | namefield    | string | 保存ファイル名のテンプレート（例: `%(title)s-%(id)s`）                                                                       |
 | auth_profile | string | 使う cookie プロファイル名。省略すると URL のサイトから自動で選ぶ（[ログイン情報を指定する](#ログイン情報を指定する)） |
 
-`namefield` は yt-dlp の `%(key)s` 形式で指定する。拡張子は自動で付く。
+`namefield` は yt-dlp の `%(key)s` 形式で指定する。拡張子は自動で付く。省略すると題名だけになる（画面から送るときは[規定値](webui.md#サイトごとに設定する)が使われる）。題名を取得できないときは、題名の代わりに動画の ID を使う。
 
 ## オプションの例
 

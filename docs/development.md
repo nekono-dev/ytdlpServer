@@ -103,7 +103,7 @@ npm run test:e2e
 | `e2e/landing.spec.ts`                            | ランディングページの言語の切り替えと、画面の幅    |
 
 操作画面だけを見るときは、`.venv/bin/python tests/e2e/fake_web.py` を実行して `http://127.0.0.1:18081/` を開く。
-コンテナの組み立てと起動は、`tests/compose-smoke.sh` で確かめる。`docker-compose.nginx.yml` で実際に起動し、終わっても止めないので、使っているサーバでは実行しない。
+コンテナの組み立てと起動は、`tests/compose-smoke.sh` で確かめる。`docker-compose.nginx.yml` で実際に起動し（ポートは空いているものを使う）、終わっても止めないので、使っているサーバでは実行しない。
 
 ### 自動で動く検査
 

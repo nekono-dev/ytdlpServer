@@ -335,6 +335,12 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(plain[0]["filename"], "題名【7_10】")
         self.assertEqual(named[0]["filename"], "A_B-題名【7_10】")
 
+    def test_missing_title_is_replaced_by_id(self) -> None:
+        out = json.dumps({"id": "v1", "url": "https://x/v1"})
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
+            jobs = self.m.function.probe_and_build_jobs("https://x/1", [], None, "%(title)s [%(id)s]")
+        self.assertEqual(jobs[0]["filename"], "v1 [v1]")
+
     def test_profiles_endpoint_hides_content(self) -> None:
         r = self.client.get("/auth/profiles")
         self.assertEqual(r.status_code, 200)

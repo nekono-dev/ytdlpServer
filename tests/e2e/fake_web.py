@@ -20,6 +20,8 @@ from aiohttp import web
 ROOT = Path(__file__).resolve().parents[2]
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18081
 STATE: dict = {}
+# services/api/src/site_settings.py の INITIAL と同じ内容 (test_api_web.py で確かめる)
+INITIAL = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
 
 
 def setting(options: str = "", savedir: str = "", namefield: str = "") -> dict:
@@ -53,8 +55,13 @@ def bad_option(body: dict) -> str:
     return next((w for w in body.get("options", "").split() if w in ("--exec", "--cookies")), "")
 
 
+def filled(s: dict) -> dict:
+    return {**s, **{k: s.get(k) or v for k, v in INITIAL.items()}}
+
+
 async def settings(_: web.Request) -> web.Response:
-    return web.json_response({"default": STATE["default"], "sites": list(STATE["sites"].values())})
+    return web.json_response({"initial": INITIAL, "default": filled(STATE["default"]),
+                              "sites": [filled(s) for s in STATE["sites"].values()]})
 
 
 async def put_default(request: web.Request) -> web.Response:

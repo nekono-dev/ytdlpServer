@@ -14,8 +14,9 @@ const icon = (n, size = 24) => `<svg aria-hidden="true" width="${size}" height="
 
 const DEFAULT = "*";  // 「その他のサイト」を表す、画面の中だけの名前(プロファイル名には使えない文字)
 const POLL = 3000;
+const AUDIO = "-x --audio-format m4a";
 // 3 つ目が同じ項目は同時に使わない(音声だけにすると mp4 の指定は結果に残らない)
-const QUICK = [["mp4 にまとめる", "--merge-output-format mp4", "form"], ["音声だけ保存する", "-x --audio-format m4a", "form"],
+const QUICK = [["mp4 にまとめる", "--merge-output-format mp4", "form"], ["音声だけ保存する", AUDIO, "form"],
   ["日本語字幕も保存する", "--write-subs --sub-langs ja"], ["サムネイルを埋め込む", "--embed-thumbnail"]];
 // サーバが自動で付けるオプションのうち、取得の結果に関わるもの。空の欄に薄く示すだけで、送らない
 const AUTO = ["--no-playlist", "--extractor-args youtube:player_client=default,mweb", "--extractor-args youtubepot-bgutilhttp:…", "--js-runtimes node"];
@@ -25,6 +26,7 @@ const KEYS = ["name", "domains", "options", "savedir", "namefield"];
 
 const S = {
   tab: "add", url: "", msg: "", once: null, before: null, filter: "all", edit: null, orig: null, sheet: "", busy: false,
+  initial: null,  // サイトの設定の規定値。空の欄はこの値になる
   sites: null, listed: { jobs: [], counts: {} }, jobs: [], counts: {}, later: [], error: "",
   ttl: 30 * 86400,     // 記録を残す秒数
   erased: new Set(),   // 画面から消した記録の id。一覧と件数から除く
@@ -56,7 +58,7 @@ const has = (options, part) => words(options).includes(` ${part} `);
 const flip = (options, part) => (has(options, part) ? words(options).replace(` ${part} `, " ") : words(options) + part).trim();
 function summary(o) {
   const names = QUICK.filter(([, v]) => has(o.options, v)).map(([l]) => t(l));
-  const rest = QUICK.reduce((s, [, v]) => (has(s, v) ? flip(s, v) : s), o.options).trim();
+  const rest = [...QUICK.map(([, v]) => v), S.initial.options].reduce((s, v) => (has(s, v) ? flip(s, v) : s), o.options).trim();
   return [...names, rest && t("追加のオプションあり"), o.savedir ? t("保存先 {0}", o.savedir) : t("保存先の直下")].filter(Boolean).join(SEP());
 }
 const loginText = (s) => s.login === "valid" ? `<span class="done">${t("ログイン済み")}</span>`
@@ -108,12 +110,12 @@ ${["all", "completed"].includes(S.filter) && countOf("completed") ? `<button cla
 const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
 
 const quickList = (o) => `<div class="list">${QUICK.map(([l, v], i) => `<button class="row" role="switch" aria-checked="${has(o.options, v)}" data-a="quick" data-v="${i}"><span>${t(l)}</span><span class="sw"></span></button>`).join("")}</div>`;
-const autoText = () => [t("自動で付くオプション:"), ...AUTO, t("--cookies（ログインを保存したサイト）")].join("\n");
+const autoText = () => [t("自動で付くオプション:"), S.initial.options, ...AUTO, t("--cookies（ログインを保存したサイト）")].join("\n");
 // サイトの設定と「今回だけ変える」で、同じ欄を使う
 const fields = (o) => `<h2>${t("オプション")}</h2>${quickList(o)}
-<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="7" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
+<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="8" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
 <label for="f-savedir">${t("保存先のフォルダ")}</label><input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
-<label for="f-namefield">${t("ファイル名")}</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${t("空なら動画のタイトル")}">`;
+<label for="f-namefield">${t("ファイル名")}</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${esc(t("空なら {0}", S.initial.namefield))}">`;
 
 function siteLine() {
   const s = match(S.url);
@@ -174,17 +176,23 @@ function draw(top) {
   main.classList.toggle("swipe", editing);
   $("foot").hidden = !editing;
   $("nav").classList.toggle("off", editing);
-  // 右へスワイプしたときに、後ろに一覧が見えるようにする
-  $("under").hidden = !editing;
-  $("under").innerHTML = editing && !S.running ? VIEWS.sites() : "";
+  drawUnder();
   $("shade").hidden = !S.sheet;
   $("panel").innerHTML = S.sheet && !S.running ? '<div class="grab"></div>' + SHEETS[S.sheet]() : "";
   $("panel").scrollTop = panelY;
   drawNav();
 }
+/** スワイプしたときに後ろに見える、移る先の画面を描く。省略時は、編集の画面の後ろの一覧か、無し。 */
+function drawUnder(tab = S.tab === "edit" ? "sites" : "") {
+  const under = $("under");
+  under.hidden = !tab;
+  under.innerHTML = tab && !S.running ? VIEWS[tab]() : "";
+  for (const e of under.querySelectorAll("[id]")) e.removeAttribute("id");  // 前の画面と同じ id を 2 つ置かない
+}
+const TABS = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"]];
 function drawNav() {
   const failed = S.counts.failed || 0, current = S.tab === "edit" ? "sites" : S.tab;
-  $("nav").innerHTML = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"]].map(([k, l]) =>
+  $("nav").innerHTML = TABS.map(([k, l]) =>
     `<button data-a="tab" data-v="${k}" ${current === k ? 'aria-current="page"' : ""}>${icon(k)}${t(l)}${k === "jobs" && failed ? `<i aria-label="${t("失敗 {0} 件", failed)}">${failed}</i>` : ""}</button>`).join("");
 }
 const shown = new WeakMap();
@@ -211,7 +219,8 @@ const see = () => ["tab", "jobs", t("状況を見る")];
 
 // ---- サーバとのやり取り ----
 async function loadSettings() {
-  const { default: d, sites } = await api("GET", "/settings");
+  const { initial, default: d, sites } = await api("GET", "/settings");
+  S.initial = initial;
   S.sites = [...sites, { ...d, name: DEFAULT, label: "その他のサイト", domains: [], login: "", preset: true }];
   S.error = "";
 }
@@ -266,7 +275,7 @@ function openEdit(site) {
   });
 }
 function leaveEdit(tab) { S.edit = S.orig = null; S.tab = tab; S.loginAfterSave = false; draw(true); }
-const newSite = (name = "", domain = "") => ({ isNew: true, name, label: name, domains: domain, options: "", savedir: "", namefield: "", login: "missing", preset: false });
+const newSite = (name = "", domain = "") => ({ isNew: true, name, label: name, domains: domain, ...S.initial, login: "missing", preset: false });
 const splitDomains = (s) => s.split(/[\s,、]+/).filter(Boolean).map((d) => d.toLowerCase());
 
 // ---- ログイン ----
@@ -375,9 +384,10 @@ function request() {
   const site = match(S.url);
   if (!site) throw new Error(t(S.url ? "http:// か https:// で始まる URL を入れてください。" : "URL を入れてください。"));
   const o = S.once || site, body = { url: S.url };
-  if (o.options.trim()) body.options = o.options.trim();
-  if (o.savedir.trim()) body.savedir = o.savedir.trim();
-  if (o.namefield.trim()) body.namefield = o.namefield.trim();
+  for (const [k, initial] of Object.entries(S.initial)) {
+    const value = o[k].trim() || initial;
+    if (value) body[k] = value;
+  }
   if (S.once?.auth) body.auth_profile = S.once.auth;
   return body;
 }
@@ -440,6 +450,8 @@ const ACTIONS = {
     const [, part, set] = QUICK[v];
     // 入れるときは、同時に使わないものを先に外す
     if (set && !has(o.options, part)) for (const [, other, s] of QUICK) if (s === set && has(o.options, other)) o.options = flip(o.options, other);
+    // 規定の形式のまま音声だけにすると、映像まで取得してしまうため外す
+    if (part === AUDIO && !has(o.options, part) && has(o.options, S.initial.options)) o.options = flip(o.options, S.initial.options);
     o.options = flip(o.options, part); draw();
     document.querySelector(`${panel} [data-a=quick][data-v="${v}"]`).focus();
   },
@@ -477,20 +489,31 @@ addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "url") ACTIONS.send();
 });
 
+const wide = matchMedia("(min-width: 800px)");  // style.css でタブを左に縦に並べる幅
+/** 隣のタブへ移るスワイプ。step は 1 なら右隣、-1 なら左隣。 */
+function toTab(step) {
+  const from = S.tab, to = TABS[TABS.findIndex(([k]) => k === from) + step]?.[0], main = $("main"), size = main.offsetWidth;
+  return to && { dir: step > 0 ? "left" : "right", els: [main], size, need: Math.min(240, size / 3),
+    onStart: () => { main.classList.add("drag"); drawUnder(to); },
+    onEnd: () => { main.classList.remove("drag"); drawUnder(); },
+    done: () => { if (S.tab === from) ACTIONS.tab(to); } };  // 動いている間に、別の画面が開いていることがある
+}
 const swiping = swipe($("app"), (hit) => {
   const panel = hit.closest("#panel");
   if (panel) {
     // 内容をスクロールしている途中では閉じない。上端のつまみからは、いつでも閉じられる
-    if (!hit.closest(".grab") && (panel.scrollTop > 0 || hit.closest("textarea")?.scrollTop > 0)) return null;
-    return { dir: "down", els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
-      onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } };
+    if (!hit.closest(".grab") && (panel.scrollTop > 0 || hit.closest("textarea")?.scrollTop > 0)) return [];
+    return [{ dir: "down", els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
+      onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } }];
   }
-  const row = !S.sheet && hit.closest(".erasable");
-  if (row) return { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
-    onMove: (r) => { if (r) row.parentElement.classList.add("open"); }, done: () => erase(row.dataset.id) };
-  if (S.sheet || S.tab !== "edit" || !hit.closest("#main, #foot")) return null;
+  if (S.sheet || !hit.closest("#main, #foot")) return [];
   const size = $("main").offsetWidth;
-  return { dir: "right", els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) };
+  if (S.tab === "edit") return [{ dir: "right", els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) }];
+  const row = hit.closest(".erasable");
+  // 行を消すスワイプを、タブの切り替えより優先する
+  return [row && { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
+    onMove: (r) => { if (r) row.parentElement.classList.add("open"); }, done: () => erase(row.dataset.id) },
+  ...(wide.matches || !S.sites ? [] : [toTab(1), toTab(-1)])].filter(Boolean);
 });
 
 // ---- 開始 ----

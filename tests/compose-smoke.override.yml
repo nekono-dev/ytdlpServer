@@ -1,0 +1,8 @@
+# compose-smoke.sh だけで使う。443 や 8080 がほかで使われていても起動できるよう、空いているポートを Docker に選ばせる。
+services:
+  web:
+    ports: !override
+      - 127.0.0.1::443
+      - 127.0.0.1::80
+  redis-insight:
+    ports: !reset []

@@ -51,8 +51,16 @@ Records are also removed automatically after 30 days ([you can change this](oper
 
 In the Sites tab, set the options, folder and file name for a site. They are used when you send a URL on that domain. URLs that match no site use “Other sites”.
 
+- Every site starts with these defaults. The folder is empty (the top folder). If you clear a box, it goes back to the default.
+
+  | Setting | Default | Meaning |
+  | --- | --- | --- |
+  | Options | `--format bv*+ba/best` | Merge the best video and the best audio |
+  | File name | `%(title)s [%(id)s]` | The title followed by the video ID. For the title only, enter `%(title)s` |
+
+- Turning on “Save audio only” removes the default `--format`, so that the video is not downloaded.
 - “Merge into mp4” and “Save audio only” turn each other off, because using both still gives you audio only.
-- When the options box is empty, it shows in grey the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
+- When the options box is empty, it shows in grey the default and the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
 - The values are the same as `options`, `savedir` and `namefield` in the API ([request fields](download.md#リクエストの項目), Japanese).
 - Subdomains match too: `example.com` also matches `www.example.com`. If several sites match, the one with the longest domain is used.
 - Settings are saved on the server in `settings/sites.json`, so every device sees the same ones.
@@ -125,6 +133,13 @@ Only one login can run at a time. It ends automatically after 900 seconds (chang
 - Saving again overwrites them. After you save, stop, or run out of time, the browser on the server and its history are discarded.
 - The web UI has no authentication. Use it only inside your LAN. When you use it from outside, always restrict who can connect with Cloudflare Access ([Access from outside](cloudflare.md), Japanese).
 
+## Swipe between tabs
+
+On a phone, swipe left to go to the next tab and right to go to the previous one. The order is Download, Status, Sites.
+
+- On a done or failed row, swiping left removes its record instead. To go from Status to Sites, swipe on the heading or an empty area, or press the tab at the bottom.
+- Swiping does not switch tabs while a panel or a site's settings is open, or on a wide screen where the tabs are listed on the left.
+
 ## Go back or cancel
 
 - Swipe down on a panel that opened from the bottom to discard the changes and close it.
@@ -144,4 +159,4 @@ Add the web UI to your device to open it from its own icon, without the address 
 - It does not work offline or when the server cannot be reached.
 - If it says “Your session has expired”, press “Reload” and log in again.
 - If you had already added it to an iPhone home screen, remove it and add it again to get the new icon.
-- If you stay in Safari on an iPhone, a right swipe from the left edge also triggers Safari's own back gesture, and the page appears to move twice. This does not happen when you open it from the home screen.
+- If you stay in Safari on an iPhone, a right swipe from the left edge also triggers Safari's own back gesture, so the page may appear to move twice or go back to the page you viewed before. This does not happen when you open it from the home screen.
