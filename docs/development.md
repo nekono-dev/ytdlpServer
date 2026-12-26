@@ -149,7 +149,7 @@ docker stop redis-test
 | `e2e`     | 操作画面とランディングページのテスト                     |
 | `compose` | コンテナの組み立てと起動、入口から各サービスへの到達     |
 | `windows-unit` | Windows での単体テスト。`yt-dlp.exe` の起動と停止も確かめる |
-| `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。zip は実行の画面の Artifacts に `login-check-<実行の番号>` の名前で、アプリは `ytdlp-server-<実行の番号>` の名前で 14 日残る |
+| `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。アプリは、実行の画面の Artifacts に `ytdlp-server-<実行の番号>` の名前で 14 日残る（タグのときは Release に付くので残さない） |
 | `release` | `v` で始まるタグを付けたときだけ動く。下の「Release」を参照 |
 
 ## Windows 用の exe
