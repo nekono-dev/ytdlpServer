@@ -3,6 +3,7 @@
 #   - e2e:     操作画面とランディングページのテスト
 #   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
 #   - windows-unit: Windows での単体テスト。yt-dlp の起動と停止は、偽の yt-dlp.exe で確かめる
+#   - release: v* のタグで、windows が作った zip を付けた Release を公開する
 #   - windows: Windows 用の exe を作り、ライセンス文がそろっていることと、本物のブラウザで動くことの確認
 name: ci
 
@@ -143,9 +144,60 @@ jobs:
           CHECK_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
       - uses: actions/upload-artifact@v4
         with:
+          # GitHub がこの中身を zip にするため、できた zip ではなくフォルダを渡す
+          name: ytdlp-server-${{ github.run_number }}
+          path: build/windows/dist/ytdlp-server
+          if-no-files-found: error
+          retention-days: 14
+      - name: Release に付ける zip を渡す
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: build/windows/ytdlp-server.zip
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
           # 展開したフォルダの名前で、どの実行の exe かを見分けられるようにする
           name: login-check-${{ github.run_number }}
           # GitHub がこの中身を zip にする。できた zip や親フォルダを渡すと、展開したときに二重になる
           path: build/windows/dist/login-check
           if-no-files-found: error
           retention-days: 14
+
+  # v* のタグだけで動く。ほかの検査がすべて成功してから、そこで検査した zip をそのまま公開する
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unit, e2e, compose, windows-unit, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: タグが main の本線にあることを確かめる
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          python3 services/windows/tools/check_tag.py "$TAG"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zip
+      - name: 下書きに zip を付けてから公開する
+        run: |
+          zip="ytdlp-server-windows-x64-$TAG.zip"
+          mv ytdlp-server.zip "$zip"
+          # 途中で失敗した後のやり直しでは、残った下書きを使う。公開済みなら書き換えない
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$draft" in
+            none) gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes ;;
+            true) ;;
+            *) echo "ERROR: $TAG の Release は、すでに公開されています。" >&2; exit 1 ;;
+          esac
+          gh release upload "$TAG" "$zip" --clobber
+          gh release edit "$TAG" --draft=false

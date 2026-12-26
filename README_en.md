@@ -13,6 +13,7 @@ There is no built-in authentication. Use it inside your LAN, or [restrict access
 
 ## More info
 
-- [Install guide](docs/manual/install_en.md)
+- [Install guide](docs/manual/install_en.md) (Docker)
+- [Windows app](docs/manual/windows.md) (no Docker needed; Japanese)
 - [Using the web UI](docs/manual/webui_en.md)
 - [All documents](docs/README.md) (Japanese)

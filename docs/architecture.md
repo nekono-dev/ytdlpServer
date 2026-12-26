@@ -47,7 +47,7 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 | `presets.json`      | 最初から選べるサイトの定義                                           | 同上                |
 | `ytdlp_options.py`  | 使えるオプションの一覧（許可リスト）と検査、YouTube 向けの既定オプションの補完 | api・worker         |
 | `store.py`          | キューと記録の保存先への接続。`redis://` なら Redis                  | api・worker・dispatcher |
-| `local_store.py`    | Redis と同じ操作で、PC の中のファイル（SQLite）へ保存する。Windows 版（作成中）が使う | Windows 版 |
+| `local_store.py`    | Redis と同じ操作で、PC の中のファイル（SQLite）へ保存する。Windows 版が使う | Windows 版 |
 | `ytdlp_process.py`  | yt-dlp のコマンドの組み立てと、起動・停止                            | api・worker         |
 | `file_names.py`     | 保存先のフォルダ名とファイル名の決定。Windows では、使えない文字・名前・長さを直す | api・worker         |
 | `files.py`          | 書きかけを見せないファイルの置き換え。Windows では、相手が開いている間は少し待つ | api・worker・browser |
@@ -68,6 +68,23 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 画面は、組み立ての工程が無い素の HTML・CSS・JavaScript（[services/web/src](../services/web/src)）。サイトの設定は画面が URL に当てはめ、`/download` の項目に入れて送る。api が自動で当てはめないのは、送る前に内容を見せるためと、API を直接呼ぶ人の結果を変えないため。
 
 画面は、端末にアプリとしてインストールできる（PWA）。名前とアイコンは `manifest.json` で示す。Service Worker（ページの裏で通信を代行し、画面を端末に保存する仕組み）は置かない。サーバにつながらないと使えない画面なので利点が小さく、古い画面が残ることや、Cloudflare Access の認証画面へ正しく移れないことの元になるため。
+
+## Windows 版
+
+Docker 版と同じコードを、1 つのプロセスのスレッドで動かす（[services/windows](../services/windows)）。違うのは、次の部分だけ。
+
+| Docker 版 | Windows 版 | 理由 |
+| --- | --- | --- |
+| web（nginx） | `gateway.py`（aiohttp）。API は別のポートを開かず、プロセスの中で直接呼ぶ | 入口の確認を通らない経路を作らないため |
+| Redis | `LocalStore`（SQLite のファイル） | Redis に公式の Windows 版が無いため |
+| worker のコンテナ | スレッド（`thread_backend.py`） | Docker が無いため |
+| `Xvfb` と Chromium | PC の Chrome か Edge（`windows_browser.py`） | 画面の無いブラウザは、サイトの人の確認に弾かれるため |
+| compose と `.env` | `config.toml`（`app_config.py`）。環境変数に変えてから、共用のコードを読み込む | 共用のコードに、設定の読み方を 2 つ持たせないため |
+
+- 入口は、通信相手が LAN 用の IPv4 アドレスか PC 自身のときだけ受け付ける。さらに `Host` が PC を指すことを確かめる。外部の名前の向き先を PC に変えたページからの操作は、`Origin` の確認だけでは防げないため。
+- yt-dlp とブラウザは、Windows のジョブオブジェクト（まとめて止められるプロセスの組）に入れて起動する。アプリが異常終了しても、孫のプロセスまで止まる。
+- 設定は、プロセスを起動し直して反映する。新しいプロセスは、前のプロセスが持つ印（ミューテックス）が消えるのを待ってから始まる。同じ印で、二重起動も防ぐ。
+- 終了するとき、実行中のダウンロードは中断として記録し、次の起動で続きから行う。解析の途中のものは待たずに終わり、次の起動で「中断」の失敗になる。
 
 ## ダウンロードの流れ
 

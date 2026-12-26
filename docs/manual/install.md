@@ -4,6 +4,8 @@
 
 [使い方の目次](README.md)
 
+Docker を使わずに Windows の PC で動かすなら、[Windows 版](windows.md)を使う。
+
 Ubuntu 24.04 での手順。ほかの環境では、Docker と Docker Compose（v2）を用意して 2 から進める。
 
 > **注意**: 画面と API には認証が無い。LAN の中だけで使う。外から使うときは、Cloudflare Access で利用者を必ず制限する。詳しくは[公開範囲](operation.md#公開範囲)。

@@ -2,6 +2,8 @@
 
 [日本語](install.md) | English
 
+To run it on a Windows PC without Docker, use the [Windows app](windows.md) (Japanese).
+
 These steps are for Ubuntu 24.04. On other systems, install Docker and Docker Compose (v2), then start from step 2.
 The documents marked (Japanese) are in Japanese only.
 

@@ -15,7 +15,7 @@
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新
 │   ├── browser/                   ログイン用ブラウザ
 │   ├── web/                       操作画面と入口（nginx）
-│   ├── windows/                   Windows 版（作成中。今はログインの確認用の exe だけ）
+│   ├── windows/                   Windows 版のアプリと、ログインの確認用の exe
 │   └── common/                    api・worker・browser で共有するコード
 ├── landing/                       ランディングページ（[説明](landing.md)）
 ├── tests/                         単体テスト。e2e/ は操作画面のテスト
@@ -50,9 +50,15 @@
 | `windows/src/winjob.py`         | 子プロセスをまとめて止める仕組み（ジョブオブジェクト） |
 | `windows/src/thread_backend.py` | worker をコンテナの代わりにスレッドで動かす      |
 | `windows/src/gateway.py`       | Windows 版の入口。画面・API・ログインを 1 つのポートで受け、LAN の外と別のサイトからの操作を断る |
+| `windows/src/ytdlp_server.py`  | Windows 版の起動、通知領域からの操作、終了と再起動 |
+| `windows/src/server.py`        | 入口・API・ダウンロードの実行をまとめて始める    |
+| `windows/src/app_config.py`    | `config.toml` の読み込みと検査、ひな形           |
+| `windows/src/tray.py`・`autostart.py` | 通知領域のアイコン、サインイン時の起動    |
+| `windows/src/single_instance.py`・`log_file.py` | 二重起動の防止、ログファイル    |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
 | `windows/tools/build.py`        | exe と zip の作成、中身の検査                    |
 | `windows/tools/licensing.py`    | 組み込んだソフトウェアのライセンス文の収集と検査 |
+| `windows/tools/check_tag.py`    | Release を作ってよいタグかの判定                 |
 | `web/nginx/default.conf`        | 入口の行き先と、別のサイトからの操作の拒否       |
 | `web/src/app.js`                | 操作画面。タブ、サイトの編集、下から開く欄       |
 | `web/src/login.js`              | 操作画面のうち、ログイン中の画面                 |
@@ -104,6 +110,9 @@ npm run test:e2e
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_thread_backend.py`                         | スレッドの worker の同時実行・停止・再起動後の再試行 |
 | `test_gateway.py`                                | Windows 版の入口。断る条件、振り分け、応答のヘッダが nginx と同じこと |
+| `test_app_config.py`                             | Windows 版の設定ファイルとログ                    |
+| `test_windows_app.py`                            | Windows 版の起動・終了・再起動・二重起動・自動起動。Windows だけで動く |
+| `test_check_tag.py`                              | Release を作ってよいタグの判定                    |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
 | `test_licensing.py`                              | Windows 版に付けるライセンス文の収集と検査        |
@@ -127,7 +136,7 @@ docker stop redis-test
 
 ### 自動で動く検査
 
-プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 5 つを同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
+プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 5 つ（下の表の `release` 以外）を同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
 
 | 名前      | 内容                                                     |
 | --------- | -------------------------------------------------------- |
@@ -135,7 +144,8 @@ docker stop redis-test
 | `e2e`     | 操作画面とランディングページのテスト                     |
 | `compose` | コンテナの組み立てと起動、入口から各サービスへの到達     |
 | `windows-unit` | Windows での単体テスト。`yt-dlp.exe` の起動と停止も確かめる |
-| `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。zip は実行の画面の Artifacts に `login-check-<実行の番号>` の名前で 14 日残る |
+| `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。zip は実行の画面の Artifacts に `login-check-<実行の番号>` の名前で、アプリは `ytdlp-server-<実行の番号>` の名前で 14 日残る |
+| `release` | `v` で始まるタグを付けたときだけ動く。下の「Release」を参照 |
 
 ## Windows 用の exe
 
@@ -143,8 +153,18 @@ exe と zip は GitHub Actions の `windows` で作る。手元で作ったも�
 
 ```powershell
 pip install -r services/windows/requirements.txt -r services/windows/requirements-build.txt
-python services/windows/tools/build.py login_check
+python services/windows/tools/build.py ytdlp_server
 ```
+
+動いているアプリは、`ytdlp-server.exe --quit` で終わらせ、`--restart` で起動し直せる。環境変数 `YTDLP_DATA_DIR` でデータの置き場を変えると、普段のものと別に動く。
+
+### Release
+
+`v` で始まるタグを main のコミットに付けて push すると、ほかの検査がすべて成功した後に、同じ実行で検査した zip を付けた Release が自動で公開される。取り消しの間は無いので、タグを付ける前に、手動の実行で作った exe で動作を確かめる。
+
+- タグが main の本線（取り込まれた側の枝のコミットは含まない）に無ければ、失敗にして公開しない（`check_tag.py`）。
+- 途中で失敗すると、公開前の下書きが残る。実行をやり直すと、その下書きを使って公開する。
+- タグは Docker 版と共通なので、Docker 版だけの変更でも、その版の Windows 版が公開される。
 
 ### ライセンス文
 
