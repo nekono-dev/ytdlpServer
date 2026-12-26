@@ -174,17 +174,23 @@ function draw(top) {
   main.classList.toggle("swipe", editing);
   $("foot").hidden = !editing;
   $("nav").classList.toggle("off", editing);
-  // 右へスワイプしたときに、後ろに一覧が見えるようにする
-  $("under").hidden = !editing;
-  $("under").innerHTML = editing && !S.running ? VIEWS.sites() : "";
+  drawUnder();
   $("shade").hidden = !S.sheet;
   $("panel").innerHTML = S.sheet && !S.running ? '<div class="grab"></div>' + SHEETS[S.sheet]() : "";
   $("panel").scrollTop = panelY;
   drawNav();
 }
+/** スワイプしたときに後ろに見える、移る先の画面を描く。省略時は、編集の画面の後ろの一覧か、無し。 */
+function drawUnder(tab = S.tab === "edit" ? "sites" : "") {
+  const under = $("under");
+  under.hidden = !tab;
+  under.innerHTML = tab && !S.running ? VIEWS[tab]() : "";
+  for (const e of under.querySelectorAll("[id]")) e.removeAttribute("id");  // 前の画面と同じ id を 2 つ置かない
+}
+const TABS = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"]];
 function drawNav() {
   const failed = S.counts.failed || 0, current = S.tab === "edit" ? "sites" : S.tab;
-  $("nav").innerHTML = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"]].map(([k, l]) =>
+  $("nav").innerHTML = TABS.map(([k, l]) =>
     `<button data-a="tab" data-v="${k}" ${current === k ? 'aria-current="page"' : ""}>${icon(k)}${t(l)}${k === "jobs" && failed ? `<i aria-label="${t("失敗 {0} 件", failed)}">${failed}</i>` : ""}</button>`).join("");
 }
 const shown = new WeakMap();
@@ -477,20 +483,31 @@ addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "url") ACTIONS.send();
 });
 
+const wide = matchMedia("(min-width: 800px)");  // style.css でタブを左に縦に並べる幅
+/** 隣のタブへ移るスワイプ。step は 1 なら右隣、-1 なら左隣。 */
+function toTab(step) {
+  const from = S.tab, to = TABS[TABS.findIndex(([k]) => k === from) + step]?.[0], main = $("main"), size = main.offsetWidth;
+  return to && { dir: step > 0 ? "left" : "right", els: [main], size, need: Math.min(240, size / 3),
+    onStart: () => { main.classList.add("drag"); drawUnder(to); },
+    onEnd: () => { main.classList.remove("drag"); drawUnder(); },
+    done: () => { if (S.tab === from) ACTIONS.tab(to); } };  // 動いている間に、別の画面が開いていることがある
+}
 const swiping = swipe($("app"), (hit) => {
   const panel = hit.closest("#panel");
   if (panel) {
     // 内容をスクロールしている途中では閉じない。上端のつまみからは、いつでも閉じられる
-    if (!hit.closest(".grab") && (panel.scrollTop > 0 || hit.closest("textarea")?.scrollTop > 0)) return null;
-    return { dir: "down", els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
-      onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } };
+    if (!hit.closest(".grab") && (panel.scrollTop > 0 || hit.closest("textarea")?.scrollTop > 0)) return [];
+    return [{ dir: "down", els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
+      onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } }];
   }
-  const row = !S.sheet && hit.closest(".erasable");
-  if (row) return { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
-    onMove: (r) => { if (r) row.parentElement.classList.add("open"); }, done: () => erase(row.dataset.id) };
-  if (S.sheet || S.tab !== "edit" || !hit.closest("#main, #foot")) return null;
+  if (S.sheet || !hit.closest("#main, #foot")) return [];
   const size = $("main").offsetWidth;
-  return { dir: "right", els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) };
+  if (S.tab === "edit") return [{ dir: "right", els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) }];
+  const row = hit.closest(".erasable");
+  // 行を消すスワイプを、タブの切り替えより優先する
+  return [row && { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
+    onMove: (r) => { if (r) row.parentElement.classList.add("open"); }, done: () => erase(row.dataset.id) },
+  ...(wide.matches || !S.sites ? [] : [toTab(1), toTab(-1)])].filter(Boolean);
 });
 
 // ---- 開始 ----
