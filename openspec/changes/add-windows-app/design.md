@@ -165,7 +165,8 @@ zip の `licenses/` に、組み込むソフトウェアごとのフォルダを
 - 使わない Tcl/Tk（`tkinter`）は、作成の指定で除く。
 - pystray（LGPL）は、利用者が差し替えられるように、exe の中にまとめず `.py` のままフォルダに置き、GPL と LGPL の本文を両方入れる。目次には、pystray を使っていることと LGPL が適用されることを明記する。本アプリの利用条件で、改変や、そのための解析を禁じない。
 - MPL 2.0 の certifi と Public Suffix List は、本文に加えて、使った版のソースの入手先を目次に必ず書く。無ければ検査を失敗にする。
-- Microsoft の実行時部品は、再配布の条件（部品の表示を変えない、Windows 以外で動かすために配らない、など）を利用条件の文書（`licenses/` の中）として zip に入れ、手順書からも示す。この条件は Microsoft の部品だけに掛かり、本アプリの 0BSD は変えないことも書く。
+- Microsoft の実行時部品は、再配布の条件（部品の表示を変えない、Windows 以外で動かすために配らない、など）を利用条件の文書（`licenses/` の中）として zip に入れ、手順書からも示す。この条件は Microsoft の部品だけに掛かり、本アプリの 0BSD は変えないことも書く。`ucrtbase.dll` と `api-ms-win-*.dll` は、Windows 10 以降が自分で持つため同梱しない。
+- 短い告知だけで本文の無い部品（requests-file など）には本文を補う。Apache・MPL・GPL は、本文にしか無い文があることを検査する。
 
 ## Risks / Trade-offs
 
