@@ -6,7 +6,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 for f in docker-compose*.yml; do docker compose -f "$f" config -q; done
-docker compose -f docker-compose.nginx.yml up -d --build
+compose=(docker compose -f docker-compose.nginx.yml -f tests/compose-smoke.override.yml)
+"${compose[@]}" up -d --build
+http=http://$("${compose[@]}" port web 80)
+https=https://$("${compose[@]}" port web 443)
 
 check() {  # check <期待する状態コード> <curl の引数...>
   local want=$1 got=""; shift
@@ -17,11 +20,11 @@ check() {  # check <期待する状態コード> <curl の引数...>
   done
   echo "NG $want のはずが $got: $*" >&2; exit 1
 }
-check 200 http://localhost:8080/
-check 200 https://localhost/
-check 200 http://localhost:8080/jobs
-check 404 http://localhost:8080/jobs/thumbnails/none.jpg
-check 200 http://localhost:8080/login/session
-check 405 http://localhost:8080/download
-check 403 -X POST -H 'Origin: https://other.example' http://localhost:8080/download
-check 403 -H 'Origin: https://other.example' http://localhost:8080/login/ws
+check 200 "$http/"
+check 200 "$https/"
+check 200 "$http/jobs"
+check 404 "$http/jobs/thumbnails/none.jpg"
+check 200 "$http/login/session"
+check 405 "$http/download"
+check 403 -X POST -H 'Origin: https://other.example' "$http/download"
+check 403 -H 'Origin: https://other.example' "$http/login/ws"

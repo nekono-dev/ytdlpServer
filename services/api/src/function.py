@@ -122,6 +122,8 @@ def probe_and_build_jobs(
 
         template_context = dict(entry)
         template_context["id"] = fallback_id
+        # 一覧だけの解析では題名が無いサイトがある。ID で代え、リスト全体を断らないようにする
+        template_context["title"] = entry.get("title") or fallback_id
 
         filename_raw = entry.get("title") or fallback_id
         job_id_raw = fallback_id

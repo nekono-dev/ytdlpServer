@@ -51,8 +51,16 @@ Records are also removed automatically after 30 days ([you can change this](oper
 
 In the Sites tab, set the options, folder and file name for a site. They are used when you send a URL on that domain. URLs that match no site use “Other sites”.
 
+- Every site starts with these defaults. The folder is empty (the top folder). If you clear a box, it goes back to the default.
+
+  | Setting | Default | Meaning |
+  | --- | --- | --- |
+  | Options | `--format bv*+ba/best` | Merge the best video and the best audio |
+  | File name | `%(title)s [%(id)s]` | The title followed by the video ID. For the title only, enter `%(title)s` |
+
+- Turning on “Save audio only” removes the default `--format`, so that the video is not downloaded.
 - “Merge into mp4” and “Save audio only” turn each other off, because using both still gives you audio only.
-- When the options box is empty, it shows in grey the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
+- When the options box is empty, it shows in grey the default and the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
 - The values are the same as `options`, `savedir` and `namefield` in the API ([request fields](download.md#リクエストの項目), Japanese).
 - Subdomains match too: `example.com` also matches `www.example.com`. If several sites match, the one with the longest domain is used.
 - Settings are saved on the server in `settings/sites.json`, so every device sees the same ones.
