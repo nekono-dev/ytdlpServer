@@ -121,10 +121,50 @@ allowed_hosts = []                  # 追加で許す PC の呼び名
 - 通知領域は pystray を使う。自動起動は `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録し、管理者権限を使わない。初回に有効にしたことを記録し、以後は利用者の選択を優先する。exe の場所が変わったら、有効な場合だけ登録を直す。
 - 二重起動は、名前付きミューテックス（Windows 全体で 1 つだけ持てる印）で防ぐ。
 - PyInstaller のフォルダ形式で作り、zip にする。1 つの exe にまとめる形式は、起動のたびに展開が入り、誤検知も受けやすい。
-- GitHub Actions の Windows 環境で、テスト、exe の作成、偽の `yt-dlp.exe` を使った起動の確認、zip の中身の検査を行う。`v*` のタグでは、zip を付けた Release の下書きを作る。公開は人が行う。
-- 同梱する部品のライセンスの一覧を zip に入れる（pystray は LGPL）。
+- exe の作成と zip へのまとめ（パッケージング）は、GitHub Actions の Windows 環境で行う。手元で作った exe や zip は配布しない。
+
+### 11. CI での作成と公開
+
+`.github/workflows/ci.yml` に、次の 2 つのまとまり（job）を加える。
+
+| job | 動く場面 | 行うこと |
+| --- | --- | --- |
+| パッケージング | pull_request、main への push、`v*` のタグ、手動の実行 | exe の作成、偽の `yt-dlp.exe` を使った起動の確認、zip の作成、中身とライセンス文の検査、zip を実行の成果物（Actions の画面から取れるファイル）として保存 |
+| Release | `v*` のタグだけ | タグの位置の確認、パッケージングで作った zip を付けた Release の下書きの作成 |
+
+- PR では、パッケージングの job が失敗すれば検査の失敗になる。Release は作らない。
+- Release の job は、他のすべての job が成功してから動く。zip は作り直さず、同じ実行で検査したものを使う。
+- 「main のタグ」は、タグの指すコミットが main の本線（`git rev-list --first-parent origin/main`。取り込まれた側の枝のコミットは含まない）にあることとする。GitHub Actions のタグの条件はコミットの位置を見ないため、履歴をすべて取得して job の中で確かめ、無ければ下書きを作らずに失敗にする。判定はスクリプトに分けて単体テストする。
+- 書き込みの権限（`contents: write`）は Release の job だけに付け、他は今の `contents: read` のままにする。
+- 公開は人が行う（下書きと自動公開のどちらにするかは未決）。
+
+### 12. ライセンス文の同梱
+
+zip の `licenses/` に、組み込むソフトウェアごとのフォルダを作り、配布元の著作権表示・ライセンス本文・NOTICE をそのまま入れる。名前・版・ライセンスの種類・入手先をまとめた目次（`THIRD-PARTY-NOTICES.md`）と、本アプリの `LICENSE` も入れる。
+
+対象は次のとおり（2026-12-26 に、配布元の Windows 版の部品を調べた時点。版と顔ぶれは作成時に変わりうる）。
+
+| 対象 | 含まれるもの | ライセンス文の出どころ |
+| --- | --- | --- |
+| Python 本体 | `python312.dll`、標準の部品（`.py`・`.pyd`） | Python の `LICENSE.txt`（PSF。Windows 版の追加条件を含む） |
+| Python に付く DLL と組み込みの部品 | OpenSSL、libffi、SQLite、bzip2、liblzma（XZ）、zlib、expat、libmpdec | `LICENSE.txt` に無いもの（zlib・expat・libmpdec・XZ の表記は見当たらない。OpenSSL は Apache 2.0 の本文はあるが名前の表記が無い）は、各配布元の本文を `services/windows/licenses/` に置く |
+| Microsoft の実行時部品 | `vcruntime140.dll`・`vcruntime140_1.dll` など | `LICENSE.txt` の「Additional Conditions」。再配布の条件を含む |
+| PyInstaller | 起動部分（bootloader）と、実行時の差し込み処理 | PyInstaller の `COPYING.txt`（GPL と起動部分の例外、差し込み処理は Apache 2.0） |
+| Python の追加部品（直接使うもの） | Flask、waitress、redis、aiohttp、tldextract、Pillow、pystray | 各部品の配布物にあるライセンスのファイル |
+| 上の部品が使う部品 | Werkzeug、Jinja2、MarkupSafe、itsdangerous、blinker、click、colorama、six、yarl、multidict、frozenlist、propcache、aiosignal、aiohappyeyeballs、attrs、typing_extensions、requests、urllib3、idna、charset-normalizer、certifi、requests-file、filelock など | 同上 |
+| 部品の中に含まれる別のソフトウェア・データ | Pillow の libjpeg-turbo・libpng・libwebp・libtiff・FreeType・HarfBuzz などの画像用ライブラリ、aiohttp の llhttp、tldextract の Public Suffix List（MPL 2.0） | Pillow と aiohttp は部品のライセンスのファイルに含まれる。Public Suffix List は含まれないため本文を置く |
+
+操作画面（`services/web/src`）には、外部のライブラリやフォントは入っていない。
+
+- 組み込む対象は、依存の宣言ではなく出来上がりから決める。PyInstaller が記録する一覧（exe の中にまとめた部品と、フォルダに置いたファイル）の全項目を、部品ごとの対応表に割り当てる。割り当ての無いファイル、ライセンス文の無い部品があれば、検査を失敗にする。依存の更新で部品が増えても、PR の段階で気付ける。
+- Windows 版の依存は `services/windows` の一覧に分ける。`services/api`・`services/worker` の一覧にある `bgutil-ytdlp-pot-provider` は yt-dlp の追加部品なので、Windows 版に入れない。
+- 使わない Tcl/Tk（`tkinter`）は、作成の指定で除く。
+- pystray（LGPL）は、利用者が差し替えられるように、exe の中にまとめず `.py` のままフォルダに置き、GPL と LGPL の本文を両方入れる。
 
 ## Risks / Trade-offs
+
+- [ライセンス文の手で置いた分が、版の更新で古くなる] → 対応表に版を書き、出来上がりの版と違えば検査を失敗にする。
+- [Microsoft の実行時部品の再配布には、利用者側にも条件を課すことが求められる] → 条件の本文を同梱して示す。法的な十分さは確認していない。
 
 - [ロック中や画面が消えた PC で、ブラウザが画面を送らない可能性がある] → 最初の作業として実機で確かめる。動かなければ先へ進まず、仕様の見直しを利用者に相談する。
 - [サイトの人の確認で、Windows のブラウザが弾かれる可能性がある] → 同じ段階で確かめる。逃げ道として、cookie ファイルを置く方法を用意する。
@@ -134,3 +174,8 @@ allowed_hosts = []                  # 追加で許す PC の呼び名
 - [Windows のファイアウォールの許可を断ると、LAN からつながらない] → 手順書に、プライベートネットワークだけを許可する方法を書く。許可には管理者権限が要る。
 - [CGNAT や VPN（100.64.0.0/10 など）の端末は使えない] → LAN 専用の範囲とする。
 - [PO Token が無く、取得できない YouTube 動画がある] → 手順書と困ったときの文書に書く。
+
+## Open Questions
+
+- Release を下書きのまま人が公開するか、タグで自動公開するか。今の計画は下書きのまま。下書きは書き込みの権限がある人にしか見えないので、「Release に置く」を誰でも取れる状態まで指すなら、自動公開に変える。
+- 作業 1.1 の確認用の exe（成り立つかを確かめる一時的なもの）にも、ライセンス文を付けるか。今の計画は配布用の zip だけを対象にしている。

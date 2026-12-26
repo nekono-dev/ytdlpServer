@@ -11,7 +11,7 @@ ytdlp Server は Docker と Linux を前提にしており、Windows PC だけ�
 - yt-dlp は同梱も自動取得もしない。利用者が用意した `yt-dlp.exe` のパスを設定ファイルに書く。ffmpeg と deno も同じ扱いにし、パスを指定できる。
 - LAN 専用とする。LAN の外のアドレスからの接続と、LAN 用でないホスト名での要求を拒否する。
 - 動画サイトへのログインは、PC に入っている Chrome か Edge を使い、今と同じ操作画面から行う。
-- 自動の検査に Windows を加え、配布用の zip を作る。
+- 自動の検査に Windows を加える。配布用の zip は CI で作り、PR でも作れることを検査する。main のタグでは、zip を付けた Release の下書きを作る。zip には、組み込むソフトウェアそれぞれのライセンス文を入れる。
 
 Docker 版の動作・API・設定は変えない。
 
