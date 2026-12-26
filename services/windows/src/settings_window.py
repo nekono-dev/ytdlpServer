@@ -85,7 +85,6 @@ class SettingsWindow:
     def _styles(self) -> None:
         style, font = ttk.Style(self.root), ("Yu Gothic UI", 9)
         self.font = font
-        self.root.option_add("*Font", "{Yu Gothic UI} 9")
         style.configure(".", font=font)
         style.configure("Page.TFrame", background=WHITE)
         style.configure("Page.TButton", background=WHITE)
@@ -101,17 +100,17 @@ class SettingsWindow:
         ttk.Label(box, text=title, style="Name.TLabel").grid(row=0, column=0, sticky="w")
         self.notes[name] = ttk.Label(box, style="Page.TLabel")
         self.notes[name].grid(row=0, column=0, columnspan=2, sticky="e")
-        entry = ttk.Entry(box, textvariable=self.vars[name], width=72)
+        entry = ttk.Entry(box, textvariable=self.vars[name], width=72, font=self.font)
         entry.grid(row=1, column=0, sticky="ew", pady=self.px(3))
         # 空のときに薄く出す文。欄の上に重ね、押されたら欄に渡す
-        hint = self.hints[name] = tk.Label(entry, foreground="#6b6b6b", background=WHITE, borderwidth=0, padx=0, pady=0)
+        hint = self.hints[name] = tk.Label(entry, font=self.font, foreground="#6b6b6b", background=WHITE, borderwidth=0, padx=0, pady=0)
         hint.bind("<Button-1>", lambda _: entry.focus_set())
         browse = ttk.Button(box, text="参照...", style="Page.TButton", command=lambda: self.browse(name, folder=folder))
         browse.grid(row=1, column=1, padx=(self.px(8), 0))
         return box
 
     def _basic_page(self) -> None:
-        self.warning = tk.Label(self.basic, background="#fff4ce", foreground="#5c3d00", anchor="w", justify="left",
+        self.warning = tk.Label(self.basic, font=self.font, background="#fff4ce", foreground="#5c3d00", anchor="w", justify="left",
                                 highlightthickness=1, highlightbackground="#e5c767",
                                 padx=self.px(10), pady=self.px(7), text="⚠")
         self.warning.pack(fill="x", pady=(0, self.px(14)))
@@ -136,7 +135,7 @@ class SettingsWindow:
             row.pack(fill="x", pady=(0, self.px(14)))
             row.columnconfigure(0, minsize=self.px(200))
             ttk.Label(row, text=title, style="Name.TLabel").grid(row=0, column=0, sticky="w")
-            ttk.Spinbox(row, from_=low, to=high, width=8, textvariable=self.vars[name]).grid(row=0, column=1)
+            ttk.Spinbox(row, from_=low, to=high, width=8, font=self.font, textvariable=self.vars[name]).grid(row=0, column=1)
             self.notes[name] = ttk.Label(row, style="Sub.TLabel", wraplength=self.px(260))
             self.notes[name].grid(row=0, column=2, sticky="w", padx=self.px(12))
         ttk.Label(self.advanced, text="この PC の別名", style="Name.TLabel").pack(anchor="w")
