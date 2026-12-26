@@ -114,6 +114,50 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
   #notice { bottom:86px; }
 }
 
+/* ---- 設定の欄の説明 ---- */
+.cap { display:flex; align-items:center; margin-top:8px; }
+#app .cap label, #app .cap h2 { margin:0; }
+.ask { flex:none; width:44px; min-height:44px; padding:0; border:0; display:grid; place-items:center; color:var(--sub); }
+.ask i { width:24px; height:24px; border:1.5px solid currentColor; border-radius:50%; font:700 14px/21px system-ui,sans-serif; text-align:center; }
+.ask:hover, .ask[aria-expanded=true] { color:var(--mark); }
+.ask[aria-expanded=true] i { background:var(--mark); border-color:var(--mark); color:var(--panel); }
+/* 開いたまま使うので、下の画面に重ねない。狭い画面では「設定を保存」の上に置き、枠の分だけ下の画面を縮める */
+#app { --base:calc(max(78px + var(--bottom), var(--keys,0px)) + 8px); }
+#app:has(#shade:not([hidden])) { --base:calc(max(var(--bottom), var(--keys,0px)) + 8px); }
+#help { position:fixed; z-index:2; left:8px; right:8px; bottom:var(--base); max-width:560px; max-height:min(330px,46vh); margin:0 auto; overflow:hidden;
+  display:flex; flex-direction:column; border:1px solid var(--line); border-radius:18px; background:var(--panel); box-shadow:0 4px 16px var(--shade); }
+#help > * { flex:none; }
+#help .top { padding:0 4px 0 16px; font-size:15px; } #help .top button { width:44px; padding:0; display:grid; place-items:center; }
+#app #help p { margin:0; padding:0 16px 10px; font-size:13px; line-height:1.5; color:var(--sub); }
+#help p code { padding:1px 5px; border-radius:5px; background:var(--bg); color:var(--ink); font:12px/1.5 ui-monospace,Menlo,monospace; }
+.helping main { border-bottom:calc(var(--help) + var(--base) - 70px - var(--bottom)) solid var(--bg); padding-bottom:12px; scroll-padding-top:8px; }
+.helping #shade { padding-bottom:calc(var(--help) + var(--base) + 8px); } .helping #panel { max-height:100%; border-radius:18px; scroll-padding-top:28px; }
+#app.helping #notice { top:12px; bottom:auto; z-index:3; }
+/* したいことの表。したいことは省略せず、入る内容の方を縮める */
+#help .picks { flex:0 1 auto; border-top:1px solid var(--line); overflow:hidden auto; overscroll-behavior:contain; }
+.picks h3 { position:sticky; top:0; z-index:1; display:flex; justify-content:space-between; margin:0; padding:5px 16px; background:var(--bg); font-size:12px; color:var(--sub); } .picks h3 span + span { font-weight:400; }
+.pick { width:100%; min-height:44px; display:grid; grid-template-columns:18px auto minmax(56px,1fr); align-items:center; gap:10px; padding:4px 16px; border:0; border-radius:0; text-align:left; font-size:14px; line-height:1.35; }
+.pick + .pick { border-top:1px solid var(--line); }
+.pick code { justify-self:end; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:12px/1.5 ui-monospace,Menlo,monospace; color:var(--sub); }
+.pick i { width:18px; height:18px; display:grid; place-items:center; border:1.5px solid var(--sub); border-radius:5px; font:700 13px/1 system-ui; color:transparent; } .pick i::before { content:"✓"; }
+.pick[aria-pressed=true] { background:var(--donebg); } .pick[aria-pressed=true] span { font-weight:700; } .pick[aria-pressed=true] i { background:var(--done); border-color:var(--done); color:var(--panel); }
+.pick:hover { box-shadow:inset 0 0 0 1px var(--sub); } .pick:focus-visible { outline-offset:-3px; }
+@media (min-width: 800px) and (max-width: 999px) {
+  /* 左のタブに掛からないよう、設定の欄と同じ幅にそろえる */
+  #app:not(:has(#shade:not([hidden]))) #help { left:calc(max(0px, 50vw - 460px) + 224px); right:calc(max(0px, 50vw - 460px) + 24px); max-width:none; }
+}
+/* キーボードなどで低くなった画面では、入力欄が見えるよう「設定を保存」と説明の文を隠す */
+@media (max-height: 520px) and (max-width: 999px) {
+  .helping #foot, .helping #help:has(.picks) p { display:none; }
+  #app { --base:calc(max(var(--bottom), var(--keys,0px)) + 8px); } .helping main { border-bottom-width:calc(var(--help) + var(--base) + 8px); }
+}
+/* 広い画面: 右上に置き、設定の欄を左へ狭める */
+@media (min-width: 1000px) {
+  #app #help { left:auto; right:max(24px, 50vw - 436px); top:calc(var(--top) + 28px); bottom:auto; width:380px; max-height:calc(100% - var(--top) - 124px); }
+  .helping main { padding-right:420px; padding-bottom:28px; border-bottom:0; }
+  .helping #shade { padding:0 max(420px, 50vw - 24px) 0 16px; } .helping #panel { max-height:92%; }
+}
+
 /* ログイン中の画面 */
 #run { position:fixed; left:0; top:var(--top); right:0; height:100%; overflow:hidden; background:var(--screen); }
 #cv { position:absolute; left:0; top:0; touch-action:none; }

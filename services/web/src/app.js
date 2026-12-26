@@ -12,12 +12,86 @@ const PATHS = {
 };
 const icon = (n, size = 24) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[n]}"/></svg>`;
 
+// 欄ごとの説明: 見出し、説明の文({0} には規定値が入る)、表。表は、分類ごとの [入る内容, したいこと] の並び
+const HELP = {
+  name: ["名前", "このサイトを見分ける名前です。英数字・-・_ で 64 文字まで。後から変えられません。", []],
+  domains: ["対象のドメイン", "ここに書いたドメインの URL を送ると、この設定が使われます。example.com と書くと、www.example.com にも合います。", []],
+  quick: ["オプション", "よく使う指定を、押すだけで入れたり外したりできます。下の「オプションを直接書く」の内容も一緒に変わります。", []],
+  options: ["オプションを直接書く", "行を押すと入り、もう一度押すと外れます。空なら {0} を使います。", [
+    ["画質と形式", [
+      ["-S res:2160", "画質を 4K までにする"],
+      ["-S res:1080", "画質を 1080p までにする"],
+      ["-S res:720", "画質を 720p までにする"],
+      ["-S res:480", "画質を 480p までにする"],
+      ["-S vcodec:h264", "古い機器でも再生しやすい H.264 を選ぶ"],
+      ["--merge-output-format mp4", "mp4 にまとめる（規定）"],
+      ["--merge-output-format mkv", "mkv にまとめる"],
+    ]],
+    ["音声", [
+      ["-x --audio-format mp3", "音声だけを mp3 で保存する"],
+      ["-x --audio-format m4a", "音声だけを m4a で保存する"],
+      ["-x --audio-format opus", "音声だけを opus で保存する"],
+      ["--audio-quality 0", "音声を変換するとき、最も良い音質にする"],
+      ["--format bv*+ba[language^=ja]/bv*+ba/best", "日本語の音声があれば選ぶ"],
+    ]],
+    ["字幕", [
+      ["--write-subs --sub-langs ja", "日本語の字幕を保存する"],
+      ["--write-subs --sub-langs ja,en", "日本語と英語の字幕を保存する"],
+      ["--write-subs --sub-langs all", "すべての言語の字幕を保存する"],
+      ["--write-auto-subs", "自動で作られた字幕も保存する"],
+      ["--embed-subs", "字幕を動画に埋め込む"],
+      ["--convert-subs srt", "字幕を srt に変換する"],
+    ]],
+    ["画像と動画の情報", [
+      ["--embed-thumbnail", "サムネイルを埋め込む"],
+      ["--write-thumbnail", "サムネイルを画像として保存する"],
+      ["--embed-metadata", "題名や投稿者などを埋め込む"],
+      ["--embed-chapters", "チャプターを埋め込む"],
+      ["--write-description", "説明文をファイルに保存する"],
+      ["--write-info-json", "動画の情報を JSON で保存する"],
+    ]],
+    ["保存する範囲", [
+      ["--yes-playlist", "プレイリスト全体を保存する"],
+      ["-I 1:10", "プレイリストの先頭 10 本だけ保存する"],
+      ["--download-sections *0:00-1:00", "最初の 1 分だけ保存する"],
+    ]],
+    ["YouTube", [
+      ["--extractor-args youtube:lang=ja", "題名などを日本語の翻訳にする"],
+      ["--sponsorblock-remove sponsor", "動画内の宣伝を取り除く"],
+      ["--sponsorblock-mark all", "宣伝や導入の部分に印を付ける"],
+    ]],
+    ["ファイルと通信", [
+      ["--force-overwrites", "同じファイルを上書きする"],
+      ["--windows-filenames", "Windows で使えない文字を避ける"],
+      ["--limit-rate 5M", "通信の速さを抑える"],
+      ["-N 4", "分割された動画を 4 つずつ同時に取得する"],
+      ["--retries 30", "失敗したときの再試行を 30 回にする"],
+      ["--sleep-requests 1", "アクセスの間隔を 1 秒あける"],
+    ]],
+  ]],
+  savedir: ["保存先のフォルダ", "保存先の中に作るフォルダの名前です。空なら、保存先の直下に保存します。1 段だけで、/ は _ に置き換わります。", []],
+  namefield: ["ファイル名", "行を押すと入り、もう一度押すと外れます。題名と ID のほかは、サイトやプレイリストによっては情報が無く、失敗することがあります。", [
+    ["入れるもの", [
+      ["%(title)s", "題名"],
+      ["%(id)s", "動画の ID"],
+      ["%(uploader)s", "投稿者"],
+      ["%(channel)s", "チャンネル"],
+      ["%(upload_date)s", "投稿日（20261226 の形）"],
+      ["%(resolution)s", "映像の大きさ（1920x1080 の形）"],
+      ["%(duration_string)s", "長さ（: は _ になる）"],
+      ["%(extractor_key)s", "サイトの種類（Youtube など）"],
+    ]],
+  ]],
+};
+/** 欄の表の行を、分類を外して並べたもの。 */
+const picksOf = (k) => HELP[k][2].flatMap(([, rows]) => rows);
+
 const DEFAULT = "*";  // 「その他のサイト」を表す、画面の中だけの名前(プロファイル名には使えない文字)
 const POLL = 3000;
 const AUDIO = "-x --audio-format m4a";
-// 3 つ目が同じ項目は同時に使わない(音声だけにすると mp4 の指定は結果に残らない)
-const QUICK = [["mp4 にまとめる", "--merge-output-format mp4", "form"], ["音声だけ保存する", AUDIO, "form"],
-  ["日本語字幕も保存する", "--write-subs --sub-langs ja"], ["サムネイルを埋め込む", "--embed-thumbnail"]];
+const QUICK = [["音声だけ保存する", AUDIO], ["日本語字幕も保存する", "--write-subs --sub-langs ja"], ["サムネイルを埋め込む", "--embed-thumbnail"]];
+/** 規定値を、オプションごとに分けたもの。 */
+const basics = () => S.initial.options.split(/ (?=--)/);
 // サーバが自動で付けるオプションのうち、取得の結果に関わるもの。空の欄に薄く示すだけで、送らない
 const AUTO = ["--no-playlist", "--extractor-args youtube:player_client=default,mweb", "--extractor-args youtubepot-bgutilhttp:…", "--js-runtimes node"];
 const STATUS = { probing: ["解析中", "sub"], queued: ["待機中", "sub"], in_progress: ["実行中", ""], completed: ["完了", "done"] };
@@ -58,7 +132,7 @@ const has = (options, part) => words(options).includes(` ${part} `);
 const flip = (options, part) => (has(options, part) ? words(options).replace(` ${part} `, " ") : words(options) + part).trim();
 function summary(o) {
   const names = QUICK.filter(([, v]) => has(o.options, v)).map(([l]) => t(l));
-  const rest = [...QUICK.map(([, v]) => v), S.initial.options].reduce((s, v) => (has(s, v) ? flip(s, v) : s), o.options).trim();
+  const rest = [...QUICK.map(([, v]) => v), ...basics()].reduce((s, v) => (has(s, v) ? flip(s, v) : s), o.options).trim();
   return [...names, rest && t("追加のオプションあり"), o.savedir ? t("保存先 {0}", o.savedir) : t("保存先の直下")].filter(Boolean).join(SEP());
 }
 const loginText = (s) => s.login === "valid" ? `<span class="done">${t("ログイン済み")}</span>`
@@ -112,10 +186,12 @@ const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
 const quickList = (o) => `<div class="list">${QUICK.map(([l, v], i) => `<button class="row" role="switch" aria-checked="${has(o.options, v)}" data-a="quick" data-v="${i}"><span>${t(l)}</span><span class="sw"></span></button>`).join("")}</div>`;
 const autoText = () => [t("自動で付くオプション:"), S.initial.options, ...AUTO, t("--cookies（ログインを保存したサイト）")].join("\n");
 // サイトの設定と「今回だけ変える」で、同じ欄を使う
-const fields = (o) => `<h2>${t("オプション")}</h2>${quickList(o)}
-<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="8" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
-<label for="f-savedir">${t("保存先のフォルダ")}</label><input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
-<label for="f-namefield">${t("ファイル名")}</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${esc(t("空なら {0}", S.initial.namefield))}">`;
+const ask = (k) => `<button class="ask" data-a="help" data-v="${k}" aria-controls="help" aria-expanded="${S.help === k}" aria-label="${esc(t("{0} の説明", t(HELP[k][0])))}"><i aria-hidden="true">?</i></button>`;
+const cap = (k, text) => `<div class="cap"><label for="f-${k}">${t(text)}</label>${ask(k)}</div>`;
+const fields = (o) => `<div class="cap"><h2>${t("オプション")}</h2>${ask("quick")}</div>${quickList(o)}
+${cap("options", "オプションを直接書く")}<textarea id="f-options" rows="9" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
+${cap("savedir", "保存先のフォルダ")}<input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
+${cap("namefield", "ファイル名")}<input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${esc(t("空なら {0}", S.initial.namefield))}">`;
 
 function siteLine() {
   const s = match(S.url);
@@ -138,10 +214,10 @@ ${live("recent")}`,
   edit: () => {
     const e = S.edit, isDefault = e.name === DEFAULT;
     const top = isDefault ? `<p class="sub">${t("どのサイトにも合わない URL で使います。")}</p>`
-      : e.isNew ? `<label for="f-name">${t("名前（英数字・-・_）")}</label><input id="f-name" data-k="name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example")}" value="${esc(e.name)}">`
+      : e.isNew ? `${cap("name", "名前（英数字・-・_）")}<input id="f-name" data-k="name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example")}" value="${esc(e.name)}">`
         : `<div class="list"><div class="row"><div><b>${t("ログイン")}</b><span class="sub">${loginText(e)}</span></div><button class="act ${e.login === "expired" ? "go" : ""}" data-a="login" data-v="${esc(e.name)}">${t(e.login === "missing" ? "ログインする" : "ログインし直す")}</button></div></div>`;
     return `<div class="head"><button data-a="back" aria-label="${t("サイトの一覧へ戻る")}">${icon("back")}</button><h1>${e.isNew ? t("サイトを追加") : esc(labelOf(e))}</h1></div>
-${top}${isDefault ? "" : `<label for="f-domains">${t("対象のドメイン（複数なら「,」で区切る）")}</label><input id="f-domains" data-k="domains" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example.com")}" value="${esc(e.domains)}">`}
+${top}${isDefault ? "" : `${cap("domains", "対象のドメイン（複数なら「,」で区切る）")}<input id="f-domains" data-k="domains" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example.com")}" value="${esc(e.domains)}">`}
 ${fields(e)}${isDefault || e.isNew || e.preset ? "" : `<button class="full err" data-a="sheet" data-v="del">${t("このサイトを削除")}</button>`}`;
   },
 };
@@ -180,6 +256,8 @@ function draw(top) {
   $("shade").hidden = !S.sheet;
   $("panel").innerHTML = S.sheet && !S.running ? '<div class="grab"></div>' + SHEETS[S.sheet]() : "";
   $("panel").scrollTop = panelY;
+  // 説明している欄が画面から消えたら、説明も閉じる
+  if (S.help && !document.querySelector(`${S.sheet ? "#panel" : "#main"} [data-a=help][data-v="${S.help}"]`)) closeHelp();
   drawNav();
 }
 /** スワイプしたときに後ろに見える、移る先の画面を描く。省略時は、編集の画面の後ろの一覧か、無し。 */
@@ -265,6 +343,84 @@ function openSheet(name) {
   S.sheet = name; hideNotice(); draw(); $("panel").scrollTop = 0;
   open(() => { if (name === "once") S.once = S.before; S.sheet = ""; draw(); });
 }
+/** 欄の説明を出す。開いたまま、下の欄に入力できる。もう一度押すか × で閉じる。 */
+function openHelp(k) {
+  if (S.help === k) { closeHelp(); return; }
+  const [title, text, list] = HELP[k];
+  let n = 0;
+  hideNotice();
+  $("help").setAttribute("aria-label", t("{0} の説明", t(title)));
+  $("help").innerHTML = `<div class="top"><b>${t(title)}</b><button data-a="closeHelp" aria-label="${t("閉じる")}">${icon("x", 20)}</button></div>
+<p>${esc(t(text)).replace("{0}", () => `<code>${esc(S.initial[k])}</code>`)}</p>
+${list.length ? `<div class="picks">${list.map(([group, rows], g) => `<h3><span>${t(group)}</span>${g ? "" : `<span>${t("入る内容")}</span>`}</h3>${rows.map(([part, want]) =>
+    `<button class="pick" data-a="pick" data-v="${n++}" title="${esc(part)}"><i aria-hidden="true"></i><span>${t(want)}</span><code>${esc(part)}</code></button>`).join("")}`).join("")}</div>` : ""}`;
+  $("help").hidden = false; S.help = k; $("app").classList.add("helping");
+  markHelp(); markPicks(); room();
+  // 説明している欄を、枠に隠れない位置へ動かす
+  document.querySelector(`${S.sheet ? "#panel" : "#main"} [data-a=help][data-v="${k}"]`).closest(".cap").scrollIntoView({ block: "start" });
+}
+function closeHelp() {
+  if (!S.help) return;
+  const back = $("help").contains(document.activeElement) && document.querySelector(`${S.sheet ? "#panel" : "#main"} [data-a=help][data-v="${S.help}"]`);
+  $("help").hidden = true; S.help = ""; $("app").classList.remove("helping");
+  markHelp(); back?.focus?.();
+}
+const markHelp = () => { $("panel").setAttribute("aria-modal", !S.help);  // 開いている間は、枠も読み上げの対象にする
+  for (const b of document.querySelectorAll(".ask")) b.setAttribute("aria-expanded", b.dataset.v === S.help); };
+/** 枠の高さを画面に伝え、その分だけ下の画面を縮める。iPhone ではキーボードが画面に重なるため、その高さも伝える。 */
+function room() {
+  if (!S.help) return;
+  const v = window.visualViewport, keys = v ? Math.round(innerHeight - v.height - v.offsetTop) : 0;
+  $("app").style.setProperty("--keys", (keys > 100 ? keys : 0) + "px");
+  $("app").style.setProperty("--help", $("help").offsetHeight + "px");
+}
+addEventListener("resize", room);
+window.visualViewport?.addEventListener("resize", room);
+window.visualViewport?.addEventListener("scroll", room);
+/** オプションの並びを、名前と値の組に分ける。 */
+const groups = (options) => options.trim().split(/\s+(?=--?[a-z])/i).filter(Boolean);
+const LONG = { "-f": "--format", "-S": "--format-sort", "-x": "--extract-audio", "-I": "--playlist-items", "-N": "--concurrent-fragments", "-r": "--limit-rate", "-R": "--retries" };
+/** 同じものかを比べるための名前。並べ替え(-S)は重ねて効くので、項目ごとに分ける。 */
+function nameOf(group) {
+  const [short, value = ""] = group.split(/[\s=]+/), name = LONG[short] ?? short;
+  return name === "--format-sort" ? `${name} ${value.split(":")[0]}` : name;
+}
+/** 実際に使われるオプション。空の欄には規定値が使われる。 */
+const inUse = (options) => options.trim() || S.initial.options;
+/** オプションを入れる。同じ名前の指定は、新しいものに置き換える。区切りの空白は 1 つにそろえる。 */
+function addOption(options, part) {
+  const names = groups(part).map(nameOf);
+  // 規定値のまま音声だけにすると、映像まで取得してしまうため外す
+  const drop = names.includes("--extract-audio") ? basics() : [];
+  return [...groups(inUse(options)).filter((g) => !names.includes(nameOf(g)) && !drop.includes(g)), part].join(" ");
+}
+/** ファイル名の部品を、カーソルの位置(入力中でなければ末尾)に入れる。前後が詰まるときだけ空白を足す。 */
+function addName(input, part) {
+  const at = document.activeElement === input ? [input.selectionStart, input.selectionEnd] : [input.value.length, input.value.length];
+  const left = input.value.slice(0, at[0]), right = input.value.slice(at[1]);
+  return [left + (/[^\s([{「『【_-]$/.test(left) ? " " : "") + part, (/^[^\s)\]}」』】_.-]/.test(right) ? " " : "") + right];
+}
+/** ファイル名の部品を外す。残った空のかっこと、余った空白も除く。 */
+const cutName = (value, part) => value.split(part).join("").replace(/\(\s*\)|\[\s*\]|【\s*】|「\s*」/g, "").replace(/\s+/g, " ").trim();
+function pick(i) {
+  const k = S.help, part = picksOf(k)[i][0], o = target(), input = $("f-" + k);
+  let caret = -1;
+  if (k === "options") o[k] = has(inUse(o[k]), part) ? flip(inUse(o[k]), part) : addOption(o[k], part);
+  else if (o[k].includes(part)) o[k] = cutName(o[k], part);
+  else { const [head, tail] = addName(input, part); o[k] = head + tail; caret = head.length; }
+  input.value = o[k];
+  if (document.activeElement === input) input.setSelectionRange(...(caret < 0 ? [o[k].length, o[k].length] : [caret, caret]));
+  markPicks(); markQuick();
+}
+/** 欄に入っている行へ印を付ける。 */
+function markPicks() {
+  const o = target(), k = S.help;
+  for (const b of $("help").querySelectorAll("button.pick")) {
+    const part = picksOf(k)[b.dataset.v][0];
+    b.setAttribute("aria-pressed", k === "options" ? has(inUse(o[k]), part) : o[k].includes(part));
+  }
+}
+const markQuick = () => { for (const b of document.querySelectorAll(`${S.sheet ? "#panel" : "#main"} [data-a=quick]`)) b.setAttribute("aria-checked", has(target().options, QUICK[b.dataset.v][1])); };
 function closeSheet() { S.sheet = ""; close(); }
 function openEdit(site) {
   S.edit = site; S.orig ??= { ...site }; S.tab = "edit"; hideNotice(); draw(true);
@@ -417,6 +573,9 @@ const ACTIONS = {
   decide,
   reset: () => { S.once = null; closeSheet(); draw(); },
   cancel: () => cancel(),
+  help: openHelp,
+  closeHelp,
+  pick,
   back: () => cancel(),
   sheet: (v) => openSheet(v),
   send: () => submit(async (body) => {
@@ -447,12 +606,9 @@ const ACTIONS = {
   resume: () => { const [edit, orig] = S.left; S.orig = orig; openEdit(edit); },
   quick: (v) => {
     const o = target(), panel = S.sheet ? "#panel" : "#main";
-    const [, part, set] = QUICK[v];
-    // 入れるときは、同時に使わないものを先に外す
-    if (set && !has(o.options, part)) for (const [, other, s] of QUICK) if (s === set && has(o.options, other)) o.options = flip(o.options, other);
-    // 規定の形式のまま音声だけにすると、映像まで取得してしまうため外す
-    if (part === AUDIO && !has(o.options, part) && has(o.options, S.initial.options)) o.options = flip(o.options, S.initial.options);
-    o.options = flip(o.options, part); draw();
+    const part = QUICK[v][1];
+    o.options = has(o.options, part) ? flip(o.options, part) : addOption(o.options, part); draw();
+    if (S.help) markPicks();
     document.querySelector(`${panel} [data-a=quick][data-v="${v}"]`).focus();
   },
   save: saveSite,
@@ -471,6 +627,8 @@ $("app").addEventListener("click", (e) => {
   if (b) ACTIONS[b.dataset.a](b.dataset.v);
   else if (e.target.id === "shade") cancel();
 });
+// 行を押しても、入力中の欄からカーソルとキーボードを奪わない
+$("help").addEventListener("mousedown", (e) => { if (e.target.closest(".pick")) e.preventDefault(); });
 $("app").addEventListener("input", (e) => {
   const input = e.target, k = input.dataset.k;
   if (input.id === "url") {
@@ -478,14 +636,15 @@ $("app").addEventListener("input", (e) => {
     $("line").innerHTML = siteLine(); $("msg").hidden = true; $("clear").hidden = !input.value;
   } else if (k) {
     target()[k] = input.type === "checkbox" ? input.checked : input.value;
-    if (k === "options") for (const b of input.closest("#panel, #main").querySelectorAll("[data-a=quick]")) b.setAttribute("aria-checked", has(input.value, QUICK[b.dataset.v][1]));
+    if (k === "options") markQuick();
+    if (S.help) markPicks();
   }
 });
 // 読めなかったサムネイルは、壊れた印を出さずに隠す
 $("app").addEventListener("error", (e) => { if (e.target.matches("img.thumb")) e.target.hidden = true; }, true);
 addEventListener("keydown", (e) => {
   if (S.running || e.isComposing) return;
-  if (e.key === "Escape" && S.sheet) cancel();
+  if (e.key === "Escape") { if (S.help) closeHelp(); else if (S.sheet) cancel(); }
   if (e.key === "Enter" && e.target.id === "url") ACTIONS.send();
 });
 
@@ -508,7 +667,7 @@ const swiping = swipe($("app"), (hit) => {
   }
   if (S.sheet || !hit.closest("#main, #foot")) return [];
   const size = $("main").offsetWidth;
-  if (S.tab === "edit") return [{ dir: "right", els: [$("main"), $("foot")], size, need: Math.min(240, size / 3) }];
+  if (S.tab === "edit") return [{ dir: "right", els: [$("main"), $("foot"), $("help")], size, need: Math.min(240, size / 3) }];
   const row = hit.closest(".erasable");
   // 行を消すスワイプを、タブの切り替えより優先する
   return [row && { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,

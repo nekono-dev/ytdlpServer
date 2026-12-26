@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 SETTINGS_DIR = Path(os.environ.get("SETTINGS_DIR", "/settings"))
 FILE_NAME = "sites.json"
 # どのサイトにも使う規定値。空の項目はこの値になる (保存済みの空欄も含む)
-INITIAL = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
+INITIAL = {"options": "--format bv*+ba/best --merge-output-format mp4", "savedir": "", "namefield": "%(title)s [%(id)s]"}
 HOST_PATTERN = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*")
 
 _lock = threading.Lock()

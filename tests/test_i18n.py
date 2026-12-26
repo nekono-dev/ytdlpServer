@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "services/common"))
+import ytdlp_options  # noqa: E402
+
 SRC = ROOT / "services/web/src"
 JA = re.compile(r"[ぁ-んァ-ヶ一-龠]")
 
@@ -65,6 +69,14 @@ class I18nTest(unittest.TestCase):
             for word in option.removesuffix("…").replace("youtube:", "").split():
                 with self.subTest(option=option):
                     self.assertIn(word, added)
+
+    def test_help_shows_only_allowed_options(self) -> None:
+        """説明の表に載せたオプションは、どれもサーバに断られない。"""
+        shown = re.findall(r'^\s+\["(-[^"]+)", "', code("app.js"), re.M)
+        self.assertGreater(len(shown), 30)
+        for option in shown:
+            with self.subTest(option=option):
+                ytdlp_options.check_options(option.split())
 
     def test_placeholders_match(self) -> None:
         for ja, en in self.en.items():

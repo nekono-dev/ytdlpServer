@@ -58,7 +58,7 @@ class SettingsTest(Base):
 
     def test_initial_list_has_presets_and_initial_settings(self) -> None:
         r = self.client.get("/settings")
-        initial = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
+        initial = {"options": "--format bv*+ba/best --merge-output-format mp4", "savedir": "", "namefield": "%(title)s [%(id)s]"}
         self.assertEqual((r.json["initial"], r.json["default"]), (initial, initial))
         root = Path(__file__).resolve().parent.parent
         for other in ("tests/e2e/fake_web.py", "services/windows/src/login_check.py"):

@@ -4,7 +4,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 type State = { requests: Record<string, unknown>[]; schedule: { url: string }[]; sites: Record<string, Record<string, unknown>>; default: Record<string, string> }
 
 // サイトの設定の規定値
-const FORMAT = "--format bv*+ba/best", NAME = "%(title)s [%(id)s]"
+const FORMAT = "--format bv*+ba/best --merge-output-format mp4", NAME = "%(title)s [%(id)s]"
 
 const state = async (request: APIRequestContext): Promise<State> => (await request.get("/test/state")).json()
 const setState = (request: APIRequestContext, data: object) => request.post("/test/state", { data })
@@ -85,7 +85,7 @@ test.describe("送信", () => {
     await page.goto("/")
     await page.locator("#url").fill("https://youtu.be/a")
     await act(page, "once").click()
-    await page.locator("#panel [data-a=quick]").nth(1).click()
+    await page.locator("#panel [data-a=quick]").nth(0).click()
     await page.locator("#f-savedir").fill("audio")
     await page.locator("#f-auth").selectOption("niconico")
     await act(page, "decide").click()
@@ -106,7 +106,7 @@ test.describe("送信", () => {
     await page.locator("#f-auth").selectOption("niconico")
     await page.getByLabel("YouTube の設定にも反映する").check()
     // 切り替えを押して描き直しても、チェックは残る
-    await page.locator("#panel [data-a=quick]").nth(1).click()
+    await page.locator("#panel [data-a=quick]").nth(0).click()
     await expect(page.locator("#f-keep")).toBeChecked()
     // 断られたら、欄を開いたまま理由を示す
     const options = await page.locator("#f-options").inputValue()
@@ -466,7 +466,7 @@ test.describe("サイトの設定", () => {
   test("切り替えと文字の欄が連動し、保存した内容が残る", async ({ page, request }) => {
     await page.goto("/")
     await edit(page, "youtube")
-    const audio = page.locator("#main [data-a=quick]").nth(1)
+    const audio = page.locator("#main [data-a=quick]").nth(0)
     await audio.click()
     await expect(page.locator("#f-options")).toHaveValue("-f bv*+ba/best -x --audio-format m4a")
     await page.locator("#f-options").fill("-f  best")
@@ -483,34 +483,27 @@ test.describe("サイトの設定", () => {
     expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
   })
 
-  test("mp4 と音声だけは、片方を入れるともう片方が外れる", async ({ page }) => {
+  test("以前の規定値のままの設定は書き換えず、音声だけにするときは外す", async ({ page }) => {
     await page.goto("/")
-    await edit(page, "youtube")
-    const mp4 = page.locator("#main [data-a=quick]").nth(0), audio = page.locator("#main [data-a=quick]").nth(1)
-    const options = page.locator("#f-options")
-    await audio.click()
-    await expect(mp4).toHaveAttribute("aria-checked", "false")
-    await expect(audio).toHaveAttribute("aria-checked", "true")
-    await mp4.click()
-    await expect(audio).toHaveAttribute("aria-checked", "false")
-    await expect(options).toHaveValue("-f bv*+ba/best --merge-output-format mp4")
-    // 外すだけのときは、もう片方を入れない
-    await mp4.click()
-    await expect(options).toHaveValue("-f bv*+ba/best")
-    await expect(audio).toHaveAttribute("aria-checked", "false")
-    // 直接書いた内容は変えない。ほかの切り替えも、組には触れない
-    const both = "--merge-output-format mp4 -x --audio-format m4a"
-    await options.fill(both)
-    await expect(mp4).toHaveAttribute("aria-checked", "true")
-    await expect(audio).toHaveAttribute("aria-checked", "true")
-    await page.locator("#main [data-a=quick]").nth(3).click()
-    await expect(options).toHaveValue(both + " --embed-thumbnail")
+    await edit(page, "bilibili")
+    const options = page.locator("#f-options"), quick = page.locator("#main [data-a=quick]")
+    await expect(quick).toHaveCount(3)
+    await options.fill("--format bv*+ba/best")
+    await act(page, "save").click()
+    await edit(page, "bilibili")
+    await expect(options).toHaveValue("--format bv*+ba/best")
+    await quick.nth(2).click()
+    await expect(options).toHaveValue("--format bv*+ba/best --embed-thumbnail")
+    await quick.nth(0).click()
+    await expect(options).toHaveValue("--embed-thumbnail -x --audio-format m4a")
+    await quick.nth(0).click()
+    await expect(options).toHaveValue("--embed-thumbnail")
   })
 
   test("規定値を最初から入れ、空にしても規定値で送る", async ({ page, request }) => {
     await page.goto("/")
     await edit(page, "bilibili")
-    const options = page.locator("#f-options"), audio = page.locator("#main [data-a=quick]").nth(1)
+    const options = page.locator("#f-options"), audio = page.locator("#main [data-a=quick]").nth(0)
     await expect(options).toHaveValue(FORMAT)
     await expect(page.locator("#f-namefield")).toHaveValue(NAME)
     // 規定の形式のまま音声だけにすると映像まで取得するため、形式は外れる
@@ -539,7 +532,7 @@ test.describe("サイトの設定", () => {
     await edit(page, "niconico")
     const options = page.locator("#f-options")
     await options.fill("")
-    await expect(options).toHaveAttribute("placeholder", /^自動で付くオプション:\n--format bv\*\+ba\/best\n--no-playlist\n/)
+    await expect(options).toHaveAttribute("placeholder", /^自動で付くオプション:\n--format bv\*\+ba\/best --merge-output-format mp4\n--no-playlist\n/)
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 800 })
       expect(await options.evaluate((e) => e.scrollHeight <= e.clientHeight), `${width}px で欠けない`).toBe(true)
@@ -588,6 +581,165 @@ test.describe("サイトの設定", () => {
   })
 })
 
+test.describe("欄のヘルプ", () => {
+  const help = (page: Page, k: string) => page.locator(`[data-a=help][data-v=${k}]:visible`)
+  const row = (page: Page, text: string) => page.locator("#help .pick").filter({ has: page.getByText(text, { exact: true }) })
+
+  test("決まった欄にだけボタンが出て、別の欄を押すと中身が替わる", async ({ page }) => {
+    const shown = (root: string) => page.locator(`${root} [data-a=help]`).evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.v))
+    await page.goto("/")
+    await edit(page, "youtube")
+    expect(await shown("#main")).toEqual(["domains", "quick", "options", "savedir", "namefield"])
+    await expect(help(page, "savedir")).toHaveAccessibleName("保存先のフォルダ の説明")
+    await help(page, "savedir").click()
+    await expect(page.locator("#help")).toContainText("1 段だけ")
+    await expect(page.locator("#help .pick")).toHaveCount(0)
+    await help(page, "namefield").click()
+    await expect(page.locator("#help .top")).toHaveText("ファイル名")
+    await expect(help(page, "namefield")).toHaveAttribute("aria-expanded", "true")
+    await expect(help(page, "savedir")).toHaveAttribute("aria-expanded", "false")
+    await help(page, "namefield").click()
+    await expect(page.locator("#help")).toBeHidden()
+    await act(page, "back").click()
+    await act(page, "edit", "").click()
+    expect(await shown("#main")).toEqual(["name", "domains", "quick", "options", "savedir", "namefield"])
+    await act(page, "back").click()
+    await edit(page, "*")
+    expect(await shown("#main")).toEqual(["quick", "options", "savedir", "namefield"])
+  })
+
+  test("開いたまま入力でき、画面を離れると閉じる", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    await help(page, "options").click()
+    await page.locator("#f-savedir").fill("書きかけ")
+    await page.locator("#main [data-a=quick]").nth(2).click()
+    await expect(page.locator("#help")).toBeVisible()
+    await expect(row(page, "サムネイルを埋め込む")).toHaveAttribute("aria-pressed", "true")
+    await page.locator("#f-options").fill("--embed-metadata")
+    await expect(row(page, "サムネイルを埋め込む")).toHaveAttribute("aria-pressed", "false")
+    await expect(row(page, "題名や投稿者などを埋め込む")).toHaveAttribute("aria-pressed", "true")
+    // 閉じても書きかけの値は残り、カーソルは押したボタンへ戻る
+    await act(page, "closeHelp").focus()
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#help")).toBeHidden()
+    await expect(help(page, "options")).toBeFocused()
+    await expect(page.locator("#f-savedir")).toHaveValue("書きかけ")
+    await help(page, "options").click()
+    await page.goBack()
+    await expect(page.locator("#main h1")).toHaveText("サイト")
+    await expect(page.locator("#help")).toBeHidden()
+    await edit(page, "youtube")
+    await help(page, "options").click()
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+    await expect(page.locator("#help")).toBeHidden()
+  })
+
+  test("「今回だけ変える」では、Escape で枠だけが先に閉じる", async ({ page }) => {
+    await page.goto("/")
+    await page.locator("#url").fill("https://youtu.be/a")
+    await act(page, "once").click()
+    await help(page, "options").click()
+    await row(page, "画質を 720p までにする").click()
+    await expect(page.locator("#f-options")).toHaveValue("-f bv*+ba/best --merge-output-format mp4 -S res:720")
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#help")).toBeHidden()
+    await expect(page.locator("#panel")).toBeVisible()
+    await help(page, "options").click()
+    await act(page, "decide").click()
+    await expect(page.locator("#help")).toBeHidden()
+    await expect(page.locator("#line")).toContainText("今回だけ変更")
+  })
+
+  test("オプションの行を押すと、区切って入り、同じ種類は置き換わり、もう一度で外れる", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    const options = page.locator("#f-options")
+    await help(page, "options").click()
+    const steps: [string, string][] = [
+      ["画質を 1080p までにする", "-f bv*+ba/best --merge-output-format mp4 -S res:1080"],
+      ["画質を 720p までにする", "-f bv*+ba/best --merge-output-format mp4 -S res:720"],
+      ["古い機器でも再生しやすい H.264 を選ぶ", "-f bv*+ba/best --merge-output-format mp4 -S res:720 -S vcodec:h264"],
+      ["mkv にまとめる", "-f bv*+ba/best -S res:720 -S vcodec:h264 --merge-output-format mkv"],
+      ["画質を 720p までにする", "-f bv*+ba/best -S vcodec:h264 --merge-output-format mkv"],
+      ["日本語の音声があれば選ぶ", "-S vcodec:h264 --merge-output-format mkv --format bv*+ba[language^=ja]/bv*+ba/best"],
+    ]
+    for (const [name, value] of steps) { await row(page, name).click(); await expect(options).toHaveValue(value) }
+    // 空の欄には規定値が使われるので、規定値に足す
+    await options.fill("")
+    await expect(row(page, "mp4 にまとめる（規定）")).toHaveAttribute("aria-pressed", "true")
+    await row(page, "日本語と英語の字幕を保存する").click()
+    await expect(options).toHaveValue(FORMAT + " --write-subs --sub-langs ja,en")
+    await options.fill("")
+    await row(page, "音声だけを mp3 で保存する").click()
+    await expect(options).toHaveValue("-x --audio-format mp3")
+  })
+
+  test("表のどの行も、保存で断られない", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    await help(page, "options").click()
+    const rows = page.locator("#help .pick"), count = await rows.count()
+    expect(count).toBeGreaterThan(30)
+    for (let i = 0; i < count; i++) if (await rows.nth(i).getAttribute("aria-pressed") === "false") await rows.nth(i).click()
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+  })
+
+  test("ファイル名の行は、カーソルの位置に入り、外すと空のかっこが消える", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "bilibili")
+    const name = page.locator("#f-namefield")
+    await help(page, "namefield").click()
+    await row(page, "投稿者").click()
+    await expect(name).toHaveValue("%(title)s [%(id)s] %(uploader)s")
+    await row(page, "動画の ID").click()
+    await expect(name).toHaveValue("%(title)s %(uploader)s")
+    await name.focus()
+    await page.keyboard.press("Home")
+    await row(page, "投稿日（20261226 の形）").click()
+    await expect(name).toHaveValue("%(upload_date)s %(title)s %(uploader)s")
+    await expect(name).toBeFocused()
+  })
+
+  test("どの幅でも、枠が欄と保存のボタンに重ならず、したいことを省略しない", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    for (const [width, height] of [[320, 640], [390, 844], [390, 420], [800, 700], [990, 930], [1000, 760], [1280, 800]]) {
+      await page.setViewportSize({ width, height })
+      for (const k of ["domains", "options", "namefield"]) {
+        await help(page, k).click()
+        const at = `${width}x${height} ${k}`
+        const box = await page.evaluate((k) => {
+          const of = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+          const h = of("#help"), main = document.querySelector("#main")!, m = main.getBoundingClientRect(), css = getComputedStyle(main)
+          const foot = of("#foot"), field = of("#f-" + k), nav = of("#nav")
+          const hit = (r: DOMRect) => r.height > 0 && h.left < r.right && r.left < h.right && h.top < r.bottom && r.top < h.bottom
+          return { inside: h.left >= 0 && h.top >= 0 && h.right <= innerWidth && h.bottom <= innerHeight,
+            // 欄が見えうる範囲: 境界線と内側の余白を除いた、スクロールする部分
+            page: hit(new DOMRect(m.left, m.top, m.width - parseFloat(css.paddingRight), main.clientHeight)),
+            foot: hit(foot), nav: hit(nav), field: field.top >= m.top && field.top < m.top + main.clientHeight,
+            wide: document.documentElement.scrollWidth > innerWidth,
+            cut: [...document.querySelectorAll("#help .pick span")].some((e) => e.scrollWidth > e.clientWidth + 1) }
+        }, k)
+        expect(box, at).toEqual({ inside: true, page: false, foot: false, nav: false, field: true, wide: false, cut: false })
+        await act(page, "closeHelp").click()
+      }
+    }
+  })
+
+  test("英語の表示では、説明と表に日本語が残らない", async ({ page }) => {
+    await page.goto("/")
+    await act(page, "lang", "en").click()
+    await edit(page, "youtube")
+    for (const k of ["domains", "quick", "options", "savedir", "namefield"]) {
+      await help(page, k).click()
+      expect(await page.locator("#help").innerText()).not.toMatch(/[ぁ-んァ-ヶ一-龠]/)
+    }
+  })
+})
+
 test.describe("スワイプと戻る操作", () => {
   const openOnce = async (page: Page) => {
     await page.goto("/")
@@ -597,16 +749,16 @@ test.describe("スワイプと戻る操作", () => {
 
   test("下へ十分に動かすと、変更を取り消して閉じる", async ({ page }) => {
     await openOnce(page)
-    await page.locator("#panel [data-a=quick]").nth(1).click()
+    await page.locator("#panel [data-a=quick]").nth(0).click()
     await swipe(page, ".grab", 0, 200)
     await expect(page.locator("#shade")).toBeHidden()
     await expect(page.locator("#line")).not.toContainText("今回だけ変更")
     // 決定した変更は、次に取り消しても残る
     await act(page, "once").click()
-    await page.locator("#panel [data-a=quick]").nth(1).click()
+    await page.locator("#panel [data-a=quick]").nth(0).click()
     await act(page, "decide").click()
     await act(page, "once").click()
-    await page.locator("#panel [data-a=quick]").nth(2).click()
+    await page.locator("#panel [data-a=quick]").nth(1).click()
     await swipe(page, "#panel h2", 0, 200)
     await expect(page.locator("#line")).toContainText("音声だけ")
     await expect(page.locator("#line")).not.toContainText("字幕")

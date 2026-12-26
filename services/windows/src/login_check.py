@@ -39,7 +39,7 @@ LOG = DATA / "diagnostic.log"
 PAGE_STATE = ("JSON.stringify([document.readyState, document.visibilityState, "
               "document.body ? document.body.innerText.length : -1, innerWidth, innerHeight, navigator.webdriver])")
 # services/api/src/site_settings.py の INITIAL と同じ内容 (test_api_web.py で確かめる)
-INITIAL = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
+INITIAL = {"options": "--format bv*+ba/best --merge-output-format mp4", "savedir": "", "namefield": "%(title)s [%(id)s]"}
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 

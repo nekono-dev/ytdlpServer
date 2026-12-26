@@ -55,11 +55,14 @@ In the Sites tab, set the options, folder and file name for a site. They are use
 
   | Setting | Default | Meaning |
   | --- | --- | --- |
-  | Options | `--format bv*+ba/best` | Merge the best video and the best audio |
+  | Options | `--format bv*+ba/best --merge-output-format mp4` | Merge the best video and the best audio into mp4 |
   | File name | `%(title)s [%(id)s]` | The title followed by the video ID. For the title only, enter `%(title)s` |
 
-- Turning on “Save audio only” removes the default `--format`, so that the video is not downloaded.
-- “Merge into mp4” and “Save audio only” turn each other off, because using both still gives you audio only.
+- Settings saved with an older version do not get the mp4 option automatically. Clear the options box and save to use the new default.
+- Turning on “Save audio only” removes the default `--format` and `--merge-output-format`, so that the video is not downloaded.
+- Press “?” next to a heading to see what the box is for. You can keep it open while you type. Press “?” again or × to close it.
+- The help for the options and file name boxes has a table of things you may want. Tap a row to add it and tap again to remove it. Spaces are added for you, and options of the same kind, such as two quality limits, replace each other.
+- A download fails if a detail you put in the file name, such as the uploader, is not available for that video. The title and ID always work.
 - When the options box is empty, it shows in grey the default and the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
 - The values are the same as `options`, `savedir` and `namefield` in the API ([request fields](download.md#リクエストの項目), Japanese).
 - Subdomains match too: `example.com` also matches `www.example.com`. If several sites match, the one with the longest domain is used.
