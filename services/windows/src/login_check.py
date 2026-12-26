@@ -239,6 +239,7 @@ def run() -> int:
         sock = listen(port)
     except OSError as e:
         print(f"ERROR: ポート {port} を使えません: {e}")
+        print("前に開いた login-check が動いたままなら、その窓を閉じてから、もう一度開いてください。")
         return 1
     # ポートを取れた = ほかに動いていない。前回の異常終了で残ったものを消す
     remove_leftovers()
@@ -249,6 +250,7 @@ def run() -> int:
     except RuntimeError as e:
         print("ERROR: Chrome も Edge も見つかりません:", e)
         return 1
+    print("動かしている exe:", sys.executable)
     print("この PC で開く:        ", f"http://127.0.0.1:{port}/")
     for address in lan_addresses():
         print("スマートフォンで開く:  ", f"http://{address}:{port}/")
@@ -260,4 +262,7 @@ def run() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    code = run()
+    if code and FROZEN_DIR and sys.stdin and sys.stdin.isatty():
+        input("Enter キーを押すと閉じます。")   # exe を開いたときは、理由を読む前に窓が消えるため
+    sys.exit(code)

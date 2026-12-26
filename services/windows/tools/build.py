@@ -55,10 +55,9 @@ def main(spec: str) -> None:
     archive = OUT / f"{name}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files_in(folder):
-            z.write(folder / f, f"{name}/{f}")
+            z.write(folder / f, f)   # Windows の「すべて展開」は zip の名前のフォルダを作るため、中には作らない
     with zipfile.ZipFile(archive) as z:
-        names = [n.removeprefix(f"{name}/") for n in z.namelist()]
-        licensing.verify(names, lambda n: z.read(f"{name}/{n}"), components)
+        licensing.verify(z.namelist(), z.read, components)
     print(f"OK: {archive} ({archive.stat().st_size // 1024} KB)")
     for c in components:
         print(f"  {c.name} {c.version} [{c.license}] {', '.join(sorted(c.texts))}")

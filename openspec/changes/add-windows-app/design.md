@@ -122,6 +122,7 @@ allowed_hosts = []                  # 追加で許す PC の呼び名
 - 通知領域は pystray を使う。自動起動は `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に登録し、管理者権限を使わない。初回に有効にしたことを記録し、以後は利用者の選択を優先する。exe の場所が変わったら、有効な場合だけ登録を直す。
 - 二重起動は、名前付きミューテックス（Windows 全体で 1 つだけ持てる印）で防ぐ。
 - PyInstaller のフォルダ形式で作り、zip にする。1 つの exe にまとめる形式は、起動のたびに展開が入り、誤検知も受けやすい。
+- zip の直下に exe を置き、中に同じ名前のフォルダを作らない。Windows の「すべて展開」は zip の名前のフォルダを作るため、二重になる。
 - exe の作成と zip へのまとめ（パッケージング）は、GitHub Actions の Windows 環境で行う。手元で作った exe や zip は配布しない。
 
 ### 11. CI での作成と公開

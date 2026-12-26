@@ -100,8 +100,9 @@ jobs:
           CHECK_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: login-check
-          # GitHub が zip にするため、できた zip ではなくフォルダを渡す
-          path: build/windows/dist
+          # 展開したフォルダの名前で、どの実行の exe かを見分けられるようにする
+          name: login-check-${{ github.run_number }}
+          # GitHub がこの中身を zip にする。できた zip や親フォルダを渡すと、展開したときに二重になる
+          path: build/windows/dist/login-check
           if-no-files-found: error
           retention-days: 14

@@ -209,6 +209,15 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
         await self.launch()
         self.assertFalse((self.data / "browser-tmp").exists())         # 次の起動で消える
 
+    async def test_second_start_tells_why(self) -> None:
+        """古い exe が動いたまま新しい exe を開いても、気づけること。"""
+        second = await asyncio.to_thread(
+            subprocess.run, self.cmd, env=self.env, stdin=subprocess.DEVNULL,
+            capture_output=True, timeout=60)
+        self.assertEqual(second.returncode, 1)
+        self.assertIn("その窓を閉じてから", second.stdout.decode("utf-8"))
+        self.assertEqual((await self.call("GET", "/login/session"))[0], 200)   # 前のものは動いたまま
+
     async def test_page_and_guard(self) -> None:
         async with self.http.get(self.url + "/") as r:
             self.assertIn("app.js", await r.text())
