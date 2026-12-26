@@ -47,7 +47,7 @@ auto_update = false
 """
 HOST = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*\.?", re.IGNORECASE)
 DOWNLOAD_NAME = "download"   # 保存先の指定が無いときに、アプリのフォルダに作る
-YTDLP_MISSING = "yt-dlp.exe が見つかりません。設定画面で場所を選んでください。"
+YTDLP_MISSING = "yt-dlp.exe が見つかりません。設定画面でインストールしてください。"
 QUOTES = "パスは、一重引用符 ' で囲んで書いてください。"
 
 

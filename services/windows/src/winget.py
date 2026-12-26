@@ -1,4 +1,4 @@
-"""winget (Windows 標準のパッケージ管理) で、yt-dlp・ffmpeg・deno を入れる・更新する。"""
+"""winget (Windows 標準のパッケージ管理) で、yt-dlp・ffmpeg・deno を入れる・更新する・消す。"""
 from __future__ import annotations
 
 import os
@@ -24,7 +24,7 @@ REASONS = {0x8A150102: "ほかのインストールが進んでいます。終�
            0x8A15003A: "この PC では、winget の使用が禁止されています。",
            0x8A15010F: "この PC では、winget の使用が禁止されています。",
            NOT_FOUND: "winget に見つかりません。"}
-UPDATING = threading.Lock()   # 入れ替えの間、持つ。途中でプロセスを終えないため
+UPDATING = threading.RLock()   # 入れ替えの間、持つ。途中でプロセスを終えないため
 
 
 class WingetError(Exception):
@@ -126,7 +126,8 @@ def latest(package: str) -> str:
 
 
 def _change(command: str, package: str, *extra: str) -> int:
-    code, lines = _winget(command, "--id", package, "--exact", *extra, *CHANGE, *QUIET)
+    target = ("--product-code", package) if command == "uninstall" else ("--id", package, "--exact", *CHANGE)
+    code, lines = _winget(command, *target, *extra, *QUIET)
     print(f"INFO: winget {command} {package}: 0x{code:08X}", " / ".join(lines[-4:]))
     if code == MODIFIED and "--force" not in extra:   # yt-dlp.exe -U などで、winget の外で入れ替わっている
         return _change(command, package, *extra, "--force")
@@ -149,8 +150,8 @@ def in_use(path: str) -> bool:
 
 
 @contextmanager
-def _idle(*running: str) -> Iterator[None]:
-    """yt-dlp が動いていないことを確かめ、終わるまで起動を待たせる。"""
+def idle(*running: str) -> Iterator[None]:
+    """yt-dlp が動いていないことを確かめ、終わるまで起動を待たせる。続けて行うものは、外側でまとめて囲める。"""
     import ytdlp_process  # noqa: PLC0415
     with UPDATING, ytdlp_process.exclusive():
         if any(in_use(path) for path in running):
@@ -173,7 +174,7 @@ def install(key: str, old: str, *running: str) -> list[Path]:
 
     running は、動いていてはいけない yt-dlp の場所。
     """
-    with _idle(*running, old):
+    with idle(*running, old):
         try:
             _change("install", PACKAGES[key][0], "--scope", "user")
         except WingetError:
@@ -195,7 +196,18 @@ def install(key: str, old: str, *running: str) -> list[Path]:
 
 def upgrade(path: str, *running: str) -> None:
     """winget で入れた exe を新しくする。"""
-    with _idle(*running, path):
+    with idle(*running, path):
         if _change("upgrade", package_of(path)) == NO_UPDATE:
             msg = "winget には、まだ新しい版がありません。"
             raise NoUpdateError(msg)
+
+
+def uninstall(path: str, *running: str) -> None:
+    """winget で入れた exe を消す。"""
+    # 置き場のフォルダの名前で指定する。ffmpeg は、--id では「入っていない」とされる
+    name = next(name for root in _roots() if (name := _inside(path, root)))
+    with idle(*running, path):
+        _change("uninstall", name)
+        if Path(path).exists():
+            msg = "アンインストールしましたが、ファイルが残っています。"
+            raise WingetError(msg)

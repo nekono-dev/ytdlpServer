@@ -237,6 +237,7 @@ class AppTest(unittest.TestCase):
         find = ctypes.WinDLL("user32").FindWindowW
         find.argtypes, find.restype = (ctypes.c_wchar_p, ctypes.c_wchar_p), ctypes.c_void_p
         self.until(lambda: find(None, "ytdlp Server の設定"), "設定画面が出ない")
+        self.until(lambda: "INFO: the address shown in the settings: http://" in self.log(), "LAN から開くアドレスが出ない")
         self.assertEqual(self.launch("--settings", "").wait(30), 0, "2 つ目は開かない")
         self.assertIsNone(window.poll())
         self.assertEqual(self.send("quit"), 0)

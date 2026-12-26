@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
+import contextlib
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -100,20 +102,36 @@ def run_settings(data: Path, port_problem: str) -> None:
     threading.Thread(target=wait_quit, daemon=True).start()
     settings_window.run(app_dir() / app_config.FILE_NAME, saved=saved, open_link=open_target,
                         port_problem=port_problem, latest=update_check.read_latest(data),
-                        version=update_check.app_version())
+                        version=update_check.app_version(), address=lambda: running_url(data))
     with winget.UPDATING:   # 画面を閉じても、始めた入れ替えは終わらせる
         pass
 
 
+def lan_address() -> str:
+    """LAN の端末から見た、この PC の IP アドレス。無ければ空文字。"""
+    found = []
+    # 外へ向かうときに使うアドレスを先に見る。仮想マシン用などのアドレスは、スマートフォンから開けない
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("192.0.2.1", 9))   # UDP なので、何も送られない
+        found.append(s.getsockname()[0])
+    with contextlib.suppress(OSError):
+        found += socket.gethostbyname_ex(socket.gethostname())[2]
+    return next((a for a in found if is_lan(a) and not a.startswith(("127.", "169.254."))), "")
+
+
 def lan_url(port: int) -> str:
     """スマートフォンで開くアドレス。分からなければ、この PC で開くアドレス。"""
-    import socket  # noqa: PLC0415
+    return f"http://{lan_address() or '127.0.0.1'}:{port}/"
+
+
+def running_url(data: Path) -> str | None:
+    """動いているサーバを LAN から開くアドレス。LAN につながっていなければ空文字、動いていなければ None。"""
     try:
-        found = socket.gethostbyname_ex(socket.gethostname())[2]
-    except OSError:
-        found = []
-    address = next((a for a in found if is_lan(a) and not a.startswith(("127.", "169.254."))), "127.0.0.1")
-    return f"http://{address}:{port}/"
+        port = int((data / PORT_FILE).read_text(encoding="utf-8"))
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()   # 異常終了で残ったファイルを信じない
+    except (OSError, ValueError):
+        return None
+    return lan_url(port) if lan_address() else ""
 
 
 class App:

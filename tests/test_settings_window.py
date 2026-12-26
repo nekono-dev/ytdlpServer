@@ -73,7 +73,8 @@ class SettingsWindowTest(unittest.TestCase):
         self.assertTrue(w.warning.winfo_ismapped())
         self.shot(w, "1-nothing")
         w.save()
-        self.assertEqual(w.message["text"], "yt-dlp.exe を指定してください")
+        self.assertIn("「詳細設定」で場所を指定してください", w.warning["text"])
+        self.assertEqual(w.message["text"], "yt-dlp の場所を指定してください")
         self.assertEqual((self.saved, self.file.exists()), ([], False))
 
     def test_found_tools_are_shown_and_saved_as_automatic(self) -> None:
@@ -125,8 +126,8 @@ class SettingsWindowTest(unittest.TestCase):
         self.shot(w, "3-advanced")
         w.vars["deno"].set(str(self.app / "無い.exe"))
         w.save()
-        self.assertEqual(w.book.select(), str(w.basic))
-        self.assertEqual(self.note(w, "deno"), "ファイルがありません")
+        self.assertEqual(w.book.select(), str(w.advanced))
+        self.assertEqual((self.note(w, "deno"), w.place_note["text"]), ("ファイルがありません", "deno: ファイルがありません"))
         self.assertEqual(self.saved, [])
 
     def test_port_in_use_is_shown_until_changed(self) -> None:
@@ -143,13 +144,13 @@ class SettingsWindowTest(unittest.TestCase):
         chosen = str(self.app / f"mine{EXE}")
         with mock.patch.object(self.w.filedialog, "askopenfilename", return_value=chosen.replace("\\", "/")):
             w.browse("yt_dlp", folder=False)
-        self.assertEqual((w.vars["yt_dlp"].get(), self.note(w, "yt_dlp")), (chosen, "指定した場所を使います"))
+        self.assertEqual((w.vars["yt_dlp"].get(), self.note(w, "yt_dlp")), (chosen, "指定した場所"))
         with mock.patch.object(self.w.filedialog, "askdirectory", return_value=""):
             w.browse("download_dir", folder=True)
         self.assertEqual(w.vars["download_dir"].get(), "", "取り消したら変えない")
-        for link in [c for c in self.all(w.basic) if str(c.cget("style") if "style" in c.keys() else "") == "Link.TLabel"]:
+        for link in [c for c in self.all(w.advanced) if str(c.cget("style") if "style" in c.keys() else "") == "Link.TLabel"]:
             link.event_generate("<Button-1>")
-        self.assertEqual(self.opened, [t.url for t in self.w.TOOLS])
+        self.assertEqual(self.opened, [self.w.MANUAL, self.w.RELEASES])
 
     def until(self, window: object, condition: object) -> None:
         end = time.monotonic() + 10
@@ -175,72 +176,13 @@ class SettingsWindowTest(unittest.TestCase):
         (folder / f"{name}{EXE}").write_text("")
         return folder / f"{name}{EXE}"
 
-    def button(self, window: object, key: str) -> str:
+    def buttons(self, window: object) -> list[str]:
         """出ているボタンの文。押せなければ、かっこを付ける。"""
         window.root.update()
-        button = window.actions[key][0]
-        if not button.winfo_ismapped():
-            return ""
-        return f"({button['text']})" if button.instate(["disabled"]) else str(button["text"])
+        return [f"({b['text']})" if b.instate(["disabled"]) else str(b["text"]) for b in window.buttons.values() if b.winfo_ismapped()]
 
-    def test_buttons_follow_how_each_tool_was_installed(self) -> None:
-        self.have = {"yt_dlp": "2026.10.26", "deno": "2.9.10"}
-        self.with_winget("yt-dlp")
-        self.tool("deno")
-        w = self.open(latest={"yt_dlp": "2026.12.12", "deno": "2.9.10", "app": "1.4"}, version="1.3")
-        size = w.root.geometry()
-        self.until(w, lambda: self.button(w, "yt_dlp") == "更新")
-        self.assertEqual([self.button(w, k) for k in ("ffmpeg", "deno")], ["winget でインストール", "winget版に変更"])
-        self.assertEqual(self.note(w, "yt_dlp"), "新しい版 2026.12.12 があります（今は 2026.10.26）")
-        self.assertIn("新しい版 1.4 があります（今は 1.3）", w.app_note["text"])
-        self.shot(w, "5-winget")
-        self.used.return_value = True
-        self.until(w, lambda: self.button(w, "yt_dlp") == "(更新)")
-        self.assertEqual((self.button(w, "deno"), w.message["text"]), ("(winget版に変更)", self.w.IN_USE))
-        self.shot(w, "6-in-use")
-        self.used.return_value = False
-        self.until(w, lambda: self.button(w, "yt_dlp") == "更新")
-        self.assertEqual(w.message["text"], "")
-
-        def upgrade(path: str, *running: str) -> None:
-            self.assertIn(path, running)
-            self.have["yt_dlp"] = "2026.12.12"
-        with mock.patch.object(self.w.winget, "upgrade", upgrade):
-            w.actions["yt_dlp"][0].invoke()
-            self.assertEqual(self.note(w, "yt_dlp"), self.w.WORKING)
-            self.assertEqual(self.button(w, "deno"), "(winget版に変更)")
-            self.until(w, lambda: self.note(w, "yt_dlp") == "winget版を使います（2026.12.12）")
-        self.assertEqual((self.button(w, "yt_dlp"), w.root.geometry()), ("", size))
-        w.book.select(w.advanced)
-        self.shot(w, "7-advanced-update")
-
-    def test_replace_asks_first_and_forgets_the_old_place(self) -> None:
-        self.have = {"yt_dlp": "2026.12.06"}
-        self.with_winget()
-        mine = self.app / f"mine{EXE}"
-        mine.write_text("")
-        self.file.write_text(f"yt_dlp = '{mine}'\nport = 81\n", encoding="utf-8")
-        w = self.open(latest={"yt_dlp": "2026.12.12"})
-        asked = []
-
-        def install(key: str, old: str, *_: str) -> list:
-            asked.append((key, old))
-            self.put("yt-dlp")
-            mine.unlink()
-            return []
-        with mock.patch.object(self.w.winget, "install", install):
-            self.press(w, "yt_dlp", "やめる")
-            self.assertEqual((asked, self.button(w, "yt_dlp")), ([], "winget版に変更"))
-            text = self.press(w, "yt_dlp", "変更", "8-replace")
-            self.assertIn(str(mine), text)
-            self.assertIn("同意", text)
-            self.until(w, lambda: self.note(w, "yt_dlp") == "winget版を使います（2026.12.06）")
-        self.assertEqual((asked, w.vars["yt_dlp"].get()), ([("yt_dlp", str(mine))], ""))
-        saved = self.c.read_for_edit(self.file)
-        self.assertEqual((saved["yt_dlp"], saved["port"]), ("", 81), "保存を押さなくても、消した場所を残さない")
-
-    def press(self, window: object, key: str, answer: str, shot: str = "") -> str:
-        """行のボタンを押し、確認に答える。確認の文を返す。"""
+    def press(self, window: object, action: str, answer: str, shot: str = "") -> str:
+        """ボタンを押し、確認に答える。確認の文を返す。"""
         seen = []
 
         def reply() -> None:
@@ -251,22 +193,125 @@ class SettingsWindowTest(unittest.TestCase):
             seen.extend(str(c["text"]) for c in parts)
             next(c for c in parts if str(c["text"]) == answer).invoke()
         window.root.after(300, reply)
-        window.actions[key][0].invoke()
+        window.buttons[getattr(self.w, action)].invoke()
         return "\n".join(seen)
 
-    def test_failure_is_explained_and_nothing_changes(self) -> None:
-        self.have = {"deno": "2.9.9"}
-        self.with_winget()
+    def test_buttons_follow_how_the_tools_were_installed(self) -> None:
+        self.have = {"yt_dlp": "2026.10.26", "deno": "2.9.10"}
+        self.with_winget("yt-dlp")
         self.tool("deno")
+        w = self.open(latest={"yt_dlp": "2026.12.12", "deno": "2.9.10", "app": "1.4"}, version="1.3")
+        size = w.root.geometry()
+        shown = ["不足分を winget でインストール", "winget で更新", "winget版に変更", "winget版をアンインストール"]
+        self.until(w, lambda: self.buttons(w) == shown)
+        self.assertEqual([self.note(w, k) for k in ("yt_dlp", "ffmpeg", "deno")],
+                         ["新しい版 2026.12.12 があります（今は 2026.10.26）", "見つかりません", "自動で見つけました 2.9.10"])
+        self.assertIn("まとめて入れられます", w.warning["text"])
+        self.assertIn("新しい版 1.4 があります（今は 1.3）", w.app_note["text"])
+        self.shot(w, "5-mixed")
+        self.used.return_value = True
+        self.until(w, lambda: self.buttons(w) == [f"({b})" for b in shown])
+        self.assertEqual(w.message["text"], self.w.IN_USE)
+        self.shot(w, "6-in-use")
+        self.used.return_value = False
+        self.until(w, lambda: self.buttons(w) == shown)
+        self.assertEqual(w.message["text"], "")
+
+        def upgrade(path: str, *running: str) -> None:
+            self.assertIn(path, running)
+            self.have["yt_dlp"] = "2026.12.12"
+        with mock.patch.object(self.w.winget, "upgrade", upgrade):
+            w.buttons[self.w.UPGRADE].invoke()
+            self.assertEqual((self.note(w, "yt_dlp"), self.buttons(w)), ("待っています", []))
+            w.save()
+            self.assertIn("終わるまで", w.message["text"])
+            self.until(w, lambda: self.note(w, "yt_dlp") == "winget版 2026.12.12")
+        self.assertEqual((w.message["text"], w.root.geometry()), ("更新しました", size))
+        w.book.select(w.advanced)
+        self.shot(w, "7-advanced-update")
+
+    def test_install_takes_only_what_is_missing_and_goes_on_after_a_failure(self) -> None:
+        self.have = {"yt_dlp": "2026.12.12", "ffmpeg": "9.1", "deno": "2.9.10"}
+        self.with_winget("yt-dlp")
+        self.file.write_text(f"deno = '{self.app / '無い.exe'}'\n", encoding="utf-8")
+        w, seen, go = self.open(), [], threading.Event()
+
+        def install(key: str, old: str, *_: str) -> list:
+            go.wait(10)
+            go.clear()
+            seen.append((key, old))
+            if len(seen) == 1:
+                raise self.w.winget.WingetError("通信できません (0x80072EE7)")
+            self.put(key.replace("_", "-"))
+            return []
+        with mock.patch.object(self.w.winget, "install", install):
+            self.press(w, "INSTALL", "やめる")
+            self.assertEqual(seen, [])
+            text = self.press(w, "INSTALL", "インストール", "8-install")
+            self.assertIn("ffmpeg（Gyan.FFmpeg.Essentials）\ndeno（DenoLand.Deno）", text)
+            self.assertNotIn("yt-dlp", text)
+            self.assertIn("同意", text)
+            self.until(w, lambda: self.note(w, "ffmpeg") == "入れています…")
+            self.assertEqual(self.note(w, "deno"), "待っています")
+            self.shot(w, "9-installing")
+            go.set()
+            self.until(w, lambda: self.note(w, "deno") == "入れています…")
+            self.assertEqual(self.note(w, "ffmpeg"), "失敗しました")
+            go.set()
+            self.until(w, lambda: self.note(w, "deno") == "winget版 2.9.10")
+        self.assertEqual(seen, [("ffmpeg", ""), ("deno", "")])
+        self.assertEqual(w.message["text"], "ffmpeg: 通信できません (0x80072EE7)")
+        self.assertEqual((w.vars["deno"].get(), self.c.read_for_edit(self.file)["deno"]), ("", ""), "無い場所の指定を残さない")
+        self.assertEqual(self.buttons(w), ["不足分を winget でインストール", "winget版をアンインストール"])
+
+    def test_replace_asks_first_and_forgets_the_old_places(self) -> None:
+        self.have = {"yt_dlp": "2026.12.06", "deno": "2.9.10"}
+        self.with_winget("ffmpeg")
+        self.tool("deno")
+        mine = self.app / f"mine{EXE}"
+        mine.write_text("")
+        self.file.write_text(f"yt_dlp = '{mine}'\nport = 81\n", encoding="utf-8")
+        w = self.open(latest={"yt_dlp": "2026.12.12"})
+        asked = []
+
+        def install(key: str, old: str, *_: str) -> list:
+            asked.append((key, old))
+            self.put(key.replace("_", "-"))
+            Path(old).unlink()
+            return [Path("C:/x/deno.exe")] if key == "deno" else []
+        with mock.patch.object(self.w.winget, "install", install):
+            self.press(w, "REPLACE", "やめる")
+            self.assertEqual(asked, [])
+            text = self.press(w, "REPLACE", "変更", "10-replace")
+            self.assertIn(f"{mine}\n{self.app / f'deno{EXE}'}\n", text)
+            self.assertIn("同意", text)
+            self.until(w, lambda: self.note(w, "yt_dlp") == "winget版 2026.12.06")
+        self.assertEqual(asked, [("yt_dlp", str(mine)), ("deno", str(self.app / f"deno{EXE}"))])
+        self.assertIn("自分で消してください", w.message["text"])
+        saved = self.c.read_for_edit(self.file)
+        self.assertEqual((w.vars["yt_dlp"].get(), saved["yt_dlp"], saved["port"]), ("", "", 81), "保存を押さなくても、消した場所を残さない")
+
+    def test_remove_takes_only_the_winget_ones(self) -> None:
+        self.have = {}
+        self.with_winget("ffmpeg", "deno")
+        self.tool("yt-dlp")
         w = self.open()
-        error = self.w.winget.WingetError("通信できません (0x80072EE7)")
-        with mock.patch.object(self.w.winget, "install", side_effect=error):
-            self.press(w, "deno", "変更")
-            self.until(w, lambda: w.message["text"] == "deno: 通信できません (0x80072EE7)")
-        self.assertEqual(self.button(w, "deno"), "winget版に変更")
-        with mock.patch.object(self.w.winget, "install", return_value=[Path("C:/x/deno.exe")]):
-            self.press(w, "deno", "変更")
-            self.until(w, lambda: "自分で消してください" in w.message["text"])
+        self.shot(w, "11-before-remove")
+        with mock.patch.object(self.w.winget, "uninstall", lambda path, *_: Path(path).unlink()):
+            text = self.press(w, "REMOVE", "アンインストール", "12-remove")
+            self.assertIn("\nffmpeg（Gyan.FFmpeg.Essentials）\ndeno（DenoLand.Deno）\n", text)
+            self.assertIn("ほかのアプリ", text)
+            self.until(w, lambda: w.message["text"] == "アンインストールしました")
+        self.assertEqual([self.note(w, k) for k in ("yt_dlp", "ffmpeg", "deno")], ["自動で見つけました", *["見つかりません"] * 2])
+
+    def test_nothing_starts_while_in_use(self) -> None:
+        self.have = {}
+        self.with_winget("yt-dlp", "deno")
+        w = self.open()
+        with mock.patch.object(self.w.winget, "idle", side_effect=self.w.winget.InUseError("使用中です。")):
+            self.press(w, "REMOVE", "アンインストール")
+            self.until(w, lambda: w.message["text"] == "yt-dlp、deno: 使用中です。")
+        self.assertEqual(self.note(w, "deno"), "winget版")
 
     def test_no_buttons_without_winget(self) -> None:
         self.tool("deno")
@@ -274,14 +319,36 @@ class SettingsWindowTest(unittest.TestCase):
         self.with_winget()
         with mock.patch.object(self.w.winget, "executable", return_value=""):
             w = self.open()
-        self.assertEqual([self.button(w, k) for k in w.actions], ["", "", ""])
+        self.assertEqual(self.buttons(w), [])
+        self.shot(w, "13-no-winget")
+
+    def test_address_is_shown_only_while_the_server_runs(self) -> None:
+        self.tool("yt-dlp", "ffmpeg", "deno")
+        now = [None]
+        with mock.patch.object(self.w, "ADDRESS_POLL", 0.05):
+            w = self.open(address=lambda: now[0])
+            size = w.root.geometry()
+            self.assertFalse(w.address.winfo_ismapped())
+            now[0] = "http://192.168.1.10:8080/"
+            self.until(w, w.address.winfo_ismapped)
+            self.assertEqual(w.url["text"], now[0])
+            self.assertGreater(len(w.qr.find_all()), 200)
+            self.shot(w, "14-address")
+            w.url.event_generate("<Button-1>")
+            self.assertEqual(self.opened, [now[0]])
+            now[0] = ""
+            self.until(w, lambda: "つながっていない" in w.url_note["text"])
+            self.assertEqual(len(w.qr.find_all()), 0)
+            now[0] = None
+            self.until(w, lambda: not w.address.winfo_ismapped())
+            self.assertEqual(w.root.geometry(), size)
 
     def test_nothing_is_told_when_the_check_is_off(self) -> None:
         self.tool("yt-dlp", "ffmpeg", "deno")
         self.file.write_text("check_updates = false\n", encoding="utf-8")
         with mock.patch.object(self.w.update_check, "installed", return_value="1.0"):
             w = self.open(latest={"yt_dlp": "1.1"})
-            self.until(w, lambda: self.note(w, "yt_dlp") == "自動で見つけました（1.0）")
+            self.until(w, lambda: self.note(w, "yt_dlp") == "自動で見つけました 1.0")
         w.check.set(True)
         w.auto.set(True)
         w.save()

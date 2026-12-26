@@ -136,8 +136,21 @@ class WingetTest(Case):
             self.g.upgrade(path, "")
         self.assertEqual(len(self.calls), 4, "何度も繰り返さない")
 
+    def test_uninstall(self) -> None:
+        path, mine = self.put("Gyan.FFmpeg", "ffmpeg"), self.mine("ffmpeg")
+        self.results = [(0x8A150057, ["modified"]), (0, path.unlink), (0, [])]
+        self.g.uninstall(str(path), "")
+        name = "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        self.assertEqual([c[:3] for c in self.calls], [("uninstall", "--product-code", name)] * 2)
+        self.assertEqual(["--force" in c for c in self.calls], [False, True])
+        self.assertFalse({"--scope", "--skip-dependencies"} & set(self.calls[0]), "uninstall には無い指定")
+        self.assertTrue(mine.exists())
+        with self.assertRaisesRegex(self.g.WingetError, "残っています"):
+            self.g.uninstall(str(self.put("Gyan.FFmpeg", "ffmpeg")), "")
+
     def test_nothing_is_done_while_in_use(self) -> None:
-        for act in (lambda: self.g.upgrade(str(self.put()), "busy"), lambda: self.g.install("deno", "", "busy")):
+        for act in (lambda: self.g.upgrade(str(self.put()), "busy"), lambda: self.g.install("deno", "", "busy"),
+                    lambda: self.g.uninstall(str(self.put()), "busy")):
             with self.assertRaises(self.g.InUseError):
                 act()
         self.assertEqual(self.calls, [])
@@ -245,6 +258,11 @@ class RealWingetTest(Case):
             f.write(b"changed")
         self.g.upgrade(path, path)
         self.assertEqual(self.version("yt_dlp"), self.g.latest(PACKAGE))
+
+        with self.g.idle(path):   # 設定画面と同じく、まとめて囲む
+            for key in old:
+                self.g.uninstall(self.g.find(key), self.g.find("yt_dlp"))
+        self.assertEqual([self.g.find(key) for key in old], ["", "", ""])
 
 
 if __name__ == "__main__":

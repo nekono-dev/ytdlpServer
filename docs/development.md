@@ -55,7 +55,7 @@
 | `windows/src/app_config.py`    | `config.toml` の読み書きと検査、ひな形           |
 | `windows/src/settings_window.py` | 設定画面。`--settings` で、別のプロセスとして動く |
 | `windows/src/update_check.py`   | 新しい版の確認と通知、自動更新                   |
-| `windows/src/winget.py`・`exe_lock.py` | winget での導入・置き換え・更新、yt-dlp の起動と重ねない印 |
+| `windows/src/winget.py`・`exe_lock.py` | winget での導入・置き換え・更新・アンインストール、yt-dlp の起動と重ねない印 |
 | `windows/src/tray.py`・`autostart.py` | 通知領域のアイコン、サインイン時の起動    |
 | `windows/src/single_instance.py`・`log_file.py` | 二重起動の防止、ログファイル    |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
@@ -115,7 +115,7 @@ npm run test:e2e
 | `test_gateway.py`                                | Windows 版の入口。断る条件、振り分け、応答のヘッダが nginx と同じこと |
 | `test_app_config.py`                             | Windows 版の設定ファイルとログ                    |
 | `test_update_check.py`                           | Windows 版の、新しい版の確認と自動更新。配布元には問い合わせない |
-| `test_winget.py`                                 | winget での導入・置き換え・更新。環境変数 `WINGET_TEST` を付けたときだけ、本物の winget で yt-dlp などを入れて試す（使い捨ての Windows で動かす） |
+| `test_winget.py`                                 | winget での導入・置き換え・更新・アンインストール。環境変数 `WINGET_TEST` を付けたときだけ、本物の winget で yt-dlp などを入れて試す（使い捨ての Windows で動かす） |
 | `test_windows_app.py`                            | Windows 版の起動・終了・再起動・二重起動・自動起動。Windows だけで動く |
 | `test_check_tag.py`                              | Release を作ってよいタグの判定                    |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
