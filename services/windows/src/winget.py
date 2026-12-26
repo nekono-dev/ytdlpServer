@@ -19,11 +19,11 @@ SUFFIX = ".exe" if os.name == "nt" else ""
 TIMEOUT, SHOW_TIMEOUT = 1800, 120
 QUIET = ("--source", "winget", "--accept-source-agreements", "--disable-interactivity")
 CHANGE = ("--accept-package-agreements", "--skip-dependencies")
-NO_UPDATE, MODIFIED = 0x8A15002B, 0x8A150057
+NO_UPDATE, MODIFIED, NOT_FOUND = 0x8A15002B, 0x8A150057, 0x8A150014
 REASONS = {0x8A150102: "ほかのインストールが進んでいます。終わってから、もう一度試してください。",
            0x8A15003A: "この PC では、winget の使用が禁止されています。",
            0x8A15010F: "この PC では、winget の使用が禁止されています。",
-           0x8A150014: "winget に見つかりません。"}
+           NOT_FOUND: "winget に見つかりません。"}
 UPDATING = threading.Lock()   # 入れ替えの間、持つ。途中でプロセスを終えないため
 
 
@@ -130,6 +130,9 @@ def _change(command: str, package: str, *extra: str) -> int:
     print(f"INFO: winget {command} {package}: 0x{code:08X}", " / ".join(lines[-4:]))
     if code == MODIFIED and "--force" not in extra:   # yt-dlp.exe -U などで、winget の外で入れ替わっている
         return _change(command, package, *extra, "--force")
+    if code == NOT_FOUND and command == "upgrade":
+        # ffmpeg は winget で入れても、upgrade では「入っていない」とされる。install を重ねると新しい版に入れ替わる
+        return _change("install", package, "--scope", "user")
     if code and code != NO_UPDATE:
         raise WingetError(REASONS.get(code) or f"{lines[-1] if lines else '途中で止まりました。'} (0x{code:08X})")
     return code

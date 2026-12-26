@@ -127,6 +127,15 @@ class WingetTest(Case):
         with self.assertRaisesRegex(self.g.WingetError, "ほかのインストール"):
             self.g.upgrade(path, "")
 
+    def test_upgrade_falls_back_to_install(self) -> None:
+        path = str(self.put("Gyan.FFmpeg", "ffmpeg"))
+        self.results = [(0x8A150014, ["No installed package"]), (0, []), *[(0x8A150014, ["No package"])] * 2]
+        self.g.upgrade(path, "")
+        self.assertEqual([c[:3] for c in self.calls], [(c, "--id", "Gyan.FFmpeg") for c in ("upgrade", "install")])
+        with self.assertRaisesRegex(self.g.WingetError, "winget に見つかりません"):
+            self.g.upgrade(path, "")
+        self.assertEqual(len(self.calls), 4, "何度も繰り返さない")
+
     def test_nothing_is_done_while_in_use(self) -> None:
         for act in (lambda: self.g.upgrade(str(self.put()), "busy"), lambda: self.g.install("deno", "", "busy")):
             with self.assertRaises(self.g.InUseError):
@@ -207,12 +216,19 @@ class RealWingetTest(Case):
         self.assertTrue(Path(self.g.find("ffmpeg")).with_name("ffprobe.exe").is_file())
         packages = sorted(p.name.split("_")[0] for p in self.g._roots()[0].iterdir())
         self.assertEqual(packages, ["DenoLand.Deno", "Gyan.FFmpeg.Essentials", PACKAGE], "ほかの ffmpeg を連れてこない")
-        for key in old:
+        for key in ("yt_dlp", "deno"):
             with self.assertRaises(self.g.NoUpdateError):
                 self.g.upgrade(self.g.find(key), self.g.find("yt_dlp"))
 
+        # ffmpeg は、winget の upgrade では「入っていない」とされる。古い版が残らないことも見る
+        self.g._change("install", "Gyan.FFmpeg.Essentials", "--scope", "user", "--version", "9.0.2", "--force")
+        self.assertEqual(self.version("ffmpeg"), "9.0.2")
+        self.g.upgrade(self.g.find("ffmpeg"), self.g.find("yt_dlp"))
+        self.assertEqual(self.version("ffmpeg"), self.g.latest("Gyan.FFmpeg.Essentials"))
+        self.assertEqual(len(list(self.g._roots()[0].rglob("ffmpeg.exe"))), 1)
+
         # 古い版を入れ直し、使用中は断ることと、-U で変わったものも更新できることを確かめる
-        self.g._winget("uninstall", "--id", PACKAGE, "--exact", "--disable-interactivity")
+        self.assertEqual(self.g._winget("uninstall", "--id", PACKAGE, "--exact", *self.g.QUIET)[0], 0)
         self.g._change("install", PACKAGE, "--scope", "user", "--version", "2026.12.06")
         path = self.g.find("yt_dlp")
         self.assertEqual(self.version("yt_dlp"), "2026.12.06")
@@ -222,6 +238,9 @@ class RealWingetTest(Case):
             self.g.upgrade(path, path)
         self.p.stop(proc, 5)
         self.p.communicate(proc)
+        end = time.monotonic() + 20   # 止めた直後は、Windows がまだ exe を放していないことがある
+        while self.g.in_use(path) and time.monotonic() < end:
+            time.sleep(0.2)
         with Path(path).open("ab") as f:
             f.write(b"changed")
         self.g.upgrade(path, path)

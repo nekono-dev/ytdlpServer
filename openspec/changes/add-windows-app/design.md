@@ -203,10 +203,11 @@ zip の `licenses/` に、組み込むソフトウェアごとのフォルダを
 | --- | --- | --- |
 | 見つからない | winget でインストール | `winget install` |
 | winget 以外で入れたものがある | winget版に変更 | `winget install` の後、今のファイルを消し、設定のパスを空にする |
-| winget で入れたもので、新しい版がある | 更新 | `winget upgrade` |
+| winget で入れたもので、新しい版がある | 更新 | `winget upgrade`（ffmpeg は `winget install` を重ねる） |
 
 - 使うのは `yt-dlp.yt-dlp`・`Gyan.FFmpeg.Essentials`・`DenoLand.Deno`。`yt-dlp.yt-dlp` は、版によって deno と別の ffmpeg（番号の無い開発版）を一緒に入れるので、`--skip-dependencies` で省き、1 つずつ入れる。手で入れた `Gyan.FFmpeg`・`yt-dlp.FFmpeg` も、winget のものとして扱う。
 - winget で入れたものは、PATH ではなく winget の置き場（`%LOCALAPPDATA%\Microsoft\WinGet\Packages`、`%ProgramFiles%\WinGet\Packages`）から直接探す。動いているプロセスには、変わった PATH が届かないため。置き場の中の exe かどうかで、winget のものかを見分ける。
+- `Gyan.FFmpeg.Essentials` と `Gyan.FFmpeg` は、winget で入れた直後でも `winget upgrade` が「入っていない」と答える（winget 1.11 で確認）。その答えのときは `winget install` を重ねる。新しい版に入れ替わり、古い版は残らない。
 - `yt-dlp.exe -U` は使わない。winget で入れたものを `-U` で入れ替えると、winget は「変更されている」として次の更新を断る。利用者が `-U` を使っていた場合だけ、`--force` を付けてやり直す（取得したファイルの検証は省かれない）。
 - 置き換えで消すのは、使っている exe（ffmpeg は、同じフォルダの `ffprobe.exe` も）だけ。先に画面で場所を示して確かめ、winget のものが使えると分かってから消す。導入に失敗したら、何も消さない。
 - 導入の前に、winget と各ソフトウェアの利用条件に同意することになると画面で示す。
