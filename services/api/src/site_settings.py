@@ -18,7 +18,8 @@ if TYPE_CHECKING:
 
 SETTINGS_DIR = Path(os.environ.get("SETTINGS_DIR", "/settings"))
 FILE_NAME = "sites.json"
-EMPTY = {"options": "", "savedir": "", "namefield": ""}
+# どのサイトにも使う規定値。空の項目はこの値になる (保存済みの空欄も含む)
+INITIAL = {"options": "--format bv*+ba/best", "savedir": "", "namefield": "%(title)s [%(id)s]"}
 HOST_PATTERN = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*")
 
 _lock = threading.Lock()
@@ -66,8 +67,13 @@ def parse_domains(raw: object) -> list[str]:
     return list(dict.fromkeys(result))
 
 
+def _filled(setting: dict) -> dict:
+    """空の項目を規定値で埋めた設定。"""
+    return {k: setting.get(k) or v for k, v in INITIAL.items()}
+
+
 def list_all(client: Redis | None) -> dict:
-    """既定の設定と、全サイト (プリセット → ログインで追加 → 設定で追加) の一覧。"""
+    """規定値、既定の設定と、全サイト (プリセット → ログインで追加 → 設定で追加) の一覧。"""
     saved = _load()
     entries = {e["name"]: e for e in cookies.profile_entries()}
     sites = []
@@ -81,13 +87,13 @@ def list_all(client: Redis | None) -> dict:
             "name": name,
             "label": entry.get("label", name),
             "domains": setting.get("domains") or entry.get("domains", []),
-            **{k: setting.get(k, "") for k in EMPTY},
+            **_filled(setting),
             "preset": entry.get("preset", False),
             "login": cookies.profile_state(client, name),
             "updated_at": updated_at,
             "start_url": entry.get("start_url"),
         })
-    return {"default": {**EMPTY, **saved["default"]}, "sites": sites}
+    return {"initial": INITIAL, "default": _filled(saved["default"]), "sites": sites}
 
 
 def save_default(setting: dict) -> None:

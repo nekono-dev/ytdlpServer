@@ -3,6 +3,9 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 
 type State = { requests: Record<string, unknown>[]; schedule: { url: string }[]; sites: Record<string, Record<string, unknown>>; default: Record<string, string> }
 
+// サイトの設定の規定値
+const FORMAT = "--format bv*+ba/best", NAME = "%(title)s [%(id)s]"
+
 const state = async (request: APIRequestContext): Promise<State> => (await request.get("/test/state")).json()
 const setState = (request: APIRequestContext, data: object) => request.post("/test/state", { data })
 const act = (page: Page, a: string, v?: string) => page.locator(`[data-a="${a}"]${v === undefined ? "" : `[data-v="${v}"]`}:visible`).last()
@@ -45,7 +48,7 @@ test.describe("送信", () => {
     await expect(page.locator("#url")).toHaveValue("")
     await expect(page.locator("#main .row").first()).toContainText("解析中")
     expect((await state(request)).requests).toEqual([
-      { url: "https://www.youtube.com/watch?v=a", options: "-f bv*+ba/best --merge-output-format mp4", savedir: "youtube", async: true }])
+      { url: "https://www.youtube.com/watch?v=a", options: "-f bv*+ba/best --merge-output-format mp4", savedir: "youtube", namefield: NAME, async: true }])
   })
 
   test("ドメインの一致だけで選び、長いドメインを優先する", async ({ page, request }) => {
@@ -129,7 +132,7 @@ test.describe("送信", () => {
     await act(page, "decide").click()
     await expect(page.locator("#line")).toContainText("保存先 misc")
     await expect(page.locator("#line")).not.toContainText("今回だけ変更")
-    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: "" })
+    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
   })
 
   test("断られたら理由を示し、入力を残す", async ({ page }) => {
@@ -469,7 +472,7 @@ test.describe("サイトの設定", () => {
     await page.locator("#f-savedir").fill("misc")
     await act(page, "save").click()
     await expect(page.locator("#notice")).toHaveText("保存しました。")
-    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: "" })
+    expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: NAME })
   })
 
   test("mp4 と音声だけは、片方を入れるともう片方が外れる", async ({ page }) => {
@@ -496,11 +499,39 @@ test.describe("サイトの設定", () => {
     await expect(options).toHaveValue(both + " --embed-thumbnail")
   })
 
+  test("規定値を最初から入れ、空にしても規定値で送る", async ({ page, request }) => {
+    await page.goto("/")
+    await edit(page, "bilibili")
+    const options = page.locator("#f-options"), audio = page.locator("#main [data-a=quick]").nth(1)
+    await expect(options).toHaveValue(FORMAT)
+    await expect(page.locator("#f-namefield")).toHaveValue(NAME)
+    // 規定の形式のまま音声だけにすると映像まで取得するため、形式は外れる
+    await audio.click()
+    await expect(options).toHaveValue("-x --audio-format m4a")
+    await act(page, "back").click()
+    await act(page, "edit", "").click()
+    await expect(options).toHaveValue(FORMAT)
+    await expect(page.locator("#f-namefield")).toHaveValue(NAME)
+    await act(page, "back").click()
+    await tab(page, "add")
+    await page.locator("#url").fill("https://www.bilibili.com/video/a")
+    await expect(page.locator("#line")).not.toContainText("追加のオプション")
+    await act(page, "once").click()
+    await options.fill("")
+    await page.locator("#f-namefield").fill("")
+    await expect(page.locator("#f-namefield")).toHaveAttribute("placeholder", `空なら ${NAME}`)
+    await act(page, "decide").click()
+    await act(page, "send").click()
+    await expect(page.locator("#notice")).toContainText("受け付けました")
+    expect((await state(request)).requests).toEqual([{ url: "https://www.bilibili.com/video/a", options: FORMAT, namefield: NAME, async: true }])
+  })
+
   test("空の欄に自動で付くオプションを薄く示し、保存はしない", async ({ page, request }) => {
     await page.goto("/")
     await edit(page, "niconico")
     const options = page.locator("#f-options")
-    await expect(options).toHaveAttribute("placeholder", /^自動で付くオプション:\n--no-playlist\n/)
+    await options.fill("")
+    await expect(options).toHaveAttribute("placeholder", /^自動で付くオプション:\n--format bv\*\+ba\/best\n--no-playlist\n/)
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 800 })
       expect(await options.evaluate((e) => e.scrollHeight <= e.clientHeight), `${width}px で欠けない`).toBe(true)

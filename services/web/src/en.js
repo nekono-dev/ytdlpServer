@@ -68,7 +68,7 @@ export default {
   "保存先のフォルダ": "Folder",
   "空なら保存先の直下": "Empty: the top folder",
   "ファイル名": "File name",
-  "空なら動画のタイトル": "Empty: the video title",
+  "空なら {0}": "Empty: {0}",
 
   "その他のサイト": "Other sites",
   "ニコニコ": "Niconico",

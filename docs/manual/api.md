@@ -125,7 +125,8 @@ curl -H "Content-Type: application/json" -X PUT "http://<IPアドレス>:5000/se
 - 名前は英数字・`-`・`_` で 64 文字まで。cookie のプロファイルと同じ名前なら、同じサイトとして 1 件にまとまる。
 - `/settings/default` には `domains` が無い。
 - 最初からあるサイトの DELETE は 400、設定が無いサイトの DELETE は 404 になる。cookie は消えない。
-- `GET /settings` は `default` と `sites` を返す。`sites` の 1 件は、上の項目のほかに、`name`・`label`（表示名）・`preset`（最初からあるか）・`login`（`valid` / `expired` / `missing`）・`updated_at`（cookie を保存した時刻）・`start_url`（ログインを始める URL。無ければ `null`）を含む。
+- 空の項目は、[規定値](webui.md#サイトごとに設定する)で埋めて返す。
+- `GET /settings` は `initial`（規定値）・`default`・`sites` を返す。`sites` の 1 件は、上の項目のほかに、`name`・`label`（表示名）・`preset`（最初からあるか）・`login`（`valid` / `expired` / `missing`）・`updated_at`（cookie を保存した時刻）・`start_url`（ログインを始める URL。無ければ `null`）を含む。
 
 ## ログインが必要な場合の応答（401）
 
