@@ -73,9 +73,10 @@ class Resolver:
 
     def owners(self, name: str, src: str) -> set[str]:
         """1 つのファイルに関わるソフトウェア。分からなければ空。"""
-        base = PurePosixPath(name.replace("\\", "/")).name.lower()
+        path = name.replace("\\", "/").lower()
+        base = PurePosixPath(path).name
         found = {c["id"] for c in self.table["components"]
-                 if any(fnmatch.fnmatch(base, p.lower()) for p in c["files"])}
+                 if any(fnmatch.fnmatch(n, p.lower()) for p in c["files"] for n in (base, path))}
         if base == ".tld_set_snapshot":
             found.add(PSL)
         if not src or src == "-":   # 名前空間パッケージなど、ファイルの無いもの
@@ -88,6 +89,11 @@ class Resolver:
         elif key.startswith((self.work_dir, self.python)) and "site-packages" not in key:
             found.add("python")   # 作業フォルダのものは、標準の部品をまとめた base_library.zip
         return found
+
+    def refused(self, name: str) -> bool:
+        """組み込まないと決めたものか。"""
+        path = name.replace("\\", "/").lower()
+        return any(fnmatch.fnmatch(path, p.lower()) for p in self.table["refused"]["files"])
 
     # ---- ライセンス文 -----------------------------------------------------
     def component(self, cid: str, snapshot: str = "") -> Component:
@@ -149,10 +155,14 @@ def check_versions(table: dict) -> list[str]:
     import pyexpat
     import sqlite3
     import ssl
+    import tkinter
+    import unicodedata
     import zlib
     from decimal import __libmpdec_version__ as mpdec
 
-    actual = {"openssl": ssl.OPENSSL_VERSION.split()[1], "sqlite": sqlite3.sqlite_version,
+    tcl = tkinter.Tcl().eval("info patchlevel")   # Tk は、Tcl と同じ版がそろえて出る
+    actual = {"tcl": tcl, "tk": tcl, "unicode-data": unicodedata.unidata_version,
+              "openssl": ssl.OPENSSL_VERSION.split()[1], "sqlite": sqlite3.sqlite_version,
               "zlib": zlib.ZLIB_RUNTIME_VERSION, "libmpdec": mpdec,
               "expat": pyexpat.EXPAT_VERSION.removeprefix("expat_")}
     python = sys.version.split()[0]
@@ -190,6 +200,8 @@ def collect(inventory: dict, dist_files: list[str], resolver: Resolver) -> list[
     snapshot = ""
     for name, src in [*inventory["inside"], *inventory["files"]]:
         owners = resolver.owners(name, src)
+        if resolver.refused(name):
+            errors.append(f"組み込まないと決めたものです: {name}")
         if not owners:
             errors.append(f"どのソフトウェアのものか分かりません: {name} ({src})")
         if PSL in owners:
@@ -221,6 +233,8 @@ def write(components: list[Component], out: Path) -> None:
                       "`_internal/pystray/` にソースのまま入っていて、差し替えられます。",
                       "This application uses pystray, which is covered by the GNU LGPL v3. "
                       "Its source is in `_internal/pystray/` and can be replaced."]
+    if any(c.id == "pillow" for c in components):   # libjpeg-turbo のライセンスが、この文を求める
+        lines[4:4] = ["This software is based in part on the work of the Independent JPEG Group."]
     for c in components:
         folder = out / "licenses" / c.id
         folder.mkdir(parents=True)

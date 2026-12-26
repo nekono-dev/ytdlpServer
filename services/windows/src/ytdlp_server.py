@@ -1,6 +1,7 @@
 """Windows 版の起動。通知領域に常駐し、設定が正しければサーバを始める。
 
 --quit・--restart は、動いているアプリを終わらせる・起動し直す (自動テストや、入れ替えの手順に使う)。
+--settings は、設定画面だけを開く。画面の部品 (Tk) を通知領域のものと混ぜないよう、別のプロセスにする。
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ from tray import Tray
 from winjob import child_environment
 
 RESTARTED = "--restarted"
+SETTINGS = "--settings"
+ACCEPTED = "missing-accepted"   # 無いまま使うと利用者が決めたもの
 RESTART_WAIT = 40   # 前のプロセスが、ダウンロードなどを止めて終わるまで
 FROZEN = getattr(sys, "frozen", False)
 COMMAND = [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
@@ -51,13 +54,48 @@ def open_target(target: str) -> None:
         print("ERROR: could not open:", target, e)
 
 
-def edit(path: Path) -> None:
-    """メモ帳で開く。.toml を開くアプリは、決まっていないことが多い。"""
-    print("INFO: edit:", path)
+def open_settings(port_problem: str = "") -> None:
+    """設定画面を開く。port_problem は、ポート番号の欄に示す理由。"""
+    print("INFO: open settings", port_problem)
     if os.environ.get("YTDLP_NO_OPEN"):
         return
-    notepad = Path(os.environ["SystemRoot"]) / "System32" / "notepad.exe"
-    subprocess.Popen([str(notepad), str(path)], env=child_environment())  # noqa: S603
+    subprocess.Popen([*COMMAND, SETTINGS, port_problem], env=child_environment())  # noqa: S603
+
+
+def settings_instance(data: Path) -> SingleInstance:
+    return SingleInstance(data / "settings-window")
+
+
+def read_accepted(data: Path) -> set[str]:
+    try:
+        return set((data / ACCEPTED).read_text(encoding="utf-8").split())
+    except OSError:
+        return set()
+
+
+def write_accepted(data: Path, names: set[str]) -> None:
+    (data / ACCEPTED).write_text("\n".join(sorted(names)), encoding="utf-8")
+
+
+def run_settings(data: Path, port_problem: str) -> None:
+    """設定画面を出し、閉じるまで戻らない。"""
+    import settings_window  # noqa: PLC0415 (常駐する側では、画面の部品を読み込まない)
+    instance = settings_instance(data)
+    if not instance.acquire():
+        settings_window.show_existing()
+        return
+
+    def wait_quit() -> None:   # アプリを終わらせたら閉じる。開いたままだと、exe を入れ替えられない
+        instance.wait_signal()
+        os._exit(0)
+
+    def saved(missing: set[str]) -> None:
+        write_accepted(data, missing)
+        if not SingleInstance(data).send("restart"):
+            subprocess.Popen(COMMAND, env=child_environment())  # noqa: S603
+    threading.Thread(target=wait_quit, daemon=True).start()
+    settings_window.run(app_dir() / app_config.FILE_NAME, saved=saved, open_link=open_target,
+                        port_problem=port_problem)
 
 
 def lan_url(port: int) -> str:
@@ -99,16 +137,16 @@ class App:
                 try:
                     config = app_config.load(self.config_file)
                 except app_config.ConfigError as e:
-                    if not created:
-                        raise
-                    edit(self.config_file)
-                    self._failed("設定が必要です", f"{e}\n済んだら、このアイコンのメニューから「再起動」を選んでください。")
+                    self._failed("設定が必要です" if created else "設定に誤りがあります", str(e))
+                    open_settings()
                     return
                 from server import Server  # noqa: PLC0415 (設定を確かめるまで、共用のモジュールを読み込まない)
                 server = Server(config, self.data, port_wait=10 if self.restarted else 0)
                 server.start()
-            except app_config.ConfigError as e:
+            except app_config.ConfigError as e:   # ポートが使用中か、フォルダに書き込めない
                 self._failed("設定に誤りがあります", str(e))
+                if str(e).startswith("port: "):
+                    open_settings(str(e).removeprefix("port: "))
                 return
             except Exception as e:  # noqa: BLE001
                 traceback.print_exc()
@@ -120,17 +158,26 @@ class App:
 
     def _started(self) -> None:
         url = lan_url(self.config.port)
-        self.tray.show(url)
+        self._show_running(url)
         first = False
         if self.autostart:
             try:
                 first = self.autostart.prepare()
             except OSError as e:
                 print("WARNING: could not register autostart:", e)
-            self.tray.show(url)
+            self._show_running(url)
         if first:
             self.tray.notify(f"動き始めました。スマートフォンでは {url} を開いてください。"
                              "次からは、サインインすると自動で動きます。")
+        missing, accepted = set(self.config.missing), read_accepted(self.data)
+        if missing - accepted:
+            open_settings()
+        if accepted - missing:   # 用意されたものがまた無くなったら、改めて知らせる
+            write_accepted(self.data, accepted & missing)
+
+    def _show_running(self, url: str) -> None:
+        missing = "、".join(self.config.missing)
+        self.tray.show(f"{url} ({missing} が見つかりません)" if missing else url, error=bool(missing))
 
     def _failed(self, title: str, reason: str) -> None:
         print(f"ERROR: {title}:", reason.replace("\n", " / "))
@@ -153,6 +200,8 @@ class App:
                     self.server.stop()
             except Exception:  # noqa: BLE001 (止めきれなくても、プロセスの終了で一緒に止まる)
                 traceback.print_exc()
+            if not restart:
+                settings_instance(self.data).send("quit")
             if restart:   # 新しいプロセスは、このプロセスが終わるのを待ってから始まる
                 subprocess.Popen([*COMMAND, RESTARTED], env=child_environment())  # noqa: S603
         self.tray.stop()
@@ -196,13 +245,9 @@ class App:
         if self.config:
             open_target(f"http://127.0.0.1:{self.config.port}/")
 
-    def open_config(self) -> None:
-        try:
-            app_config.create_template(self.config_file)
-        except app_config.ConfigError as e:
-            self.tray.notify(str(e))
-            return
-        edit(self.config_file)
+    @staticmethod
+    def open_settings() -> None:
+        open_settings()
 
     def open_downloads(self) -> None:
         if self.config:
@@ -213,11 +258,11 @@ class App:
 
 
 def open_running(data: Path) -> None:
-    """2 つ目の起動。動いているアプリの画面を開く。設定の誤りで止まっているなら、設定ファイルを開く。"""
+    """2 つ目の起動。動いているアプリの画面を開く。設定の誤りで止まっているなら、設定画面を開く。"""
     try:
         port = int((data / PORT_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        edit(app_dir() / app_config.FILE_NAME)
+        open_settings()
     else:
         open_target(f"http://127.0.0.1:{port}/")
 
@@ -232,6 +277,9 @@ def main(args: list[str]) -> int:
     restarted = RESTARTED in args
     log = LogFile(data / "logs")
     sys.stdout = sys.stderr = log
+    if SETTINGS in args:
+        run_settings(data, "".join(args[args.index(SETTINGS) + 1:]))
+        return 0
     if not instance.acquire(RESTART_WAIT if restarted else 0):
         open_running(data)
         return 0

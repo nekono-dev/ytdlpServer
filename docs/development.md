@@ -52,7 +52,8 @@
 | `windows/src/gateway.py`       | Windows 版の入口。画面・API・ログインを 1 つのポートで受け、LAN の外と別のサイトからの操作を断る |
 | `windows/src/ytdlp_server.py`  | Windows 版の起動、通知領域からの操作、終了と再起動 |
 | `windows/src/server.py`        | 入口・API・ダウンロードの実行をまとめて始める    |
-| `windows/src/app_config.py`    | `config.toml` の読み込みと検査、ひな形           |
+| `windows/src/app_config.py`    | `config.toml` の読み書きと検査、ひな形           |
+| `windows/src/settings_window.py` | 設定画面。`--settings` で、別のプロセスとして動く |
 | `windows/src/tray.py`・`autostart.py` | 通知領域のアイコン、サインイン時の起動    |
 | `windows/src/single_instance.py`・`log_file.py` | 二重起動の防止、ログファイル    |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
@@ -172,6 +173,7 @@ zip には、組み込んだソフトウェアごとの著作権表示とライ�
 
 | 失敗の内容 | 直し方 |
 | --- | --- |
+| 「組み込まないと決めたもの」が入った | exe の作成の指定（`*.spec` の `excludes`）で除く。理由は `bundled.json` の `refused` にある |
 | ライセンス文が無い | 配布元の本文を `services/windows/licenses/` に置き、`bundled.json` の `python_packages` の `extra_texts` に書く |
 | どのソフトウェアのものか分からない | 持ち主を調べ、`bundled.json` の `components` に、名前・版・入手先・本文・ファイル名を加える |
 | 版が違う | Python の版を変えたときに起きる。その版の `PCbuild/get_externals.bat` を見て、`bundled.json` の版と本文を合わせる |

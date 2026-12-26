@@ -1,6 +1,7 @@
-"""設定ファイル (config.toml) の読み込みと検査、ひな形の作成。"""
+"""設定ファイル (config.toml) の読み込みと検査、書き込み、ひな形の作成。"""
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
@@ -8,7 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
 FILE_NAME = "config.toml"
-TEMPLATE = r"""# ytdlp Server の設定。書き換えたら保存し、通知領域のアイコンのメニューから「再起動」を選ぶ。
+TEMPLATE = r"""# ytdlp Server の設定。通知領域のアイコンのメニューの「設定」で変えられる。
+# 直接書き換えたら保存し、同じメニューから「再起動」を選ぶ。
 # パスは、一重引用符 ' で囲んで、C:\ などから始まる形で書く。先頭が # の行は説明で、読まれない。
 
 # yt-dlp.exe、ffmpeg.exe、deno.exe の場所。例: 'C:\Tools\yt-dlp.exe'
@@ -37,8 +39,7 @@ allowed_hosts = []
 """
 HOST = re.compile(r"[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*\.?", re.IGNORECASE)
 DOWNLOAD_NAME = "download"   # 保存先の指定が無いときに、アプリのフォルダに作る
-YTDLP_MISSING = ("yt-dlp.exe が見つかりません。ytdlp-server.exe と同じフォルダに置くか、"
-                 f"{FILE_NAME} の yt_dlp に場所を書いてください。")
+YTDLP_MISSING = "yt-dlp.exe が見つかりません。設定画面で場所を選んでください。"
 QUOTES = "パスは、一重引用符 ' で囲んで書いてください。"
 
 
@@ -57,10 +58,15 @@ class Config:
     max_downloads: int = 1
     retry_count: int = 5
     allowed_hosts: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()   # 見つからなかった ffmpeg・deno のファイル名
 
 
 NUMBERS = {"port": (1, 65535), "max_downloads": (1, 10), "retry_count": (1, 100)}
 PATHS = ("yt_dlp", "download_dir", "ffmpeg", "deno", "browser")
+# 設定ファイルに書いていないときの値
+DEFAULTS = {"yt_dlp": "", "ffmpeg": "", "deno": "", "download_dir": "", "browser": "",
+            "port": 8080, "max_downloads": 1, "retry_count": 5, "allowed_hosts": []}
+TOOLS = {"yt_dlp": "yt-dlp", "ffmpeg": "ffmpeg", "deno": "deno"}   # 利用者が用意するもの
 
 
 def create_template(path: Path) -> bool:
@@ -74,6 +80,11 @@ def create_template(path: Path) -> bool:
         msg = f"{path} を作れません: {e.strerror}。アプリを、書き込めるフォルダに置いてください。"
         raise ConfigError(msg) from e
     return True
+
+
+def find_tools(values: dict, app: Path) -> dict[str, str]:
+    """使う exe の場所。書いてあればそれを、空なら探したものを返す。無ければ空文字。"""
+    return {key: values.get(key) or find_tool(name, app) for key, name in TOOLS.items()}
 
 
 def find_tool(name: str, app: Path) -> str:
@@ -130,8 +141,66 @@ def _problem(name: str, value: object) -> str:
         return "" if ok else f"{low} から {high} までの数で書いてください。"
     if name == "allowed_hosts":
         ok = isinstance(value, list) and all(isinstance(h, str) and HOST.fullmatch(h) for h in value)
-        return "" if ok else "['media.example.com'] のように、名前だけを書いてください。"
+        return "" if ok else "media.example.com のように、名前だけを書いてください。"
     return "知らない項目です。書き間違いがないか確かめてください。"
+
+
+def problems(values: dict) -> dict[str, str]:
+    """項目ごとの、誤りの理由。"""
+    return {name: reason for name, value in values.items() if (reason := _problem(name, value))}
+
+
+def read_for_edit(path: Path) -> dict:
+    """設定画面に出す値。読めないファイルや知らない項目は無視し、既定の値で補う。"""
+    try:
+        found = _read(path)
+    except ConfigError as e:
+        print("WARNING: could not read the settings:", e)
+        found = {}
+    return {name: found.get(name, default) for name, default in DEFAULTS.items()}
+
+
+def _literal(value: object) -> str:
+    if isinstance(value, str):
+        # 一重引用符の中では \ をそのまま書ける。' を含むときだけ、二重引用符で書く
+        return json.dumps(value, ensure_ascii=False) if "'" in value else f"'{value}'"
+    if isinstance(value, list):
+        return f"[{', '.join(map(_literal, value))}]"
+    return str(value)
+
+
+def _fill(text: str, values: dict) -> str:
+    """変わった項目の行だけを書き換える。説明の行や、変わらない行は残す。"""
+    now = {**DEFAULTS, **tomllib.loads(text)}
+    for name, value in values.items():
+        if now[name] == value:
+            continue
+        line = f"{name} = {_literal(value)}"
+        text, count = re.subn(rf"(?m)^[ \t]*{name}[ \t]*=.*$", lambda _, new=line: new, text, count=1)
+        if not count:
+            text = f"{text.rstrip()}\n\n{line}\n"
+    if {**DEFAULTS, **tomllib.loads(text)} != values:
+        msg = "could not edit in place"
+        raise ValueError(msg)
+    return text
+
+
+def save(path: Path, values: dict) -> None:
+    """設定画面の値を書く。元のファイルを書き換えられないときは、写しを残して作り直す。"""
+    try:
+        old = path.read_bytes() if path.exists() else TEMPLATE.encode()
+        try:
+            text = _fill(old.decode("utf-8-sig").replace("\r\n", "\n"), values)
+        except ValueError:   # 書き方の誤り、知らない項目、複数の行にまたがる値など
+            path.with_name(f"{path.name}.bak").write_bytes(old)
+            text = _fill(TEMPLATE, values)
+        # 途中で止まっても壊れないよう、別の名前で書いてから置き換える
+        new = path.with_name(f"{path.name}.new")
+        new.write_text(text, encoding="utf-8", newline="\r\n")
+        new.replace(path)
+    except OSError as e:
+        msg = f"{path} に書き込めません: {e.strerror}"
+        raise ConfigError(msg) from e
 
 
 def load(path: Path) -> Config:
@@ -141,26 +210,24 @@ def load(path: Path) -> Config:
     """
     app = path.parent
     values = {"yt_dlp": "", "download_dir": "", **_read(path)}
-    problems = [f"{name}: {reason}" for name, value in values.items() if (reason := _problem(name, value))]
-    if values["yt_dlp"] == "":
-        values["yt_dlp"] = find_tool("yt-dlp", app)
-        if not values["yt_dlp"]:
-            problems.append(f"yt_dlp: {YTDLP_MISSING}")
+    errors = [f"{name}: {reason}" for name, reason in problems(values).items()]
+    tools = find_tools(values, app)
+    if not tools["yt_dlp"]:
+        errors.append(f"yt_dlp: {YTDLP_MISSING}")
     if values["download_dir"] == "":
         folder = app / DOWNLOAD_NAME
         values["download_dir"] = str(folder)
         try:
             folder.mkdir(exist_ok=True)
         except OSError as e:
-            problems.append(f"download_dir: {folder} を作れません: {e.strerror}")
-    if problems:
-        raise ConfigError("\n".join(problems))
-    for name in ("ffmpeg", "deno"):
-        values[name] = values.get(name) or find_tool(name, app)
-        if not values[name]:
-            print(f"WARNING: {name} was not found")
+            errors.append(f"download_dir: {folder} を作れません: {e.strerror}")
+    if errors:
+        raise ConfigError("\n".join(errors))
+    missing = tuple(f"{TOOLS[key]}.exe" for key, found in tools.items() if not found)
+    for name in missing:
+        print(f"WARNING: {name} was not found")
     values["allowed_hosts"] = tuple(values.get("allowed_hosts", ()))
-    return Config(**values)
+    return Config(**{**values, **tools}, missing=missing)
 
 
 def environment(config: Config, data: Path) -> dict[str, str]:

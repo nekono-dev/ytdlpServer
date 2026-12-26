@@ -7,11 +7,20 @@
     {"id": "sqlite", "name": "SQLite", "version": "3.49.1", "license": "Public domain", "source": "https://www.sqlite.org/", "texts": ["sqlite.txt"], "files": ["sqlite3.dll"]},
     {"id": "bzip2", "name": "bzip2", "version": "1.0.8", "license": "bzip2-1.0.6", "source": "https://sourceware.org/bzip2/", "texts": ["bzip2.txt"], "files": ["_bz2.pyd"]},
     {"id": "xz", "name": "XZ Utils (liblzma)", "version": "5.2.5", "license": "Public domain", "source": "https://github.com/tukaani-project/xz/tree/v5.2.5", "texts": ["xz.txt"], "files": ["_lzma.pyd"]},
-    {"id": "zlib", "name": "zlib", "version": "1.3.1", "license": "Zlib", "source": "https://github.com/madler/zlib/tree/v1.3.1", "texts": ["zlib.txt"], "files": ["python312.dll"]},
+    {"id": "zlib", "name": "zlib", "version": "1.3.1", "license": "Zlib", "source": "https://github.com/madler/zlib/tree/v1.3.1", "texts": ["zlib.txt"], "files": ["python312.dll", "zlib1.dll"]},
+    {"id": "hacl-star", "name": "HACL*", "version": "bb3d0dc8d9d1", "license": "MIT", "source": "https://github.com/hacl-star/hacl-star/tree/bb3d0dc8d9d15a5cd51094d5b69e70aa09005ff0", "texts": ["hacl-star.txt"], "files": ["python312.dll"]},
+    {"id": "blake2", "name": "BLAKE2 (libb2)", "version": "0.98.1", "license": "CC0-1.0", "source": "https://github.com/BLAKE2/libb2/tree/v0.98.1", "texts": ["blake2.txt"], "files": ["python312.dll"]},
+    {"id": "unicode-data", "name": "Unicode Character Database", "version": "15.0.0", "license": "Unicode-3.0", "source": "https://www.unicode.org/Public/15.0.0/", "texts": ["unicode.txt"], "files": ["unicodedata.pyd"]},
+    {"id": "tcl", "name": "Tcl", "version": "8.6.15", "license": "TCL; LibTomMath: Unlicense", "source": "https://github.com/tcltk/tcl/tree/core-8-6-15", "texts": ["tcl.txt", "libtommath.txt"], "files": ["tcl86t.dll", "_tcl_data/*", "tcl8/*"]},
+    {"id": "tk", "name": "Tk", "version": "8.6.15", "license": "TCL", "source": "https://github.com/tcltk/tk/tree/core-8-6-15", "texts": ["tk.txt"], "files": ["tk86t.dll", "_tk_data/*"]},
     {"id": "expat", "name": "Expat", "version": "2.7.1", "license": "MIT", "source": "https://github.com/libexpat/libexpat/tree/R_2_7_1", "texts": ["expat.txt"], "files": ["pyexpat.pyd"]},
     {"id": "libmpdec", "name": "libmpdec", "version": "2.5.1", "license": "BSD-2-Clause", "source": "https://www.bytereef.org/mpdecimal/", "texts": ["libmpdec.txt"], "files": ["_decimal.pyd"]},
     {"id": "microsoft-runtime", "name": "Microsoft Visual C++ Runtime", "version": "", "license": "Microsoft Distributable Code", "source": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files", "texts": ["microsoft-runtime.txt"], "files": ["vcruntime140*.dll", "msvcp140*.dll"], "always": true}
   ],
+  "refused": {
+    "comment": "使わないうえ、配布元のライセンス文に、中に含まれるもの(libaom、raqm など)の表示が足りないもの。組み込まれたら失敗にする。",
+    "files": ["PIL/_avif*", "PIL/_imagingft*", "PIL/_imagingcms*", "PIL/_imagingtk*", "ctypes.macholib*"]
+  },
   "python_packages": {
     "pyinstaller": {"license": "GPL-2.0-or-later WITH Bootloader-exception; run-time hooks: Apache-2.0"},
     "requests-file": {"extra_texts": ["apache-2.0.txt"]},

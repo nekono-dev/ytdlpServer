@@ -161,7 +161,7 @@ export default {
   "保存先に「.」と「..」は使えません。": "The folder cannot be “.” or “..”.",
   "別のログイン操作が実行中です": "Another login is in progress",
   "ブラウザを起動できませんでした": "Could not start the browser",
-  "ブラウザが見つかりません。Chrome か Edge を入れるか、設定ファイルの browser に場所を書いてください。": "No browser was found. Install Chrome or Edge, or set its path as browser in the settings file.",
+  "ブラウザが見つかりません。Chrome か Edge を入れるか、設定画面の「詳細設定」で場所を選んでください。": "No browser was found. Install Chrome or Edge, or choose its path on the advanced tab of the settings window on the PC.",
   "ログイン操作が実行中ではありません": "No login is in progress",
   "対象サイトの cookie がありません。ログインが完了してから保存してください": "There are no cookies for this site. Finish logging in, then save",
   "cookie を保存できませんでした": "Could not save the cookies",

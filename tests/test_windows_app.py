@@ -161,14 +161,15 @@ class AppTest(unittest.TestCase):
         """設定ファイルと保存先は exe のフォルダに作る。配布するフォルダを汚さないよう、写しで確かめる。"""
         folder = self.data / "写し"
         shutil.copytree(Path(EXE).parent, folder)
-        shutil.copy(FAKE, folder / "yt-dlp.exe")
+        for name in ("yt-dlp.exe", "ffmpeg.exe", "deno.exe"):
+            shutil.copy(FAKE, folder / name)
         del self.env["YTDLP_APP_DIR"]
         self.port = 8080
         app = self.launch(exe=str(folder / Path(EXE).name))
         self.until(self.ready, "起動しない")
         self.assertTrue((folder / "config.toml").is_file())
         self.assertFalse((self.data / "config.toml").exists())
-        self.assertNotIn("INFO: edit:", self.log(), "そのまま動くなら、設定ファイルを開かない")
+        self.assertNotIn("INFO: open settings", self.log(), "そのまま動くなら、設定画面を開かない")
         self.call("/download", {"url": "https://x/1", "async": True})
         self.until(lambda: self.statuses() == ["completed"], "保存されない")
         self.assertEqual(len(list((folder / "download").glob("*"))), 1)
@@ -179,7 +180,7 @@ class AppTest(unittest.TestCase):
         app = self.launch()
         self.until(lambda: "設定が必要です" in self.log(), "ひな形を作らない")
         self.assertIn("yt_dlp = ''", (self.data / "config.toml").read_text(encoding="utf-8"))
-        self.assertIn("INFO: edit:", self.log())
+        self.until(lambda: "INFO: open settings" in self.log(), "設定画面を開かない")
         self.assertIsNone(app.poll(), "誤りがあっても常駐し、メニューを使える")
 
         self.config(yt_dlp=r"C:\none\yt-dlp.exe")
@@ -195,6 +196,32 @@ class AppTest(unittest.TestCase):
             self.until(lambda: f"port: {self.port} 番は" in self.log(), "ポートの理由が出ない")
         self.send("restart")
         self.until(self.ready, "直しても始まらない")
+
+    def test_missing_tools_are_asked_until_accepted(self) -> None:
+        self.config()
+        self.launch()
+        self.until(lambda: self.log().count("INFO: open settings") == 1, "ffmpeg・deno が無いのに、設定画面を開かない")
+        self.assertTrue(self.ready(), "無くても、サーバは動く")
+        (self.data / "missing-accepted").write_text("deno.exe\nffmpeg.exe\n", encoding="utf-8")
+        self.send("restart")
+        self.until(lambda: self.log().count("INFO: started.") == 2, "起動し直さない")
+        self.until((self.data / "port").exists, "動き始めない")
+        time.sleep(1)
+        self.assertEqual(self.log().count("INFO: open settings"), 1, "無いまま使うと決めたのに、また開く")
+
+    def test_settings_window_opens_once_and_closes_with_the_app(self) -> None:
+        self.config()
+        self.launch()
+        self.until(self.ready, "起動しない")
+        window = self.launch("--settings", "")
+        find = ctypes.WinDLL("user32").FindWindowW
+        find.argtypes, find.restype = (ctypes.c_wchar_p, ctypes.c_wchar_p), ctypes.c_void_p
+        self.until(lambda: find(None, "ytdlp Server の設定"), "設定画面が出ない")
+        self.assertEqual(self.launch("--settings", "").wait(30), 0, "2 つ目は開かない")
+        self.assertIsNone(window.poll())
+        self.assertEqual(self.send("quit"), 0)
+        self.assertEqual(window.wait(30), 0, "アプリを終えても残っている")
+        self.assertNotIn("Traceback", self.log())
 
     def test_sign_out_is_not_blocked(self) -> None:
         self.config()

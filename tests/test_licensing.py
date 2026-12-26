@@ -53,6 +53,25 @@ class LicensingTest(unittest.TestCase):
         with self.assertRaisesRegex(licensing.LicenseError, "mystery.dll"):
             self.collect(files=[["mystery.dll", "/somewhere/else/mystery.dll"]])
 
+    def test_parts_with_incomplete_notices_are_refused(self) -> None:
+        for name in ("PIL\\_avif.cp312-win_amd64.pyd", "PIL/_imagingft.cp312-win_amd64.pyd", "ctypes.macholib.dyld"):
+            with self.subTest(name=name), self.assertRaisesRegex(licensing.LicenseError, "組み込まないと決めた"):
+                self.collect(files=[[name, "-"]])
+
+    def test_parts_inside_python_and_tk(self) -> None:
+        base = Path(sys.base_prefix)
+        found = self.collect(files=[
+            ["python312.dll", str(base / "python312.dll")], ["unicodedata.pyd", str(base / "DLLs/unicodedata.pyd")],
+            ["tcl86t.dll", str(base / "DLLs/tcl86t.dll")], ["_tcl_data/init.tcl", str(base / "tcl/tcl8.6/init.tcl")],
+            ["_tk_data/tk.tcl", str(base / "tcl/tk8.6/tk.tcl")]])
+        self.assertLessEqual({"zlib", "hacl-star", "blake2", "unicode-data", "tcl", "tk"}, set(found))
+
+    def test_jpeg_group_is_credited(self) -> None:
+        out = Path(tempfile.mkdtemp())
+        licensing.write([licensing.Component("pillow", "pillow", "1", "MIT-CMU", "s", {"LICENSE": BODY})], out)
+        self.assertIn("based in part on the work of the Independent JPEG Group",
+                      (out / licensing.NOTICES).read_text(encoding="utf-8"))
+
     def test_file_missing_from_inventory_fails(self) -> None:
         with self.assertRaisesRegex(licensing.LicenseError, "extra.dll"):
             self.collect(dist=["extra.dll"])

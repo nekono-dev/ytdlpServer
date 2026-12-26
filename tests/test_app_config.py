@@ -107,6 +107,39 @@ class ConfigTest(Case):
             self.file.write_text(self.base, encoding="utf-8")
             self.assertEqual(self.c.load(self.file).yt_dlp, str(self.exe), "書いてあれば、それだけを使う")
 
+    def test_missing_tools_are_listed(self) -> None:
+        self.assertEqual(self.load().missing, ("ffmpeg.exe", "deno.exe"))
+        self.tool(self.tmp, "deno")
+        self.assertEqual(self.load().missing, ("ffmpeg.exe",))
+
+    def saved(self, text: str, **changes: object) -> str:
+        self.file.write_bytes(text.encode())
+        values = {**self.c.read_for_edit(self.file), **changes}
+        self.c.save(self.file, values)
+        self.assertEqual(self.c.read_for_edit(self.file), values)
+        return self.file.read_bytes().decode().replace("\r\n", "\n")
+
+    def test_save_keeps_what_the_user_wrote(self) -> None:
+        text = "# 自分のメモ\nport = 8080 # 既定\nretry_count = 3   # 少なめ\n"
+        self.assertEqual(self.saved(text, port=8081, allowed_hosts=["a.example", "b"]),
+                         "# 自分のメモ\nport = 8081\nretry_count = 3   # 少なめ\n\nallowed_hosts = ['a.example', 'b']\n")
+        self.assertFalse((self.tmp / "config.toml.bak").exists())
+        for path in (r"C:\Tools\new\yt-dlp.exe", r"\\nas\共有\動画", r"C:\it's\a.exe"):
+            self.saved(self.c.TEMPLATE, yt_dlp=path)
+
+    def test_save_rebuilds_files_it_cannot_edit(self) -> None:
+        for text in ("port = \n", "dowload = 1\n", "allowed_hosts = [\n  'a',\n]\nport = 1\n"):
+            with self.subTest(text=text):
+                self.assertIn("# 画面を開くとき", self.saved(text, port=9000, allowed_hosts=[]))
+                self.assertEqual((self.tmp / "config.toml.bak").read_text(), text)
+
+    def test_save_creates_the_file_and_explains_failure(self) -> None:
+        values = {**self.c.DEFAULTS, "port": 81}
+        self.c.save(self.file, values)
+        self.assertEqual(self.c.read_for_edit(self.file), values)
+        with self.assertRaisesRegex(self.c.ConfigError, "書き込めません"):
+            self.c.save(self.tmp / "無い" / "config.toml", values)
+
     def test_unwritable_app_folder_is_explained(self) -> None:
         with self.assertRaisesRegex(self.c.ConfigError, "書き込めるフォルダ"):
             self.c.create_template(self.tmp / "無い" / "config.toml")

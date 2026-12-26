@@ -93,6 +93,14 @@ jobs:
       - run: python -m unittest discover -s tests
         env:
           FAKE_YTDLP: ${{ github.workspace }}\build\fake\fake-ytdlp.exe
+          SCREENSHOTS: ${{ github.workspace }}\build\screenshots
+      - name: 設定画面の写しを残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-window-${{ github.run_number }}
+          path: build/screenshots
+          if-no-files-found: error
+          retention-days: 14
 
   windows:
     runs-on: windows-2025

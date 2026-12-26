@@ -37,7 +37,7 @@ class Tray:
 
         self.icon = pystray.Icon("ytdlpServer", self.images[False], f"{NAME} (起動しています)", pystray.Menu(
             item("画面を開く", call(app.open_page), default=True, enabled=lambda _: app.running),
-            item("設定ファイルを開く", call(app.open_config)),
+            item("設定", call(app.open_settings)),
             item("保存先を開く", call(app.open_downloads), enabled=lambda _: app.running),
             item("ログを開く", call(app.open_log)),
             pystray.Menu.SEPARATOR,

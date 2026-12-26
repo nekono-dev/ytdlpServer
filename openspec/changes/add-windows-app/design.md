@@ -115,7 +115,9 @@ allowed_hosts = []                  # 追加で許す PC の呼び名
 ```
 
 - パスは、`\` をそのまま書ける一重引用符で示す。BOM（ファイルの先頭に付く印）付きの UTF-8 も読む。パスは絶対パスに限る。
-- 初回は、ひな形のままで動くなら、設定ファイルを開かずに始める。yt-dlp が見つからないときだけ開く。
+- 設定画面は Tkinter で作る。Windows 標準の部品とファイル選択画面が使え、別の部品を足さずに済む。通知領域の部品と混ざらないよう、同じ exe を `--settings` で別のプロセスとして起動する。保存したら、動いているアプリへ再起動の合図を送る。
+- 設定画面は、yt-dlp・ffmpeg・deno のどれかが見つからないときと、設定に誤りがあるときに、起動時に開く。無いまま使うと決めたものはデータのフォルダに覚え、それだけなら開かない。
+- 保存では、変わった項目の行だけを書き換える。書き方の誤りなどで書き換えられないときは、元のファイルを `config.toml.bak` に残して、ひな形から作り直す。
 - exe のフォルダを丸ごと消すと、設定と既定の保存先の動画も消える。更新の手順では、アプリのものだけを消すように書く。
 - 設定を環境変数に変えてから、今のモジュールを読み込む。設定の反映は、プロセスを起動し直して行う。
 - ファイルの置き換えは、Windows では相手が開いていると失敗するため、短い間だけ繰り返す。
@@ -157,18 +159,21 @@ zip の `licenses/` に、組み込むソフトウェアごとのフォルダを
 | 対象 | 含まれるもの | ライセンス文の出どころ |
 | --- | --- | --- |
 | Python 本体 | `python312.dll`、標準の部品（`.py`・`.pyd`） | Python の `LICENSE.txt`（PSF。Windows 版の追加条件を含む） |
-| Python に付く DLL と組み込みの部品 | OpenSSL、libffi、SQLite、bzip2、liblzma（XZ）、zlib、expat、libmpdec | `LICENSE.txt` に無いもの（zlib・expat・libmpdec・XZ の表記は見当たらない。OpenSSL は Apache 2.0 の本文はあるが名前の表記が無い）は、各配布元の本文を `services/windows/licenses/` に置く |
+| Python に付く DLL と組み込みの部品 | OpenSSL、libffi、SQLite、bzip2、liblzma（XZ）、zlib、expat、libmpdec、HACL*、BLAKE2、Unicode のデータ、Tcl/Tk | `LICENSE.txt` に無いもの（zlib・expat・libmpdec・XZ の表記は見当たらない。OpenSSL は Apache 2.0 の本文はあるが名前の表記が無い）は、各配布元の本文を `services/windows/licenses/` に置く |
 | Microsoft の実行時部品 | `vcruntime140.dll`・`vcruntime140_1.dll` など | `LICENSE.txt` の「Additional Conditions」。再配布の条件を含む |
 | PyInstaller | 起動部分（bootloader）と、実行時の差し込み処理 | PyInstaller の `COPYING.txt`（GPL と起動部分の例外、差し込み処理は Apache 2.0） |
 | Python の追加部品（直接使うもの） | Flask、redis、aiohttp、tldextract、Pillow、pystray | 各部品の配布物にあるライセンスのファイル |
 | 上の部品が使う部品 | Werkzeug、Jinja2、MarkupSafe、itsdangerous、blinker、click、colorama、six、yarl、multidict、frozenlist、propcache、aiosignal、aiohappyeyeballs、attrs、typing_extensions、requests、urllib3、idna、charset-normalizer、certifi、requests-file、filelock など | 同上 |
-| 部品の中に含まれる別のソフトウェア・データ | Pillow の libjpeg-turbo・libpng・libwebp・libtiff・FreeType・HarfBuzz などの画像用ライブラリ、aiohttp の llhttp、tldextract の Public Suffix List（MPL 2.0） | Pillow と aiohttp は部品のライセンスのファイルに含まれる。Public Suffix List は含まれないため本文を置く |
+| 部品の中に含まれる別のソフトウェア・データ | Pillow の libjpeg-turbo・libwebp・libtiff・OpenJPEG などの画像用ライブラリ、aiohttp の llhttp、tldextract の Public Suffix List（MPL 2.0） | Pillow と aiohttp は部品のライセンスのファイルに含まれる。Public Suffix List は含まれないため本文を置く |
 
 操作画面（`services/web/src`）には、外部のライブラリやフォントは入っていない。
 
 - 組み込む対象は、依存の宣言ではなく出来上がりから決める。PyInstaller が記録する一覧（exe の中にまとめた部品と、フォルダに置いたファイル）の全項目を、部品ごとの対応表に割り当てる。割り当ての無いファイル、ライセンス文の無い部品があれば、検査を失敗にする。依存の更新で部品が増えても、PR の段階で気付ける。
 - Windows 版の依存は `services/windows` の一覧に分ける。`services/api`・`services/worker` の一覧にある `bgutil-ytdlp-pot-provider` は yt-dlp の追加部品なので、Windows 版に入れない。
-- 使わない Tcl/Tk（`tkinter`）は、作成の指定で除く。
+- 設定画面が使う Tcl/Tk は、それぞれの本文を入れる。Tcl に含まれる LibTomMath の本文も入れる。確認用の exe では使わないので除く。
+- Python に内蔵されたものは、Python の部品表（`Misc/sbom.spdx.json`）とも照らし合わせる。Python の文書に表示の無い HACL*（MIT）・BLAKE2（CC0）と、Unicode のデータの本文を置く。
+- Pillow の AVIF・文字描画・色変換の部品は組み込まない。中に含まれる libaom や raqm などの表示が、配布元のライセンス文に足りないため。使わないと決めたものは対応表に書き、組み込まれたら検査を失敗にする。AVIF のサムネイルだけは、Windows 版では出ない。
+- libjpeg-turbo のライセンスが求める一文（Independent JPEG Group の成果に基づくこと）を、目次に書く。
 - pystray（LGPL）は、利用者が差し替えられるように、exe の中にまとめず `.py` のままフォルダに置き、GPL と LGPL の本文を両方入れる。目次には、pystray を使っていることと LGPL が適用されることを明記する。本アプリの利用条件で、改変や、そのための解析を禁じない。
 - MPL 2.0 の certifi と Public Suffix List は、本文に加えて、使った版のソースの入手先を目次に必ず書く。無ければ検査を失敗にする。
 - Microsoft の実行時部品は、再配布の条件（部品の表示を変えない、Windows 以外で動かすために配らない、など）を利用条件の文書（`licenses/` の中）として zip に入れ、手順書からも示す。この条件は Microsoft の部品だけに掛かり、本アプリの 0BSD は変えないことも書く。`ucrtbase.dll` と `api-ms-win-*.dll` は、Windows 10 以降が自分で持つため同梱しない。

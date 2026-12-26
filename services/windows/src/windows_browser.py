@@ -39,7 +39,7 @@ class BrowserNotFoundError(RuntimeError):
     """使えるブラウザが無い。"""
 
     # 操作画面にそのまま出る文。英語の対訳は services/web/src/en.js
-    user_message = "ブラウザが見つかりません。Chrome か Edge を入れるか、設定ファイルの browser に場所を書いてください。"
+    user_message = "ブラウザが見つかりません。Chrome か Edge を入れるか、設定画面の「詳細設定」で場所を選んでください。"
 
 
 def data_dir() -> Path:

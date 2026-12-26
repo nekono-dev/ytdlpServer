@@ -15,7 +15,7 @@ a = Analysis(
            (str(SERVICES / "common/presets.json"), "."),
            *collect_data_files("tldextract", includes=[".tld_set_snapshot"])],
     # 使わないものを入れない(入れるとライセンス文の対象も増える)
-    excludes=["tkinter", "_tkinter", "setuptools", "pkg_resources", "pip", "PIL",
+    excludes=["ctypes.macholib", "tkinter", "_tkinter", "setuptools", "pkg_resources", "pip", "PIL",
               "test", "unittest", "pydoc", "lib2to3"],
 )
 # Windows 10 以降が自分で持つものは、再配布しない
