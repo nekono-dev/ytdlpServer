@@ -14,7 +14,7 @@ from helpers import FakeRedis
 ROOT = Path(__file__).resolve().parent.parent
 SRC = str(ROOT / "services" / "worker" / "src")
 COMMON = str(ROOT / "services" / "common")
-NAMES = ("dispatcher", "jobs", "updater", "backends", "cookies", "docker")
+NAMES = ("dispatcher", "dispatch", "jobs", "updater", "backends", "cookies", "docker")
 
 
 class LoopTest(unittest.TestCase):
@@ -24,14 +24,14 @@ class LoopTest(unittest.TestCase):
         for n in NAMES:
             sys.modules.pop(n, None)
         sys.path[:0] = [SRC, COMMON]
-        import dispatcher
+        import dispatch
         import jobs
-        self.dispatcher, self.jobs = dispatcher, jobs
+        self.dispatch, self.jobs = dispatch, jobs
         self.redis = FakeRedis()
         self.backend = mock.Mock()
         self.backend.running_count.return_value = 0
         self.backend.pop_recent_exits.return_value = []
-        self.d = dispatcher.Dispatcher(dispatcher.Config(), self.backend, self.redis, mock.Mock())
+        self.d = dispatch.Dispatcher(dispatch.Config(), self.backend, self.redis, mock.Mock())
 
     def tearDown(self) -> None:
         sys.path.remove(SRC)
@@ -83,7 +83,7 @@ class LoopTest(unittest.TestCase):
             def listen(self):
                 yield {"type": "subscribe", "data": 1}
                 yield {"type": "message", "data": "queued"}
-                assert d.wake.is_set() and not d._force_update.is_set()
+                assert d.wake.is_set() and not d.on_check_update.called
                 d.wake.clear()
                 yield {"type": "message", "data": "check_update"}
                 d.stopping.set()
@@ -91,7 +91,7 @@ class LoopTest(unittest.TestCase):
 
         self.redis.pubsub = lambda: PubSub()
         d._pubsub_loop()
-        self.assertTrue(d._force_update.is_set())
+        d.on_check_update.assert_called_once_with()
 
     def test_start_count_is_min_of_free_and_pending(self) -> None:
         self.redis.rpush("ytdlp:queue", "a", "b", "c")
@@ -132,21 +132,42 @@ class LoopTest(unittest.TestCase):
 
     def test_run_stops_started_workers_on_shutdown(self) -> None:
         with mock.patch.object(self.d, "_main_loop"), \
-                mock.patch("threading.Thread"), mock.patch("signal.signal"):
+                mock.patch("threading.Thread"):
             self.d.run()
         self.backend.stop_all.assert_called_once_with(timeout=self.d.cfg.stop_timeout)
 
+    def test_entry_wires_signals_updates_and_backend(self) -> None:
+        import dispatcher
+        handlers: dict = {}
+        with mock.patch("redis.Redis.from_url", return_value=self.redis), \
+                mock.patch.object(dispatcher, "DockerBackend", return_value=self.backend) as backend, \
+                mock.patch.object(dispatcher.updater, "check_and_update") as check, \
+                mock.patch.object(dispatcher.signal, "signal", side_effect=handlers.__setitem__), \
+                mock.patch.object(dispatcher.Dispatcher, "run", autospec=True) as run:
+            def fake_run(d: object) -> None:
+                d.on_check_update()
+                end = time.monotonic() + 5
+                while check.call_count < 2 and time.monotonic() < end:  # noqa: PLR2004
+                    time.sleep(0.01)
+                handlers[dispatcher.signal.SIGTERM](15, None)
+                self.assertTrue(d.stopping.is_set() and d.wake.is_set())
+            run.side_effect = fake_run
+            self.assertEqual(dispatcher.main(), 0)
+        self.assertEqual(backend.call_args.kwargs["worker_command"], ["python3", "-u", "/workspace/main.py"])
+        self.assertEqual([c.kwargs for c in check.call_args_list[:2]], [{}, {"force": True}])
+        self.assertIn(dispatcher.signal.SIGINT, handlers)
+
     def test_config_defaults(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
-            cfg = self.dispatcher.Config()
+            cfg = self.dispatch.Config()
         self.assertEqual((cfg.scan_interval, cfg.lease_ttl, cfg.worker_max),
                          (30, 60, 1))
 
     def test_backoff_constants(self) -> None:
-        self.assertEqual((self.dispatcher.BACKOFF_BASE, self.dispatcher.BACKOFF_MAX), (5, 60))
+        self.assertEqual((self.dispatch.BACKOFF_BASE, self.dispatch.BACKOFF_MAX), (5, 60))
 
     def test_dispatcher_does_not_read_job_contents(self) -> None:
-        for name in ("dispatcher.py", "backends.py"):
+        for name in ("dispatch.py", "dispatcher.py", "backends.py"):
             text = (ROOT / "services/worker/src" / name).read_text(encoding="utf-8")
             self.assertNotIn("json.loads", text, name)
             self.assertNotIn("import json", text, name)

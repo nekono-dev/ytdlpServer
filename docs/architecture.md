@@ -46,6 +46,7 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 | `cookies.py`        | cookie プロファイルの保存・選択・状態の判定                          | api・worker・browser |
 | `presets.json`      | 最初から選べるサイトの定義                                           | 同上                |
 | `ytdlp_options.py`  | 使えるオプションの一覧（許可リスト）と検査、YouTube 向けの既定オプションの補完 | api・worker         |
+| `ytdlp_process.py`  | yt-dlp のコマンドの組み立てと、起動・停止                            | 同上                |
 
 ## 入口
 

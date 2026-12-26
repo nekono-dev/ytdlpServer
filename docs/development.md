@@ -25,7 +25,7 @@
 └── settings/                      サイトの設定（同上）
 ```
 
-`services/api`・`worker`・`browser` は、どれも `Dockerfile`・`requirements.txt`・`src/` を持つ。`src/main.py` は、どれも Docker 版の起動だけを受け持つ（Redis への接続、待ち受けの開始、終了の合図の受け取り）。本体は別のファイルに分け、Windows 版と共用する。主なファイルは次のとおり。
+`services/api`・`worker`・`browser` は、どれも `Dockerfile`・`requirements.txt`・`src/` を持つ。`src/main.py` は、どれも Docker 版の起動だけを受け持つ（Redis への接続、待ち受けの開始、終了の合図の受け取り。dispatcher では `dispatcher.py`）。本体は別のファイルに分け、Windows 版と共用する。主なファイルは次のとおり。
 
 | ファイル                        | 内容                                             |
 | ------------------------------- | ------------------------------------------------ |
@@ -34,7 +34,8 @@
 | `api/src/intakes.py`            | 解析を待たない受け付けの記録                     |
 | `api/src/job_status.py`         | 状況の一覧の組み立て                             |
 | `api/src/site_settings.py`      | サイトの設定の読み書き                           |
-| `worker/src/dispatcher.py`      | worker の起動の判断                              |
+| `worker/src/dispatch.py`        | worker の起動の判断（dispatcher の本体）         |
+| `worker/src/dispatcher.py`      | dispatcher の起動。yt-dlp の更新も呼ぶ           |
 | `worker/src/backends.py`        | worker コンテナの起動・停止                      |
 | `worker/src/worker_run.py`      | ジョブ 1 件の取得・実行・記録（worker の本体）   |
 | `worker/src/jobs.py`            | ジョブの取り出し・状態の変更・異常終了の後始末   |
@@ -92,6 +93,7 @@ npm run test:e2e
 | `test_api_web.py`                                | 画面のための API（設定・受け付け・状況）          |
 | `test_cookies.py`                                | `common/` の cookie 処理、複製が無いことの検査    |
 | `test_options.py`                                | 使えるオプションの検査、使い方の一覧との一致      |
+| `test_ytdlp_process.py`                          | yt-dlp のコマンド（Docker 版と Windows 版）と起動  |
 | `test_worker.py`・`test_worker_runtime.py`       | ジョブの実行・記録・停止・保存先                  |
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |

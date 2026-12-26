@@ -17,6 +17,11 @@ AUDIO_EXTS = {"aac", "alac", "flac", "m4a", "mp3", "opus", "vorbis", "wav"}
 MAX_NAME_BYTES = 200
 
 
+# 状況の一覧にそのまま出る文。英語の対訳は services/web/src/en.js
+DESTINATION_UNAVAILABLE = (
+    "ERROR: 保存先のフォルダを使えません。接続と、書き込みの権限を確かめてください。")
+
+
 class InvalidDestinationError(ValueError):
     """保存先が DOWNLOAD_DIR の外を指している。"""
 
@@ -59,7 +64,11 @@ def run_yt_dlp(
     """
     url = job.get("url")
     options = job.get("options") or []
-    dest_dir, base_name = output_target(job)
+    try:
+        dest_dir, base_name = output_target(job)
+    except OSError as e:
+        print("ERROR: destination unavailable:", e)
+        return False, DESTINATION_UNAVAILABLE
     # 競合回避で選んだ名前 (output_name) があれば、再実行でも同じ名前を使う
     base_name = job.get("output_name") or base_name
     print("INFO: Filename: ", base_name)

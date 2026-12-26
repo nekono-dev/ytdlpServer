@@ -13,7 +13,12 @@ import redis
 import cookies
 import jobs
 import ytdlp_process
-from download import InvalidDestinationError, output_target, run_yt_dlp
+from download import (
+    DESTINATION_UNAVAILABLE,
+    InvalidDestinationError,
+    output_target,
+    run_yt_dlp,
+)
 from ytdlp_options import InvalidOptionsError, check_options, check_url
 
 REDIS_TTL = int(os.environ.get("REDIS_TTL", str(30 * 24 * 60 * 60)))
@@ -170,6 +175,11 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         except InvalidDestinationError as e:
             print("ERROR:", e)
             record_failure(key, job.get("auth_profile"), str(e), job.get("url"))
+            return 0
+        except OSError as e:
+            # NAS につながらないなど。記録しないと、理由が分からないまま再実行を繰り返す
+            print("ERROR: destination unavailable:", e)
+            record_failure(key, job.get("auth_profile"), DESTINATION_UNAVAILABLE, job.get("url"))
             return 0
         job["output_name"] = jobs.reserve_output_name(
             redis_client, dest_dir, base_name, key.split(":")[-1], REDIS_TTL)

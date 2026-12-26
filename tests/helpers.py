@@ -13,7 +13,7 @@ import redis as redis_module
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "api_app", "probe", "worker_run", "download", "login_app", "cookies", "session", "browser", "netscape",
-    "jobs", "updater", "dispatcher", "backends", "ytdlp_options", "ytdlp_process",
+    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "ytdlp_process",
     "intakes", "job_status", "site_settings", "thumbnails")
 
 

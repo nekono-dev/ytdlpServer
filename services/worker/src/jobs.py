@@ -1,4 +1,4 @@
-"""ジョブの状態遷移・取得・回収。worker (worker_run.py) と dispatcher (dispatcher.py) が共有する。
+"""ジョブの状態遷移・取得・回収。worker (worker_run.py) と dispatcher (dispatch.py) が共有する。
 
 
 キー:

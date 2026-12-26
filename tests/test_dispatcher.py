@@ -1,4 +1,4 @@
-"""dispatcher.py / updater.py / backends.py の単体テスト。"""
+"""dispatch.py / updater.py / backends.py の単体テスト。"""
 from __future__ import annotations
 
 import os
@@ -18,7 +18,7 @@ COMMON = str(ROOT / "services" / "common")
 
 class UpdaterTest(unittest.TestCase):
     def setUp(self) -> None:
-        for n in ("updater", "jobs", "dispatcher", "backends", "cookies"):
+        for n in ("updater", "jobs", "dispatch", "backends", "cookies"):
             sys.modules.pop(n, None)
         sys.path[:0] = [SRC, COMMON]
         import updater
@@ -106,7 +106,7 @@ class UpdaterTest(unittest.TestCase):
 
 class BackendsTest(unittest.TestCase):
     def setUp(self) -> None:
-        for n in ("backends", "jobs", "updater", "dispatcher", "cookies"):
+        for n in ("backends", "jobs", "updater", "dispatch", "cookies"):
             sys.modules.pop(n, None)
         sys.path[:0] = [SRC, COMMON]
         import backends
@@ -119,11 +119,11 @@ class BackendsTest(unittest.TestCase):
 
 class DispatcherTest(unittest.TestCase):
     def setUp(self) -> None:
-        for n in ("dispatcher", "jobs", "updater", "backends", "cookies"):
+        for n in ("dispatch", "jobs", "updater", "backends", "cookies"):
             sys.modules.pop(n, None)
         sys.path[:0] = [SRC, COMMON]
-        import dispatcher
-        self.dispatcher = dispatcher
+        import dispatch
+        self.dispatch = dispatch
         self.redis = FakeRedis()
 
     def tearDown(self) -> None:
@@ -131,12 +131,11 @@ class DispatcherTest(unittest.TestCase):
         sys.path.remove(COMMON)
 
     def make(self) -> object:
-        cfg = self.dispatcher.Config()
+        cfg = self.dispatch.Config()
         backend = mock.Mock()
         backend.wake_event = mock.Mock()
         backend.wake_event.is_set.return_value = False
-        updater_cfg = mock.Mock()
-        d = self.dispatcher.Dispatcher(cfg, backend, self.redis, updater_cfg)
+        d = self.dispatch.Dispatcher(cfg, backend, self.redis)
         return d
 
     def test_backoff_increases_then_resets(self) -> None:

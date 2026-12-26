@@ -115,6 +115,31 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(record["failed_count"], "1")
         self.assertEqual(list(Path(self.download).iterdir()), [], "ディレクトリを作らない")
 
+    def test_unavailable_destination_is_recorded_and_retried(self) -> None:
+        """保存先につながらなければ理由付きの失敗にし、つながった後の再試行で保存する。"""
+        blocked = Path(self.download) / "nas"
+        blocked.write_text("")   # フォルダを作れない状態
+        self.download_module.SAVEDIR = blocked
+        self.redis.rpush("ytdlp:queue", json.dumps(
+            {"id": "n", "url": "u", "options": [], "savedir": "d", "filename": "f"}))
+        self.assertEqual(self.m.run("w1", threading.Event()), 0)
+        failed = self.redis.hgetall("ytdlp:jobs:failed:n")
+        self.assertIn("保存先のフォルダを使えません", failed["error"])
+        self.assertEqual((failed["failed_count"], failed["error_code"]), ("1", ""))
+
+        # 保存名が決まった後の再試行で、また切れていた場合
+        self.redis.hset("ytdlp:jobs:failed:n", mapping={"output_name": "f"})
+        self.assertEqual(self.m.run("w1", threading.Event()), 0)
+        self.assertEqual(self.redis.hgetall("ytdlp:jobs:failed:n")["failed_count"], "2")
+
+        blocked.unlink()
+        with mock.patch("subprocess.Popen") as popen:
+            popen.return_value.communicate.return_value = ("ok", "")
+            popen.return_value.returncode = 0
+            self.assertEqual(self.m.run("w1", threading.Event()), 0)
+        self.assertIn("ytdlp:jobs:completed:n", self.redis.hashes)
+        self.assertTrue((blocked / "d").is_dir())
+
     def test_job_with_disallowed_options_is_not_executed(self) -> None:
         with mock.patch("subprocess.Popen") as popen:
             self.redis.rpush("ytdlp:queue", json.dumps(
