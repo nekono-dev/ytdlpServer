@@ -49,6 +49,7 @@
 | `windows/src/touch_to_mouse.py` | スマートフォンの指の操作を、マウスの操作へ直す   |
 | `windows/src/winjob.py`         | 子プロセスをまとめて止める仕組み（ジョブオブジェクト） |
 | `windows/src/thread_backend.py` | worker をコンテナの代わりにスレッドで動かす      |
+| `windows/src/gateway.py`       | Windows 版の入口。画面・API・ログインを 1 つのポートで受け、LAN の外と別のサイトからの操作を断る |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
 | `windows/tools/build.py`        | exe と zip の作成、中身の検査                    |
 | `windows/tools/licensing.py`    | 組み込んだソフトウェアのライセンス文の収集と検査 |
@@ -102,6 +103,7 @@ npm run test:e2e
 | `test_restart.py`                                | 記録のファイルを開き直した後も、続きから動くこと  |
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_thread_backend.py`                         | スレッドの worker の同時実行・停止・再起動後の再試行 |
+| `test_gateway.py`                                | Windows 版の入口。断る条件、振り分け、応答のヘッダが nginx と同じこと |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
 | `test_licensing.py`                              | Windows 版に付けるライセンス文の収集と検査        |
@@ -109,7 +111,7 @@ npm run test:e2e
 | `test_windows_login.py`                          | Windows 版のログイン。本物の Edge・Chrome を使い、Windows だけで動く |
 | `test_i18n.py`                                   | 画面の文に英語の対訳がそろっていること            |
 | `test_docs.py`                                   | 文書のリンク切れ                                  |
-| `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
+| `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す。主なものは、Windows 版の入口と本物の API（`e2e/fake_windows.py`）に対しても実行する |
 | `e2e/landing.spec.ts`                            | ランディングページの言語の切り替えと、画面の幅    |
 
 ほかのテストは、Redis の代わりにメモリ上の `LocalStore` を使う。本物の Redis と動作が同じことは `test_store.py` で確かめる。Redis の分は、空の Redis を `REDIS_TEST_URL` で示したときだけ動く（CI では必ず動く）。`local_store.py` に操作を足すときは、このテストにも足す。

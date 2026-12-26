@@ -58,9 +58,9 @@ async def move(request: web.Request) -> web.Response:
     return web.json_response({"clients": len(browser.clients)})
 
 
-def create_fake_app() -> web.Application:
+def create_fake_app(cookie_dir: str | None = None) -> web.Application:
     """偽のブラウザをつないだ制御 API。"""
-    module = load_service("browser", tempfile.mkdtemp())
+    module = load_service("browser", cookie_dir or tempfile.mkdtemp())
     reset_fake()
     manager = sys.modules["session"].SessionManager(ScriptedBrowser, timeout=3600)
     app = module.create_app(manager)
