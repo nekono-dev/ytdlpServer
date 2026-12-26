@@ -14,8 +14,11 @@ const icon = (n, size = 24) => `<svg aria-hidden="true" width="${size}" height="
 
 const DEFAULT = "*";  // 「その他のサイト」を表す、画面の中だけの名前(プロファイル名には使えない文字)
 const POLL = 3000;
-const QUICK = [["mp4 にまとめる", "--merge-output-format mp4"], ["音声だけ保存する", "-x --audio-format m4a"],
+// 3 つ目が同じ項目は同時に使わない(音声だけにすると mp4 の指定は結果に残らない)
+const QUICK = [["mp4 にまとめる", "--merge-output-format mp4", "form"], ["音声だけ保存する", "-x --audio-format m4a", "form"],
   ["日本語字幕も保存する", "--write-subs --sub-langs ja"], ["サムネイルを埋め込む", "--embed-thumbnail"]];
+// サーバが自動で付けるオプションのうち、取得の結果に関わるもの。空の欄に薄く示すだけで、送らない
+const AUTO = ["--no-playlist", "--extractor-args youtube:player_client=default,mweb", "--extractor-args youtubepot-bgutilhttp:…", "--js-runtimes node"];
 const STATUS = { probing: ["解析中", "sub"], queued: ["待機中", "sub"], in_progress: ["実行中", ""], completed: ["完了", "done"] };
 const FILTERS = [["all", "すべて"], ["busy", "進行中"], ["failed", "失敗"], ["completed", "完了"]];
 const KEYS = ["name", "domains", "options", "savedir", "namefield"];
@@ -105,9 +108,10 @@ ${["all", "completed"].includes(S.filter) && countOf("completed") ? `<button cla
 const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
 
 const quickList = (o) => `<div class="list">${QUICK.map(([l, v], i) => `<button class="row" role="switch" aria-checked="${has(o.options, v)}" data-a="quick" data-v="${i}"><span>${t(l)}</span><span class="sw"></span></button>`).join("")}</div>`;
+const autoText = () => [t("自動で付くオプション:"), ...AUTO, t("--cookies（ログインを保存したサイト）")].join("\n");
 // サイトの設定と「今回だけ変える」で、同じ欄を使う
 const fields = (o) => `<h2>${t("オプション")}</h2>${quickList(o)}
-<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="3" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("yt-dlp のオプション")}">${esc(o.options)}</textarea>
+<label for="f-options">${t("オプションを直接書く")}</label><textarea id="f-options" rows="7" data-k="options" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${autoText()}">${esc(o.options)}</textarea>
 <label for="f-savedir">${t("保存先のフォルダ")}</label><input id="f-savedir" data-k="savedir" autocomplete="off" value="${esc(o.savedir)}" placeholder="${t("空なら保存先の直下")}">
 <label for="f-namefield">${t("ファイル名")}</label><input id="f-namefield" data-k="namefield" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.namefield)}" placeholder="${t("空なら動画のタイトル")}">`;
 
@@ -433,7 +437,10 @@ const ACTIONS = {
   resume: () => { const [edit, orig] = S.left; S.orig = orig; openEdit(edit); },
   quick: (v) => {
     const o = target(), panel = S.sheet ? "#panel" : "#main";
-    o.options = flip(o.options, QUICK[v][1]); draw();
+    const [, part, set] = QUICK[v];
+    // 入れるときは、同時に使わないものを先に外す
+    if (set && !has(o.options, part)) for (const [, other, s] of QUICK) if (s === set && has(o.options, other)) o.options = flip(o.options, other);
+    o.options = flip(o.options, part); draw();
     document.querySelector(`${panel} [data-a=quick][data-v="${v}"]`).focus();
   },
   save: saveSite,

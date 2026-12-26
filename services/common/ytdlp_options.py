@@ -113,15 +113,6 @@ def check_url(url: object) -> None:
         raise InvalidOptionsError("url must not start with '-'.")
 
 
-def without_flag(options: list[str], flag: str) -> list[str]:
-    """値を取らないオプション `flag` を取り除く。同じ文字列の値は残す。
-
-    語の一致だけで取り除くと、値が消えて後ろの語の区切りがずれ、
-    値だった語がオプションとして働いてしまう。
-    """
-    return [t for group in split_options(options) if group != [flag] for t in group]
-
-
 def with_youtube_defaults(options: list[str]) -> list[str]:
     """`--extractor-args youtube:...` に player_client の既定値を補って返す。
 

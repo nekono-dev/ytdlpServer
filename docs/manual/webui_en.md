@@ -51,6 +51,8 @@ Records are also removed automatically after 30 days ([you can change this](oper
 
 In the Sites tab, set the options, folder and file name for a site. They are used when you send a URL on that domain. URLs that match no site use “Other sites”.
 
+- “Merge into mp4” and “Save audio only” turn each other off, because using both still gives you audio only.
+- When the options box is empty, it shows in grey the [options added automatically](download.md#自動で付くオプション) (Japanese). You do not need to type them.
 - The values are the same as `options`, `savedir` and `namefield` in the API ([request fields](download.md#リクエストの項目), Japanese).
 - Subdomains match too: `example.com` also matches `www.example.com`. If several sites match, the one with the longest domain is used.
 - Settings are saved on the server in `settings/sites.json`, so every device sees the same ones.

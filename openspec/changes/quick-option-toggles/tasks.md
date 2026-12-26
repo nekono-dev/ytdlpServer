@@ -1,17 +1,17 @@
 # Tasks
 
-## 1. 1 本だけの指定を効かせる
+## 1. リストの扱い
 
-- [ ] 1.1 `services/api/src/function.py` で `--no-playlist` を取り除くのをやめ、`without_flag` を消す。`tests/test_api.py` の、取り除くことを確かめるテストを、解析のコマンドに残ること、`-f --no-playlist` の値の区切りがずれないことの確認に置き換え、`tests/test_api.py` と `tests/test_options.py` が通る
-- [ ] 1.2 `docs/manual/download.md` に、`--no-playlist` の効き方（リストだけを指す URL では全部保存される）を書き、`tests/test_docs.py` が通る
+- [x] 1.1 `services/api/src/function.py` の解析で `--no-playlist` を利用者のオプションの前に付け、`without_flag` を消す。`tests/test_api.py` で、自動で付くこと、`--yes-playlist` が後に来ること、値の区切りがずれないことを確かめる
+- [x] 1.2 `docs/manual/download.md` に、リストの扱いと自動で付くオプションの一覧を書き、`docs/architecture.md` を直す。`tests/test_docs.py` が通る
 
-## 2. 画面の切り替え
+## 2. 画面
 
-- [ ] 2.1 `app.js` の `QUICK` に `--no-playlist` を加え、`en.js` に英訳を足す。e2e で入れる・外すを確かめ、`tests/test_i18n.py` が通る
-- [ ] 2.2 「mp4 にまとめる」と「音声だけ保存する」の片方を入れると、もう片方が外れるようにする。両方向、片方を外す操作、直接書いた両方が残ることを e2e で確かめる。両方が入る前提の既存の e2e の期待値も直す
-- [ ] 2.3 `docs/manual/webui.md` に、切り替えの説明と、同時に使えない組を書き、`tests/test_docs.py` が通る
+- [x] 2.1 「オプションを直接書く」欄の薄い文字に、自動で付くオプションを出す。欠けずに読めることを 320px と 390px の幅で、保存されないことを e2e で、サーバのコードとの一致を単体テストで確かめる
+- [x] 2.2 「mp4 にまとめる」と「音声だけ保存する」の片方を入れると、もう片方が外れるようにする。両方向、片方を外す操作、直接書いた両方が残ることを e2e で確かめる
+- [x] 2.3 `docs/manual/webui.md` と `webui_en.md` に説明を足し、`tests/test_docs.py` が通る
 
 ## 3. 全体の確認
 
-- [ ] 3.1 Python のテストと e2e をすべて通す
-- [ ] 3.2 検証サーバで、2 本入りのリストの `watch?v=…&list=…` を、切り替えを入れた場合と外した場合で画面から送り、ジョブが 1 件と 2 件になることを確かめる
+- [x] 3.1 Python のテストと e2e をすべて通す
+- [x] 3.2 実際の yt-dlp と `probe_and_build_jobs` で、2 本入りのリストを使い、動画とリストを指す URL が 1 件、リストだけの URL と `--yes-playlist` 付きが 2 件になることを確かめる

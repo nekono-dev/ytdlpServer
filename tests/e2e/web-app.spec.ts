@@ -80,7 +80,7 @@ test.describe("送信", () => {
     await act(page, "send").click()
     await expect(page.locator("#notice")).toContainText("受け付けました")
     const s = await state(request)
-    expect(s.requests[0]).toMatchObject({ savedir: "audio", auth_profile: "niconico", options: "-f bv*+ba/best --merge-output-format mp4 -x --audio-format m4a" })
+    expect(s.requests[0]).toMatchObject({ savedir: "audio", auth_profile: "niconico", options: "-f bv*+ba/best -x --audio-format m4a" })
     expect(s.sites.youtube).toEqual(before)
   })
 
@@ -454,7 +454,7 @@ test.describe("サイトの設定", () => {
     await edit(page, "youtube")
     const audio = page.locator("#main [data-a=quick]").nth(1)
     await audio.click()
-    await expect(page.locator("#f-options")).toHaveValue("-f bv*+ba/best --merge-output-format mp4 -x --audio-format m4a")
+    await expect(page.locator("#f-options")).toHaveValue("-f bv*+ba/best -x --audio-format m4a")
     await page.locator("#f-options").fill("-f  best")
     await expect(audio).toHaveAttribute("aria-checked", "false")
     await page.locator("#f-domains").fill("youtube.com、 YouTu.be")
@@ -467,6 +467,45 @@ test.describe("サイトの設定", () => {
     await act(page, "save").click()
     await expect(page.locator("#notice")).toHaveText("保存しました。")
     expect((await state(request)).default).toEqual({ options: "--windows-filenames", savedir: "misc", namefield: "" })
+  })
+
+  test("mp4 と音声だけは、片方を入れるともう片方が外れる", async ({ page }) => {
+    await page.goto("/")
+    await edit(page, "youtube")
+    const mp4 = page.locator("#main [data-a=quick]").nth(0), audio = page.locator("#main [data-a=quick]").nth(1)
+    const options = page.locator("#f-options")
+    await audio.click()
+    await expect(mp4).toHaveAttribute("aria-checked", "false")
+    await expect(audio).toHaveAttribute("aria-checked", "true")
+    await mp4.click()
+    await expect(audio).toHaveAttribute("aria-checked", "false")
+    await expect(options).toHaveValue("-f bv*+ba/best --merge-output-format mp4")
+    // 外すだけのときは、もう片方を入れない
+    await mp4.click()
+    await expect(options).toHaveValue("-f bv*+ba/best")
+    await expect(audio).toHaveAttribute("aria-checked", "false")
+    // 直接書いた内容は変えない。ほかの切り替えも、組には触れない
+    const both = "--merge-output-format mp4 -x --audio-format m4a"
+    await options.fill(both)
+    await expect(mp4).toHaveAttribute("aria-checked", "true")
+    await expect(audio).toHaveAttribute("aria-checked", "true")
+    await page.locator("#main [data-a=quick]").nth(3).click()
+    await expect(options).toHaveValue(both + " --embed-thumbnail")
+  })
+
+  test("空の欄に自動で付くオプションを薄く示し、保存はしない", async ({ page, request }) => {
+    await page.goto("/")
+    await edit(page, "niconico")
+    const options = page.locator("#f-options")
+    await expect(options).toHaveAttribute("placeholder", /^自動で付くオプション:\n--no-playlist\n/)
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await options.evaluate((e) => e.scrollHeight <= e.clientHeight), `${width}px で欠けない`).toBe(true)
+    }
+    await page.locator("#f-savedir").fill("nico")
+    await act(page, "save").click()
+    await expect(page.locator("#notice")).toHaveText("保存しました。")
+    expect((await state(request)).sites.niconico).toMatchObject({ options: "", savedir: "nico" })
   })
 
   test("使えないオプションは保存せず、書いた内容を残す", async ({ page, request }) => {

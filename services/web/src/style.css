@@ -32,6 +32,7 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 #app input, #app textarea, #app select { width:100%; min-height:52px; padding:0 12px; border:1px solid var(--sub); border-radius:10px;
   background:var(--field); font-size:16px; -webkit-appearance:none; appearance:none; }
 #app textarea { display:block; padding:12px; font-family:ui-monospace,Menlo,monospace; resize:vertical; }
+#app textarea::placeholder { font-size:13px; line-height:1.4; }
 #app label { display:block; font-size:14px; font-weight:600; margin:16px 0 6px; }
 #app .check { display:flex; border:1px solid var(--line); font-size:16px; cursor:pointer; } .check > :last-child { flex:1; } .check .sub { font-weight:400; }
 #app .check input { flex:none; width:26px; height:26px; min-height:0; margin:0; appearance:auto; -webkit-appearance:auto; accent-color:var(--go); }

@@ -195,15 +195,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((r.json["count"], r.json["failed"]), ("0", "1"))
         self.assertEqual(len(self.redis.lists["ytdlp:requests:failed"]), 1)
 
-    def test_probe_drops_no_playlist_without_shifting_values(self) -> None:
+    def test_probe_selects_one_video_unless_overridden(self) -> None:
+        """--no-playlist を自動で付け、利用者の指定は後に、値の区切りを保って渡す。"""
         done = mock.Mock(stdout="{}")
-        with mock.patch("subprocess.run", return_value=done) as run:
-            self.m.function.probe_and_build_jobs(
-                "u", ["--no-playlist", "-f", "--no-playlist", "--proxy", "--exec=id"], None, None)
-        cmd = run.call_args.args[0]
-        i = cmd.index("-f")
-        self.assertEqual(cmd[i:i + 4], ["-f", "--no-playlist", "--proxy", "--exec=id"])
-        self.assertEqual(cmd.count("--no-playlist"), 1)
+        for options in ([], ["--yes-playlist"], ["-f", "--no-playlist", "--proxy", "--exec=id"]):
+            with self.subTest(options=options), mock.patch("subprocess.run", return_value=done) as run:
+                self.m.function.probe_and_build_jobs("u", options, None, None)
+                cmd = run.call_args.args[0]
+                i = cmd.index("--no-playlist") + 1
+                self.assertEqual(cmd[i:i + len(options)], options)
 
     def test_download_notifies_dispatcher(self) -> None:
         job = {"id": "a", "url": "https://x/1", "options": []}
