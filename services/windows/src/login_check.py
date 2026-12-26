@@ -26,7 +26,7 @@ os.environ["COOKIE_DIR"] = str(DATA / "cookies")
 os.environ["TLDEXTRACT_CACHE"] = str(DATA / "cache")
 
 import cookies  # noqa: E402
-import main as login_app  # noqa: E402
+import login_app  # noqa: E402
 from aiohttp import web  # noqa: E402
 from session import SessionManager  # noqa: E402
 from windows_browser import WindowsBrowser, find_browser, remove_leftovers  # noqa: E402

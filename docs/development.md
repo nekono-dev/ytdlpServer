@@ -25,22 +25,22 @@
 └── settings/                      サイトの設定（同上）
 ```
 
-`services/api`・`worker`・`browser` は、どれも `Dockerfile`・`requirements.txt`・`src/` を持つ。主なファイルは次のとおり。
+`services/api`・`worker`・`browser` は、どれも `Dockerfile`・`requirements.txt`・`src/` を持つ。`src/main.py` は、どれも Docker 版の起動だけを受け持つ（Redis への接続、待ち受けの開始、終了の合図の受け取り）。本体は別のファイルに分け、Windows 版と共用する。主なファイルは次のとおり。
 
 | ファイル                        | 内容                                             |
 | ------------------------------- | ------------------------------------------------ |
-| `api/src/main.py`               | HTTP の入口                                      |
-| `api/src/function.py`           | URL の解析とジョブの組み立て                     |
+| `api/src/api_app.py`            | API の本体（HTTP の入口）                        |
+| `api/src/probe.py`              | URL の解析とジョブの組み立て                     |
 | `api/src/intakes.py`            | 解析を待たない受け付けの記録                     |
 | `api/src/job_status.py`         | 状況の一覧の組み立て                             |
 | `api/src/site_settings.py`      | サイトの設定の読み書き                           |
 | `worker/src/dispatcher.py`      | worker の起動の判断                              |
 | `worker/src/backends.py`        | worker コンテナの起動・停止                      |
-| `worker/src/main.py`            | worker 本体                                      |
+| `worker/src/worker_run.py`      | ジョブ 1 件の取得・実行・記録（worker の本体）   |
 | `worker/src/jobs.py`            | ジョブの取り出し・状態の変更・異常終了の後始末   |
-| `worker/src/function.py`        | yt-dlp の実行と保存先の決定                      |
+| `worker/src/download.py`        | yt-dlp の実行と保存先の決定                      |
 | `worker/src/updater.py`         | yt-dlp の更新。api のイメージを作るときにも使う  |
-| `browser/src/main.py`           | ログイン操作の HTTP と WebSocket の入口          |
+| `browser/src/login_app.py`      | ログイン操作の HTTP と WebSocket の入口          |
 | `browser/src/session.py`        | ログイン操作の開始・保存・時間切れ               |
 | `browser/src/browser.py`        | Chromium の起動、画面の配信、入力                |
 | `browser/src/netscape.py`       | cookie の絞り込みと形式の変換                    |

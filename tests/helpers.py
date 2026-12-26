@@ -1,4 +1,4 @@
-"""テスト用ヘルパ。API/Worker で同名モジュール(main/function/cookies)が衝突するため、
+"""テスト用ヘルパ。同名のモジュール(main など)が衝突するため、
 サービスごとに sys.modules を入れ替えて読み込む。"""
 from __future__ import annotations
 
@@ -7,13 +7,12 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from unittest import mock
 
 import redis as redis_module
 
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
-    "main", "function", "cookies", "session", "browser", "netscape",
+    "main", "api_app", "probe", "worker_run", "download", "login_app", "cookies", "session", "browser", "netscape",
     "jobs", "updater", "dispatcher", "backends", "ytdlp_options",
     "intakes", "job_status", "site_settings", "thumbnails")
 
@@ -182,21 +181,30 @@ class FakeRedis:
         return 0
 
 
+_BODIES = {"api": "api_app", "worker": "worker_run", "browser": "login_app"}
+
+
 def load_service(service_dir: str, cookie_dir: str | None = None,
-                 fake_redis: FakeRedis | None = None) -> object:
-    """services/ 配下の api / worker / browser の main モジュールを新規に読み込んで返す。"""
+                 fake_redis: FakeRedis | None = None, *, entry: bool = False) -> object:
+    """services/ 配下の api / worker / browser の本体を新規に読み込んで返す。
+
+    entry なら、起動だけを受け持つ main モジュールを返す。
+    """
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
     os.environ["SETTINGS_DIR"] = tempfile.mkdtemp(prefix="settings-test-")
     os.environ["THUMBNAIL_DIR"] = tempfile.mkdtemp(prefix="thumbnails-test-")
-    os.environ.setdefault("DEBUG", "1")  # API は Redis 無しでも起動できるようにする
     for n in _NAMES:
         sys.modules.pop(n, None)
     src = str(ROOT / "services" / service_dir / "src")
     common = str(ROOT / "services" / "common")  # 実行時はイメージ内で src と同じ場所に置かれる
     sys.path[:0] = [src, common]
     try:
-        with mock.patch("redis.Redis.from_url", return_value=fake_redis or FakeRedis()):
-            return importlib.import_module("main")
+        body = importlib.import_module(_BODIES[service_dir])
+        if service_dir == "browser":
+            importlib.import_module("browser")   # 本体は読み込まない。テストが sys.modules から使う
+        if hasattr(body, "redis_client"):
+            body.redis_client = fake_redis or FakeRedis()
+        return importlib.import_module("main") if entry else body
     finally:
         sys.path.remove(src)
         sys.path.remove(common)

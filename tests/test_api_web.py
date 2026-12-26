@@ -41,7 +41,7 @@ class Base(unittest.TestCase):
         self.client = self.m.app.test_client()
 
     def probe(self, **kw: object):  # noqa: ANN202
-        return mock.patch.object(self.m.function, "probe_and_build_jobs", **kw)
+        return mock.patch.object(self.m.probe, "probe_and_build_jobs", **kw)
 
     def jobs(self) -> list[dict]:
         r = self.client.get("/jobs")
@@ -463,7 +463,7 @@ class ThumbnailsTest(Base):
         self.assertEqual((self.t.pick_url({}), self.t.pick_url({"thumbnail": "file:///x"})), ("", ""))
         out = json.dumps({"id": "v", "title": "t", "webpage_url": "https://x/v", "thumbnail": "https://i/t"})
         with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out)):
-            self.assertEqual(self.m.function.probe_and_build_jobs("u", [], None, None)[0]["thumbnail"], "https://i/t")
+            self.assertEqual(self.m.probe.probe_and_build_jobs("u", [], None, None)[0]["thumbnail"], "https://i/t")
 
 
 if __name__ == "__main__":

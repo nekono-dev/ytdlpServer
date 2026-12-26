@@ -24,7 +24,7 @@ class ApiTest(unittest.TestCase):
 
     def test_login_required_without_profile(self) -> None:
         err = self.c.LoginRequiredError("login required")
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post()
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json["error"], "login_required")
@@ -34,7 +34,7 @@ class ApiTest(unittest.TestCase):
 
     def test_login_required_marks_profile_expired(self) -> None:
         err = self.c.LoginRequiredError("login required")
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post(auth_profile="nico")
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json["reason"], "cookie_expired")
@@ -43,7 +43,7 @@ class ApiTest(unittest.TestCase):
 
     def test_expired_profile_short_circuits_then_revalidates(self) -> None:
         self.c.mark_expired(self.redis, "nico")
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[]) as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[]) as probe:
             r = self.post(auth_profile="nico")
             self.assertEqual(r.status_code, 401)
             probe.assert_not_called()
@@ -58,12 +58,12 @@ class ApiTest(unittest.TestCase):
         from urllib.parse import parse_qs, urlsplit
         self.c.BROWSER_UI_URL = "http://h:8080"
         err = self.c.LoginRequiredError("login required")
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post(auth_profile="nico")
         q = parse_qs(urlsplit(r.json["login_url"]).query)
         self.assertEqual(q, {"profile": ["nico"], "start_url": ["https://x/"]})
         # 未指定でも、開始 URL 入りの URL を返す
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post()
         self.assertEqual(parse_qs(urlsplit(r.json["login_url"]).query),
                          {"start_url": ["https://x/"]})
@@ -79,24 +79,24 @@ class ApiTest(unittest.TestCase):
     def test_auto_select_valid_profile(self) -> None:
         (Path(self.dir) / "niconico.txt").write_bytes(b"# Netscape\n")
         job = {"id": "a", "url": "u", "options": []}
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]) as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]) as probe:
             r = self.post_url("https://www.nicovideo.jp/watch/sm9")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(probe.call_args.args[4], "niconico")
         # 明示指定が優先される
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]) as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]) as probe:
             self.post_url("https://www.nicovideo.jp/watch/sm9", auth_profile="nico")
         self.assertEqual(probe.call_args.args[4], "nico")
 
     def test_auto_select_missing_or_expired_probes_without_cookie(self) -> None:
         job = {"id": "a", "url": "u", "options": []}
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]) as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]) as probe:
             r = self.post_url("https://www.nicovideo.jp/watch/sm9")   # 未保存
         self.assertEqual((r.status_code, probe.call_args.args[4]), (200, None))
         (Path(self.dir) / "niconico.txt").write_bytes(b"x")
         os.utime(Path(self.dir) / "niconico.txt", (1000, 1000))
         self.c.mark_expired(self.redis, "niconico")
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]) as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]) as probe:
             r = self.post_url("https://www.nicovideo.jp/watch/sm9")   # 失効中でも公開動画は取れる
         self.assertEqual((r.status_code, probe.call_args.args[4]), (200, None))
 
@@ -104,34 +104,34 @@ class ApiTest(unittest.TestCase):
         self.c.BROWSER_UI_URL = "http://h:8080"
         err = self.c.LoginRequiredError("login required")
         url = "https://www.nicovideo.jp/watch/sm9"
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post_url(url)
         self.assertEqual((r.status_code, r.json["reason"], r.json["auth_profile"]),
                          (401, "profile_unknown", "niconico"))
         self.assertIn("profile=niconico", r.json["login_url"])
         # 有効な cookie を自動で使ってログイン要求 → 失効として記録
         (Path(self.dir) / "niconico.txt").write_bytes(b"x")
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post_url(url)
         self.assertEqual((r.json["reason"], r.json["auth_profile"]), ("cookie_expired", "niconico"))
         self.assertEqual(self.c.profile_state(self.redis, "niconico"), "expired")
         # 失効中: cookie なしで解析し、ログイン要求なら失効として案内
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err) as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err) as probe:
             r = self.post_url(url)
         self.assertEqual((probe.call_args.args[4], r.json["reason"]), (None, "cookie_expired"))
         # 対応するプロファイルが無いサイト
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=err):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=err):
             r = self.post_url("https://vimeo.com/1")
         self.assertEqual((r.json["reason"], r.json["auth_profile"]), ("cookie_missing", None))
 
     def test_unknown_profile(self) -> None:
-        with mock.patch.object(self.m.function, "probe_and_build_jobs") as probe:
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs") as probe:
             r = self.post(auth_profile="ghost")
         self.assertEqual((r.status_code, r.json["reason"]), (401, "profile_unknown"))
         probe.assert_not_called()
 
     def test_other_probe_failure_requests_update_check_without_restart(self) -> None:
-        with mock.patch.object(self.m.function, "probe_and_build_jobs",
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs",
                                side_effect=RuntimeError("boom")), \
                 mock.patch("os._exit") as exit_:
             r = self.post()
@@ -200,21 +200,21 @@ class ApiTest(unittest.TestCase):
         done = mock.Mock(stdout="{}")
         for options in ([], ["--yes-playlist"], ["-f", "--no-playlist", "--proxy", "--exec=id"]):
             with self.subTest(options=options), mock.patch("subprocess.run", return_value=done) as run:
-                self.m.function.probe_and_build_jobs("u", options, None, None)
+                self.m.probe.probe_and_build_jobs("u", options, None, None)
                 cmd = run.call_args.args[0]
                 i = cmd.index("--no-playlist") + 1
                 self.assertEqual(cmd[i:i + len(options)], options)
 
     def test_download_notifies_dispatcher(self) -> None:
         job = {"id": "a", "url": "https://x/1", "options": []}
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]):
             r = self.post()
         self.assertEqual(r.status_code, 200)
         self.assertIn(("ytdlp:events", "queued"), self.redis.published)
 
     def test_notify_failure_does_not_fail_request(self) -> None:
         job = {"id": "a", "url": "https://x/1", "options": []}
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]), \
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]), \
                 mock.patch.object(self.redis, "publish", side_effect=OSError("down")):
             r = self.post()
         self.assertEqual(r.status_code, 200)
@@ -254,7 +254,7 @@ class ApiTest(unittest.TestCase):
 
     def test_savedir_must_not_be_dot_segments(self) -> None:
         with mock.patch.object(
-                self.m.function, "probe_and_build_jobs", return_value=[]) as probe:
+                self.m.probe, "probe_and_build_jobs", return_value=[]) as probe:
             for path in ("/download", "/schedule"):
                 for bad in ("..", " .. ", ".", "\u3000.."):
                     r = self.client.post(path, json={"url": "https://x/1", "savedir": bad})
@@ -283,7 +283,7 @@ class ApiTest(unittest.TestCase):
 
     def test_profile_passed_to_job_and_queue(self) -> None:
         job = {"id": "a", "url": "https://x/1", "options": [], "auth_profile": "nico"}
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", return_value=[job]):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", return_value=[job]):
             r = self.post(auth_profile="nico")
         self.assertEqual(r.status_code, 200)
         queued = json.loads(self.redis.lists["ytdlp:queue"][0])
@@ -309,7 +309,7 @@ class ApiTest(unittest.TestCase):
                 raise RuntimeError("boom")
             return [job]
 
-        with mock.patch.object(self.m.function, "probe_and_build_jobs", side_effect=probe):
+        with mock.patch.object(self.m.probe, "probe_and_build_jobs", side_effect=probe):
             r = self.client.post("/download/scheduled", json={})
         self.assertEqual((r.status_code, r.json["count"], r.json["failed"]), (200, "1", "1"))
         failed = self.redis.lists["ytdlp:requests:failed"]
@@ -320,25 +320,25 @@ class ApiTest(unittest.TestCase):
     def test_same_url_twice_gets_distinct_job_ids(self) -> None:
         out = json.dumps({"id": "v1", "title": "t", "webpage_url": "https://x/v1"})
         with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
-            first = self.m.function.probe_and_build_jobs("https://x/1", [], None, None)
-            second = self.m.function.probe_and_build_jobs("https://x/1", [], None, None)
+            first = self.m.probe.probe_and_build_jobs("https://x/1", [], None, None)
+            second = self.m.probe.probe_and_build_jobs("https://x/1", [], None, None)
         self.assertNotEqual(first[0]["id"], second[0]["id"])
         self.assertTrue(first[0]["id"].startswith("v1-"))
         self.assertEqual(first[0]["filename"], second[0]["filename"])
-        self.assertLessEqual(len(first[0]["id"].encode()), self.m.function.MAX_JOB_ID_BYTES)
+        self.assertLessEqual(len(first[0]["id"].encode()), self.m.probe.MAX_JOB_ID_BYTES)
 
     def test_slash_in_title_does_not_cut_the_name(self) -> None:
         out = json.dumps({"id": "v1", "title": "題名【7/10】", "uploader": "A/B", "webpage_url": "https://x/v1"})
         with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
-            plain = self.m.function.probe_and_build_jobs("https://x/1", [], None, None)
-            named = self.m.function.probe_and_build_jobs("https://x/1", [], None, "%(uploader)s-%(title)s")
+            plain = self.m.probe.probe_and_build_jobs("https://x/1", [], None, None)
+            named = self.m.probe.probe_and_build_jobs("https://x/1", [], None, "%(uploader)s-%(title)s")
         self.assertEqual(plain[0]["filename"], "題名【7_10】")
         self.assertEqual(named[0]["filename"], "A_B-題名【7_10】")
 
     def test_missing_title_is_replaced_by_id(self) -> None:
         out = json.dumps({"id": "v1", "url": "https://x/v1"})
         with mock.patch("subprocess.run", return_value=mock.Mock(stdout=out + "\n")):
-            jobs = self.m.function.probe_and_build_jobs("https://x/1", [], None, "%(title)s [%(id)s]")
+            jobs = self.m.probe.probe_and_build_jobs("https://x/1", [], None, "%(title)s [%(id)s]")
         self.assertEqual(jobs[0]["filename"], "v1 [v1]")
 
     def test_profiles_endpoint_hides_content(self) -> None:
@@ -358,7 +358,7 @@ class ApiTest(unittest.TestCase):
             return mock.Mock(stdout=out + "\n")
 
         with mock.patch("subprocess.run", side_effect=fake_run):
-            jobs = self.m.function.probe_and_build_jobs(
+            jobs = self.m.probe.probe_and_build_jobs(
                 "https://x/1", [], None, None, "nico")
         self.assertEqual(jobs[0]["auth_profile"], "nico")
         self.assertNotEqual(seen["path"], str(Path(self.dir) / "nico.txt"))
@@ -370,7 +370,37 @@ class ApiTest(unittest.TestCase):
             1, ["yt-dlp"], stderr="ERROR: Sensitive content, login required. Use --cookies, ...")
         with mock.patch("subprocess.run", side_effect=e), \
                 self.assertRaises(self.c.LoginRequiredError):
-            self.m.function.probe_and_build_jobs("https://x/1", [], None, None, None)
+            self.m.probe.probe_and_build_jobs("https://x/1", [], None, None, None)
+
+
+class StartTest(unittest.TestCase):
+    """main.py (Redis への接続と待ち受けの開始) の単体テスト。"""
+
+    def setUp(self) -> None:
+        self.main = load_service("api", tempfile.mkdtemp(), entry=True)
+
+    def test_marks_interrupted_requests_before_serving(self) -> None:
+        client = FakeRedis()
+        with mock.patch("redis.Redis.from_url", return_value=client), \
+                mock.patch.object(self.main.intakes, "recover", return_value=1) as recover, \
+                mock.patch.object(self.main.api_app.THUMBNAILS, "prune_forever"), \
+                mock.patch.object(self.main, "serve") as serve:
+            serve.side_effect = lambda *_a, **_kw: recover.assert_called_once_with(client)
+            self.main.main()
+        serve.assert_called_once_with(self.main.api_app.app, host="0.0.0.0", port=5000)
+        self.assertIs(self.main.api_app.redis_client, client)
+
+    def test_redis_down(self) -> None:
+        with mock.patch("redis.Redis.from_url", side_effect=OSError("down")), \
+                mock.patch.object(self.main, "serve") as serve:
+            with mock.patch.object(self.main.api_app, "DEBUG_MODE", False), \
+                    self.assertRaises(SystemExit) as stopped:
+                self.main.main()
+            self.assertEqual(stopped.exception.code, 1)
+            serve.assert_not_called()
+            with mock.patch.object(self.main.api_app, "DEBUG_MODE", True):
+                self.main.main()
+            serve.assert_called_once()
 
 
 if __name__ == "__main__":

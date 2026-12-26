@@ -55,7 +55,7 @@ def run_yt_dlp(
     """yt-dlp を実行する。
 
     `on_process_start` が渡されれば、起動した `subprocess.Popen` を渡して呼ぶ。
-    停止の指示 (SIGTERM 等) を子プロセスへ転送するために、呼び出し側 (main.py) が
+    停止の指示 (SIGTERM 等) を子プロセスへ転送するために、呼び出し側 (worker_run.py) が
     そのプロセスへ signal を送れるようにする。
     """
     url = job.get("url")

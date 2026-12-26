@@ -30,8 +30,8 @@ class CookiesTest(unittest.TestCase):
             self.assertEqual(shared & own, set(), f"{app}/src に services/common/ の複製を置かないこと")
             dockerfile = (ROOT / "services" / app / "Dockerfile").read_text(encoding="utf-8")
             self.assertIn("COPY services/common/ .", dockerfile)
-        for app in ("api", "worker"):
-            source = (ROOT / "services" / app / "src/function.py").read_text(encoding="utf-8")
+        for path in ("api/src/probe.py", "worker/src/download.py"):
+            source = (ROOT / "services" / path).read_text(encoding="utf-8")
             self.assertIn("from ytdlp_options import", source)
             self.assertNotIn("def with_youtube_defaults", source)
 

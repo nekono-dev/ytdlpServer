@@ -57,7 +57,7 @@ class I18nTest(unittest.TestCase):
         """空の欄に示す「自動で付くオプション」を、サーバが実際に付けている。"""
         shown = re.search(r"const AUTO = (\[.*?\]);", code("app.js"), re.S)
         added = " ".join((ROOT / p).read_text(encoding="utf-8") for p in (
-            "services/api/src/function.py", "services/common/ytdlp_options.py", "services/api/yt-dlp.conf"))
+            "services/api/src/probe.py", "services/common/ytdlp_options.py", "services/api/yt-dlp.conf"))
         for option in json.loads(shown[1]):
             for word in option.removesuffix("…").replace("youtube:", "").split():
                 with self.subTest(option=option):
