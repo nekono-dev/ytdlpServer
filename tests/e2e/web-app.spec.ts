@@ -18,13 +18,16 @@ test.beforeEach(async ({ page, request }) => {
   page.on("pageerror", (e) => { throw e })
 })
 
-/** 指の動きを、通信の遅れに左右されない速さで起こす。 */
+/** 指の動きを、通信の遅れに左右されない速さで起こす。払った速さは時刻から測られるため、処理が遅れても step どおりの時刻を付ける。 */
 const swipe = (page: Page, selector: string, dx: number, dy: number, step = 40) =>
   page.locator(selector).first().evaluate(async (e, [dx, dy, step]) => {
     const r = e.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 60), y = r.top + Math.min(r.height / 2, 60)
+    const began = performance.now()
     const fire = (type: string, i: number) => {
       const t = new Touch({ identifier: 1, target: e, clientX: x + (dx * i) / 8, clientY: y + (dy * i) / 8 })
-      e.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }))
+      const event = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] })
+      Object.defineProperty(event, "timeStamp", { value: began + step * (type === "touchend" ? i + 1 : i) })
+      e.dispatchEvent(event)
     }
     fire("touchstart", 0)
     for (let i = 1; i <= 8; i++) { await new Promise((f) => setTimeout(f, step)); fire("touchmove", i) }
