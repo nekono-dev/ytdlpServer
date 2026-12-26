@@ -16,7 +16,7 @@ cleanup() {
   if [ "$code" != 0 ]; then echo "--- 失敗。記録:"; compose logs --no-color --tail 80 updater || true; cat "$work/.git/ytdlp-updater/state.json" || true; fi
   if [ -n "${KEEP:-}" ]; then echo "残しました: $root"; return; fi
   docker rm -f $project-self-update >/dev/null 2>&1 || true
-  compose down --volumes --rmi local --timeout 5 >/dev/null 2>&1 || true
+  compose --profile auto-update down --volumes --rmi local --timeout 5 >/dev/null 2>&1 || true
   docker rm -f $project-registry >/dev/null 2>&1 || true
   docker image rm $project-bad "$registry/insight" "$registry/redis:8" "$registry/pot-provider" "$registry/docker-proxy" >/dev/null 2>&1 || true
   docker images --filter "reference=ytdlp-self-update/$project-*" --format '{{.Repository}}:{{.Tag}}' | xargs -r docker image rm >/dev/null || true
