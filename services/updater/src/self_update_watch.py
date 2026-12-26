@@ -113,7 +113,7 @@ class Watcher:
             self.log_once(f"{short} の CI が{reason}")
             return
         self.logged = ""
-        if self.launch("main", target):
+        if self.launch("main", target) == 1:   # 見送り。強制終了 (137 など) は、片付けた後すぐにやり直す
             self.skipped = (target, time.time() + SKIP_RETRY)
 
     def run(self) -> None:

@@ -152,11 +152,13 @@ compose exec -T web wget -q -O /dev/null http://127.0.0.1/jobs || die "元の版
 say 途中で強制的に止めた後の復旧
 git_ -C "$root/dev" checkout -q "$good" -- services/api/src/main.py
 echo "# smoke 2" >>"$root/dev/services/common/store.py"
-compose exec -T redis redis-cli hset ytdlp:intakes:busy status probing >/dev/null
+# 動いている印 (リース) を付け、dispatcher が中断とみなさないようにする
+compose exec -T redis redis-cli set ytdlp:workers:smoke 1 >/dev/null
+compose exec -T redis redis-cli hset ytdlp:jobs:in_progress:busy url x worker_id smoke >/dev/null
 last=$(release last)
-wait_for "待つ段階まで進む" 600 sh -c "docker logs $project-self-update 2>&1 | grep -q 終わるのを待っています"
+wait_for "ダウンロードが終わるのを待つ" 600 sh -c "docker logs $project-self-update 2>&1 | grep -q 終わるのを待っています"
 docker kill $project-self-update >/dev/null
-compose exec -T redis redis-cli del ytdlp:intakes:busy >/dev/null
+compose exec -T redis redis-cli del ytdlp:jobs:in_progress:busy ytdlp:workers:smoke >/dev/null
 wait_for "やり直して成功する" 600 is deployed "$last"
 grep -q "$root/video:/download" "$work/docker-compose.yml" || die "保存先が消えた"
 

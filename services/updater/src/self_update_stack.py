@@ -109,8 +109,19 @@ class Stack:
         return all(self._ok("web", "wget", "-q", "-T", "5", "-O", "/dev/null", f"http://127.0.0.1{path}")
                    for path in ("/", "/jobs"))
 
-    def queue_length(self) -> str:
-        return self.compose.exec("redis", "redis-cli", "--raw", "llen", "ytdlp:queue").strip()
+    def redis_counts(self) -> tuple[int, int]:
+        """実行待ちの件数と、キーの総数。"""
+        counts = [self.compose.exec("redis", "redis-cli", "--raw", *command).strip()
+                  for command in (("llen", "ytdlp:queue"), ("dbsize",))]
+        return int(counts[0]), int(counts[1])
+
+    def redis_kept(self, before: tuple[int, int]) -> bool:
+        """before のときのデータが残っているか。期限で消えるキーがあるため、総数は空になっていないことだけを見る。"""
+        try:
+            queue, total = self.redis_counts()
+        except (DockerError, ValueError):   # 読み込み中か、まだ応答しない
+            return False
+        return queue == before[0] and (total > 0 or before[1] == 0)
 
     def tunnel_connected(self) -> bool:
         info = self.compose.container("cloudflare")

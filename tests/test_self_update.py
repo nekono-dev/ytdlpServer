@@ -228,6 +228,10 @@ class WatchTest(GitCase):
         self.code = 1
         self.assertEqual(len(self.tick()), 1)
         self.assertEqual(self.tick(), [])
+        self.watcher.skipped, self.code = ("", 0.0), 137
+        self.assertEqual([len(self.tick()), len(self.tick())], [1, 1])   # 強制終了は見送りではない
+        self.code = 1
+        self.tick()
         self.watcher.skipped = (self.watcher.skipped[0], 0)
         self.assertEqual(len(self.tick()), 1)
 
@@ -646,6 +650,15 @@ class ApplyTest(GitCase):
         self.assertEqual(order, sorted(order))
         self.assertFalse((self.work / ".git/ytdlp-updater/redis.rdb").exists())
         self.assertTrue(all(stack.is_running(c) for c in self.d.containers.values()))
+
+    def test_redis_data_must_survive(self) -> None:
+        """新しい Redis が空で起動したら、元に戻す。最近の公式のイメージで実際に起きた。"""
+        self.release("redis")
+        size = FakeDocker.exec
+        self.d.exec = lambda s, *c: size(self.d, s, *c) if "dbsize" not in c \
+            else "5" if self.d.images()["redis"] == "1" else "0"
+        self.assertIn("redis は失敗して", self.run_applier("images")["last"])
+        self.assert_original()
 
     def test_redis_reverted_with_data(self) -> None:
         self.release("redis")

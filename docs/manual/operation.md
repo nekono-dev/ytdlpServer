@@ -99,7 +99,7 @@ main ブランチの新しい版と、外部のイメージ（Redis や cloudfla
 
 ### 有効にする
 
-`git clone` で取得したフォルダの main ブランチで動かしていることが前提。初めてのときは、先に[手で更新](#新しい版に更新する)しておく。
+`git clone` で取得したフォルダの main ブランチで動かしていることが前提。初めてのときは、先に[手で更新](#新しい版に更新する)しておく（[記録の引き継ぎ](#実行待ちと記録を引き継ぐ最初の-1-回だけ)も、このときに行う）。
 
 1. `.env` に次の 1 行を書く。
 
@@ -172,15 +172,34 @@ git stash pop    # 変更を戻す
 docker compose -f <ファイル> up -d --build --remove-orphans
 ```
 
-- 実行待ちが無いときに行う。コンテナを作り直すと、実行待ちと記録が消えることがある。
+- 実行中のダウンロードは中断され、後で再び実行される。無いときに行うとよい。
+- この自動更新の仕組みが無かった版からの更新では、先に[記録を引き継ぐ](#実行待ちと記録を引き継ぐ最初の-1-回だけ)準備をする。
 - `git stash pop` で衝突（CONFLICT）と出たら、compose ファイルを開き、自分の変更が残るように直す。
 
-- Redis は 8 系に固定している。今の版は `docker compose -f <ファイル> exec redis redis-server --version` で分かる。7 系以前なら、この更新で 8 系に上がり、前の版へは戻せないことがある。記録を残したいなら、更新の前に写しを取る。
+- `git stash pop` の後、`docker compose -f <ファイル> config --volumes` に `redis-data` が出ることを確かめる。
 
-  ```sh
-  docker compose -f <ファイル> exec redis redis-cli save
-  docker compose -f <ファイル> cp redis:/data/dump.rdb ./redis-backup.rdb
-  ```
+### 実行待ちと記録を引き継ぐ（最初の 1 回だけ）
+
+Redis のデータの置き場を、コンテナを作り直しても残る `redis-data` に変えた。それより前の版からの更新では、何もしないと**実行待ちと記録が消える**（動画・ログイン・サイトの設定は残る）。残すときは、`git pull` の前に写しを取る。
+
+```sh
+docker compose -f <ファイル> exec redis redis-cli save
+docker compose -f <ファイル> cp redis:/data/dump.rdb ./redis-backup.rdb
+```
+
+上の手順で更新した後に、写しを戻す。
+
+```sh
+docker compose -f <ファイル> stop redis
+docker compose -f <ファイル> cp ./redis-backup.rdb redis:/data/dump.rdb
+docker compose -f <ファイル> start redis
+docker compose -f <ファイル> restart api dispatcher
+rm redis-backup.rdb
+```
+
+Redis は 8 系に固定した。7 系以前で動いていた場合は 8 系に上がり、更新の後のデータは 7 系では読めない。
+
+### v1.3.1 以前から更新する
 
 操作画面が無かった版（v1.3.1 以前）からの更新では、次の点も変わる。
 

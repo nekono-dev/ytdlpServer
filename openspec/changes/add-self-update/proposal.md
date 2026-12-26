@@ -11,6 +11,7 @@ Docker 版で自動で新しくなるのは yt-dlp だけで、ほかの構成�
 - main の最新コミットで CI（GitHub の自動検査）が成功してから取り込み、変更のあったコンテナをすべて新しくする。
 - main に変更が無くても、外部のイメージの新版を 1 日 1 回確かめて入れ替える。対象は `pot-provider`・`cloudflare`・`docker-proxy`・`redis-insight`・`redis`。
 - `redis` は、同じ大きな版（8 系など）の中だけで新しくする。compose ファイルの指定を `redis` から `redis:8` に変えて固定し、大きな版上げは main でこの指定を変えたときだけ入る。
+- `redis` のデータを、名前付きボリューム（コンテナを作り直しても残る保存領域）に置く。今の `redis:8` は、指定しないと作り直しでデータが消えるため。**BREAKING**: この版への最初の更新では、手順どおりに写しを戻さないと、実行待ちと記録が消える。
 - `pot-provider` を新しくするときは、対になる yt-dlp の追加部品が入った `api`・`dispatcher` も作り直す。
 - ダウンロード・解析・ログイン操作の途中では入れ替えず、終わるのを待つ。
 - compose ファイルに書いた手元の変更（保存先など）は残す。main の変更とぶつかるときは、何も変えずに見送る。
@@ -31,10 +32,10 @@ Docker 版で自動で新しくなるのは yt-dlp だけで、ほかの構成�
 ## Impact
 
 - `services/updater/`（新規）: 更新用コンテナのイメージとコード
-- `docker-compose.yml`・`docker-compose.nginx.yml`・`docker-compose.cloudflare.yml`: `updater` の追加、`redis` の版の固定
+- `docker-compose.yml`・`docker-compose.nginx.yml`・`docker-compose.cloudflare.yml`: `updater` の追加、`redis` の版の固定とデータの置き場
 - `.github/workflows/ci.yml`: テストに使う Redis を、同じ `redis:8` にする
 - `.env.template`: 設定の見本
 - `tests/`: 単体テストと、実際のコンテナでの確認用スクリプト
 - `docs/architecture.md`・`docs/development.md`・`docs/manual/operation.md`・`install.md`・`install_en.md`: 仕組み、設定、安全面の説明
 - 安全面: 有効にしたサーバでは、`updater` がホストの root と同等の権限を持つ。また、main に入った内容と、外部の配布元の新版が、確認なしに動く。外部のイメージは CI を通らず、入れ替え後の起動の確認だけが歯止めになる
-- API・画面・保存済みのデータは変わらない
+- API・画面・cookie・サイトの設定は変わらない

@@ -2,6 +2,8 @@ services:
   redis:
     # 大きな版は、記録を読めなくなることがあるため自動では上げない
     image: redis:8
+    volumes:
+      - redis-data:/data
     restart: always
   pot-provider:
     image: brainicism/bgutil-ytdlp-pot-provider
@@ -110,4 +112,5 @@ services:
     restart: always
 
 volumes:
+  redis-data:
   ytdlp-bin:

@@ -141,21 +141,26 @@ class Applier:
         self.stack.wait_idle(self.max_wait)
         changed = self._changed(old)
         self.state.step(changed=changed)
-        self._prepare_redis(services)
+        counts = self._prepare_redis(services)
         before = self.container_ids(services)
+        if counts:   # 書き込む側を動かす前に、データが残っていることを確かめる
+            self.compose.run("up", "-d", "--no-build", "--no-deps", "redis")
+            self.stack.wait_started(["redis"], lambda: self.stack.redis_kept(counts))
         self._up(changed)
         self.restart_dependents(before)
         # 更新の前から動いていなかったものを理由に、失敗にはしない
         self.stack.wait_started([s for s in services if s not in broken], self.stack.web_ok)
 
-    def _prepare_redis(self, services: dict[str, tuple[str, bool]]) -> None:
-        """Redis のイメージが変わるなら、書き込む側を止めてからデータの写しを取る。"""
+    def _prepare_redis(self, services: dict[str, tuple[str, bool]]) -> tuple[int, int] | None:
+        """Redis のイメージが変わるなら、書き込む側を止めてからデータの写しを取り、件数を返す。"""
         info = self.compose.container("redis")
         if "redis" not in services or not info or image_id(services["redis"][0]) == info["Image"]:
-            return
+            return None
         self.state.step(stopped=True)
         self.compose.run("stop", "api", "dispatcher")
-        self.state.step(dumped=self.stack.backup_redis(self.dump))
+        dumped = self.stack.backup_redis(self.dump)
+        self.state.step(dumped=dumped)
+        return self.stack.redis_counts() if dumped else None
 
     def _restore_redis(self, kept: dict[str, list[str]]) -> None:
         """新しい Redis が動いた後なら、データの写しを戻す。"""
@@ -260,14 +265,10 @@ class Applier:
         group = [s for s in [service, *TOGETHER.get(service, [])] if s in kept]
         connected = service != "cloudflare" or self.stack.tunnel_connected()
         before = self.container_ids(self.compose.services())
-        length = ""
-        if service == "redis":
-            self._prepare_redis(self.compose.services())
-            # 書き込む側を止めた後の件数と比べる
-            length = self.stack.queue_length()
+        counts = self._prepare_redis(self.compose.services()) if service == "redis" else None
         self.compose.run("up", "-d", "--no-build", "--no-deps", *group)
-        if service == "redis":
-            self.stack.wait_started(["redis"], lambda: self.stack.queue_length() == length)
+        if counts:   # 書き込む側を動かす前に比べる
+            self.stack.wait_started(["redis"], lambda: self.stack.redis_kept(counts))
         self.restart_dependents(before)
         dependents = RESTART_AFTER.get(service, [])
         self.stack.wait_started(
