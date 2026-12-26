@@ -10,10 +10,10 @@
 ## 2. 共用するための整理（Docker 版の動作は変えない）
 
 - [x] 2.1 ファイル名と起動部分を design 決定 2 のとおりに分ける。既存の単体テストと `tests/compose-smoke.sh` が通ることを確かめる
-- [ ] 2.2 yt-dlp の起動を `common/ytdlp_process.py` にまとめる。Docker 版のコマンドが今と同じであることと、Windows 版のコマンド（決定 5）を単体テストで確かめる
-- [ ] 2.3 dispatcher から、終了の合図の登録と更新の確認を起動部分へ分ける。既存の dispatcher のテストが通ることを確かめる
-- [ ] 2.4 保存先の OS エラーを失敗として記録する。仕様「保存先が使えない場合」を単体テストで確かめる
-- [ ] 2.5 `docs/architecture.md` と `docs/development.md` のファイル名と説明を合わせ、`tests/test_docs.py` が通ることを確かめる
+- [x] 2.2 yt-dlp の起動を `common/ytdlp_process.py` にまとめる。Docker 版のコマンドが今と同じであることと、Windows 版のコマンド（決定 5）を単体テストで確かめる
+- [x] 2.3 dispatcher から、終了の合図の登録と更新の確認を起動部分へ分ける。既存の dispatcher のテストが通ることを確かめる
+- [x] 2.4 保存先の OS エラーを失敗として記録する。仕様「保存先が使えない場合」を単体テストで確かめる
+- [x] 2.5 `docs/architecture.md` と `docs/development.md` のファイル名と説明を合わせ、`tests/test_docs.py` が通ることを確かめる
 
 ## 3. 記録の保存
 

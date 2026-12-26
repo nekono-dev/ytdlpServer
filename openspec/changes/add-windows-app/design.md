@@ -43,7 +43,9 @@
 | `worker/src/function.py` | `download.py` |
 | `browser/src/main.py` | `login_app.py` と、起動だけの `main.py` |
 
-Windows 版は `main.py` 以外を読み込む。Docker 版の起動コマンドは変わらない。先にこの整理だけを行い、既存のテストで動作が変わらないことを確かめる。
+dispatcher は `dispatch.py`（本体）と、起動だけの `dispatcher.py` に分ける。
+
+Windows 版は起動だけのファイル以外を読み込む。Docker 版の起動コマンドは変わらない。先にこの整理だけを行い、既存のテストで動作が変わらないことを確かめる。
 
 ### 3. 記録の保存先を差し替えられるようにする
 
