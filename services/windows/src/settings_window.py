@@ -151,6 +151,17 @@ class SettingsWindow:
                               "Link": {"foreground": BLUE, "font": (*font, "underline")}}.items():
             style.configure(f"{name}.TLabel", background=WHITE, **options)
 
+        # Windows 標準のボタンは色を変えられないため、色を付けるものだけ、枠を別の見た目 (clam) から借りる
+        style.element_create("Fill.border", "from", "clam")
+        for name, color, dark in (("Primary", BLUE, "#083f78"), ("Danger", RED, "#8c1d18")):
+            style.layout(f"{name}.TButton", [("Fill.border", {"sticky": "nswe", "children": [
+                ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
+            fills = [("disabled", "#c8c8c8"), ("pressed", dark), ("active", dark), ("focus", dark)]
+            style.configure(f"{name}.TButton", background=color, foreground=WHITE, bordercolor=color, lightcolor=color,
+                            darkcolor=color, relief="flat", anchor="center", padding=self.px(12, 4), font=(*font, "bold"))
+            style.map(f"{name}.TButton", foreground=[("disabled", GREY)],
+                      **{part: fills for part in ("background", "bordercolor", "lightcolor", "darkcolor")})
+
     def _path(self, page: ttk.Frame, name: str, title: str, *, folder: bool = False) -> ttk.Frame:
         """題名、場所の欄、「参照...」。"""
         box = ttk.Frame(page, style="Page.TFrame")
@@ -198,7 +209,8 @@ class SettingsWindow:
             line.pack(fill="x")
             line.pack_propagate(flag=False)   # ボタンが消えても、下の欄を動かさない
             for action in ACTIONS:
-                self.buttons[action] = ttk.Button(line, text=action.label, style="Page.TButton",
+                self.buttons[action] = ttk.Button(line, text=action.label,
+                                                  style="Primary.TButton" if action in (INSTALL, UPGRADE) else "Page.TButton",
                                                   command=lambda action=action: self.act(action))
             ttk.Checkbutton(self.basic, text="winget で入れたものを、ダウンロードしていないときに自動で更新する",
                             style="Page.TCheckbutton", variable=self.auto).pack(anchor="w")
@@ -302,8 +314,8 @@ class SettingsWindow:
         self.message = ttk.Label(self.footer, foreground=RED, wraplength=self.px(330))
         self.message.pack(side="left")
         ttk.Button(self.footer, text="キャンセル", command=self.root.destroy).pack(side="right", padx=(self.px(8), 0))
-        self.save_button = ttk.Button(self.footer, text="保存して再起動", command=self.save, default="active")
-        self.save_button.pack(side="right", ipadx=self.px(8))
+        self.save_button = ttk.Button(self.footer, text="保存して再起動", command=self.save, style="Primary.TButton")
+        self.save_button.pack(side="right")
         self.root.bind("<Escape>", lambda _: self.root.destroy())
 
     @staticmethod
@@ -459,7 +471,7 @@ class SettingsWindow:
     def act(self, action: Action) -> None:
         """一覧の下のボタン。当てはまるものを、winget で順に入れる・更新する・消す。"""
         targets = self._targets(action)
-        if action.title and not self.confirm(action.title, self._question(action, targets), action.go, "やめる"):
+        if action.title and not self.confirm(action.title, self._question(action, targets), action.go, "やめる", danger=action is REMOVE):
             return
         paths = {t.key: self.found[t.key] for t in targets}
         running = (self.running, self.found["yt_dlp"])
@@ -567,7 +579,7 @@ class SettingsWindow:
             self.saved(self.missing)
             self.root.destroy()
 
-    def confirm(self, title: str, text: str, go: str, stay: str) -> bool:
+    def confirm(self, title: str, text: str, go: str, stay: str, *, danger: bool = False) -> bool:
         """続けるかを尋ねる。既定は、続けないほう。"""
         box = tk.Toplevel(self.root, background=WHITE)
         box.title(TITLE)
@@ -584,8 +596,9 @@ class SettingsWindow:
         def close(*, yes: bool) -> None:
             answer.set(yes)
             box.destroy()
-        ttk.Button(buttons, text=go, command=lambda: close(yes=True)).pack(side="right", padx=(self.px(8), 0))
-        back = ttk.Button(buttons, text=stay, command=lambda: close(yes=False), default="active")
+        ttk.Button(buttons, text=go, style="Danger.TButton" if danger else "Primary.TButton",
+                   command=lambda: close(yes=True)).pack(side="right", padx=(self.px(8), 0))
+        back = ttk.Button(buttons, text=stay, command=lambda: close(yes=False))
         back.pack(side="right")
         box.bind("<Return>", lambda _: box.focus_get().invoke())
         box.bind("<Escape>", lambda _: close(yes=False))
