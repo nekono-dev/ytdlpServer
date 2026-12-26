@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from ctypes import wintypes
+from typing import Any
 
 CREATE_SUSPENDED = 0x00000004
 KILL_ON_JOB_CLOSE = 0x00002000
@@ -90,6 +91,7 @@ class Job:
     """まとめて止められるプロセスの組。"""
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self._handle: int | None = _k32.CreateJobObjectW(None, None)
         _check(self._handle)
         info = _ExtendedLimit()
@@ -98,17 +100,21 @@ class Job:
             self._handle, EXTENDED_LIMIT, ctypes.byref(info), ctypes.sizeof(info)))
 
     def popen(self, cmd: list[str], *, env: dict[str, str] | None = None,
-              creationflags: int = 0) -> subprocess.Popen:
-        """組に入れて起動する。組に入る前に子を作られないよう、止めた状態で作る。"""
+              creationflags: int = 0, **options: Any) -> subprocess.Popen:  # noqa: ANN401
+        """組に入れて起動する。組に入る前に子を作られないよう、止めた状態で作る。
+
+        入出力は、options で指定しなければ捨てる。
+        """
+        options = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+                   "stderr": subprocess.DEVNULL, **options}
         frozen_dir = getattr(sys, "_MEIPASS", None)
         with _dll_directory_lock:
             if frozen_dir:   # DLL の検索先は子に引き継がれるため、起動の間だけ元に戻す
                 _k32.SetDllDirectoryW(None)
             try:
                 proc = subprocess.Popen(
-                    cmd, env=child_environment(env), stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    creationflags=creationflags | CREATE_SUSPENDED)
+                    cmd, env=child_environment(env),
+                    creationflags=creationflags | CREATE_SUSPENDED, **options)
             finally:
                 if frozen_dir:
                     _k32.SetDllDirectoryW(frozen_dir)
@@ -133,12 +139,13 @@ class Job:
         return info.ActiveProcesses
 
     def stop(self, timeout: float = 10) -> None:
-        """すべて止め、終わるのを待ってから組を閉じる。"""
-        if not self._handle:
-            return
-        _k32.TerminateJobObject(self._handle, 1)
-        deadline = time.monotonic() + timeout
-        while self.active() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        _k32.CloseHandle(self._handle)
-        self._handle = None
+        """すべて止め、終わるのを待ってから組を閉じる。何度呼んでも、別のスレッドから呼んでもよい。"""
+        with self._lock:
+            if not self._handle:
+                return
+            _k32.TerminateJobObject(self._handle, 1)
+            deadline = time.monotonic() + timeout
+            while self.active() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            _k32.CloseHandle(self._handle)
+            self._handle = None

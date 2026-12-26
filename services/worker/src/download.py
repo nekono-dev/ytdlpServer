@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import cookies
+import file_names
 import ytdlp_process
 
 SAVEDIR = Path(os.environ.get("DOWNLOAD_DIR", "/download"))
@@ -50,7 +51,7 @@ def output_target(job: dict[str, Any]) -> tuple[Path, str]:
     safe_name = re.sub(r"\s+", " ", safe_name.replace("\u3000", " ")).strip()
     safe_name = safe_name.encode()[:MAX_NAME_BYTES].decode(errors="ignore").rstrip()
     # 空の場合は job_id を使う
-    return dest_dir, safe_name if safe_name else str(job.get("id"))
+    return dest_dir, file_names.file_name(dest_dir, safe_name) or file_names.file_name(dest_dir, str(job.get("id")))
 
 
 def run_yt_dlp(
@@ -66,6 +67,8 @@ def run_yt_dlp(
     options = job.get("options") or []
     try:
         dest_dir, base_name = output_target(job)
+    except file_names.NameTooLongError as e:
+        return False, str(e)
     except OSError as e:
         print("ERROR: destination unavailable:", e)
         return False, DESTINATION_UNAVAILABLE
@@ -88,7 +91,7 @@ def run_yt_dlp(
             proc = ytdlp_process.start(cmd)
             if on_process_start is not None:
                 on_process_start(proc)
-            stdout, stderr = proc.communicate()
+            stdout, stderr = ytdlp_process.communicate(proc)
         if proc.returncode != 0:
             print("ERROR: yt-dlp failed (rc=", proc.returncode, "):", stderr)
             return False, stderr or stdout or f"yt-dlp exited with {proc.returncode}"
@@ -97,12 +100,11 @@ def run_yt_dlp(
         print("ERROR:", e)
         return False, str(e)
     except FileNotFoundError:
-        msg = "yt-dlp not found in PATH"
-        print("ERROR:", msg)
-        return False, msg
+        print(ytdlp_process.NOT_FOUND)
+        return False, ytdlp_process.NOT_FOUND
     except OSError as e:
         print("ERROR: Unexpected error running yt-dlp:", e)
-        return False, str(e)
+        return False, f"ERROR: {e}"
 
     # 旧二段階方式（tmp -> copy）は無効化。実行成功をそのまま成功として返す。
     return True, stdout

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import cookies
+import files
 
 if TYPE_CHECKING:
     from redis import Redis
@@ -36,15 +37,7 @@ def _load() -> dict:
 
 def _save(data: dict) -> None:
     """書きかけの内容が残らないよう、一時ファイルから置き換える。オプションにパスワードを含みうるため 0600。"""
-    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
-    dst = SETTINGS_DIR / FILE_NAME
-    staging = dst.with_name(f".{FILE_NAME}.tmp")
-    fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    staging.replace(dst)
+    files.write_private(SETTINGS_DIR / FILE_NAME, json.dumps(data, ensure_ascii=False, indent=2).encode())
 
 
 def parse_domains(raw: object) -> list[str]:

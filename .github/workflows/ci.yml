@@ -2,6 +2,7 @@
 #   - unit:    Python の単体テストと、文書のリンク切れの検査
 #   - e2e:     操作画面とランディングページのテスト
 #   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
+#   - windows-unit: Windows での単体テスト。yt-dlp の起動と停止は、偽の yt-dlp.exe で確かめる
 #   - windows: Windows 用の exe を作り、ライセンス文がそろっていることと、本物のブラウザで動くことの確認
 name: ci
 
@@ -72,6 +73,25 @@ jobs:
       - name: 失敗したときの記録
         if: failure()
         run: docker compose -f docker-compose.nginx.yml logs --tail 100
+
+  windows-unit:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+          cache: pip
+          cache-dependency-path: services/**/requirements*.txt
+      - run: pip install -r services/api/requirements.txt -r services/worker/requirements.txt -r services/browser/requirements.txt -r services/windows/requirements-build.txt
+      - name: 偽の yt-dlp.exe を作る
+        run: pyinstaller --onefile --console --name fake-ytdlp --distpath build/fake --workpath build/fake/work --specpath build/fake tests/fake_ytdlp.py
+      - run: python -m unittest discover -s tests
+        env:
+          FAKE_YTDLP: ${{ github.workspace }}\build\fake\fake-ytdlp.exe
 
   windows:
     runs-on: windows-2025

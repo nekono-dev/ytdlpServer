@@ -170,6 +170,9 @@ export default {
   "設定のファイル (settings/sites.json) を読み書きできません。": "Cannot read or write the settings file (settings/sites.json).",
   "サーバの内部でエラーが起きました。": "An internal server error occurred.",
   "動画が見つかりませんでした。": "No video was found.",
+  "yt-dlp が見つかりません。置き場所を確かめてください。": "yt-dlp was not found. Check where it is placed.",
+  "保存先のフォルダの名前が長すぎます。": "The name of the download folder is too long.",
+  "保存先に、点だけの名前は使えません。": "The folder name cannot be only dots.",
   "保存先のフォルダを使えません。接続と、書き込みの権限を確かめてください。": "The download folder is not available. Check that it is connected and writable.",
   "解析の途中でサーバが再起動しました。": "The server restarted while checking the URL."
 };

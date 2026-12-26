@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 import cookies
+import file_names
 
 JOBS_PREFIX_BASE = "ytdlp:jobs"
 QUEUE_KEY = "ytdlp:queue"
@@ -193,7 +194,7 @@ def reserve_output_name(
         n += 1
         if any(Path(p) for p in glob.glob(str(dest_dir / (glob.escape(name) + ".*")))):  # noqa: PTH207
             continue
-        digest = hashlib.sha1(str(dest_dir / name).encode(), usedforsecurity=False).hexdigest()
+        digest = hashlib.sha1(file_names.identity(dest_dir / name).encode(), usedforsecurity=False).hexdigest()
         key = f"ytdlp:names:{digest}"
         if client.set(key, job_id, nx=True, ex=ttl) or client.get(key) == job_id:
             return name

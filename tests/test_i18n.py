@@ -44,11 +44,12 @@ class I18nTest(unittest.TestCase):
     def test_server_messages_are_translated(self) -> None:
         """画面にそのまま出る、サーバの日本語の理由にも対訳がある。"""
         source = "".join((ROOT / p).read_text(encoding="utf-8") for p in (
-            "services/browser/src/session.py", "services/api/src/intakes.py", "services/worker/src/download.py"))
+            "services/browser/src/session.py", "services/api/src/intakes.py", "services/worker/src/download.py",
+            "services/common/ytdlp_process.py", "services/common/file_names.py"))
         source = re.sub(r'"\n\s*"', "", source)  # 行をまたぐ文をつなぐ
         found = [m for m in re.findall(r'SessionError\(\s*\d+,\s*"([^"]+)"', source) if JA.search(m)]
         found += [m for m in re.findall(r'"ERROR: ([^"]+)"', source) if JA.search(m)]
-        self.assertGreaterEqual(len(found), 8)
+        self.assertGreaterEqual(len(found), 10)
         for sentence in found:
             with self.subTest(text=sentence):
                 self.assertTrue(sentence in self.en, "en.js に無い")

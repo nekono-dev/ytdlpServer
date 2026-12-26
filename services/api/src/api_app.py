@@ -13,6 +13,7 @@ import redis
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 import cookies
+import file_names
 import intakes
 import job_status
 import probe
@@ -59,7 +60,10 @@ def parse_savedir(savedir: object) -> str | None:
     if savedir in (".", ".."):
         # 置き換えずに拒否する (黙って別名で保存すると、保存場所を取り違えるため)
         raise ParameterError("savedir must not be '.' or '..'")
-    return savedir
+    folder = file_names.folder_name(savedir)
+    if savedir and not folder:
+        raise ParameterError("savedir must not be only dots")
+    return folder
 
 
 def parse_namefield(namefield: object) -> str | None:

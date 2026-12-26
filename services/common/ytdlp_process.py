@@ -15,6 +15,8 @@ WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000
 # yt-dlp を自動で更新するか。Windows 版の yt-dlp は利用者が管理する
 AUTO_UPDATE = not WINDOWS
+# 状況の一覧にそのまま出る文。英語の対訳は services/web/src/en.js
+NOT_FOUND = "ERROR: yt-dlp が見つかりません。置き場所を確かめてください。"
 
 
 def command(args: list[str], options: list[str], tail: list[str]) -> list[str]:
@@ -32,18 +34,37 @@ def command(args: list[str], options: list[str], tail: list[str]) -> list[str]:
 
 def start(cmd: list[str]) -> subprocess.Popen:
     """起動する。出力は文字列で受け取る。"""
-    extra = {} if not WINDOWS else {
-        "stdin": subprocess.DEVNULL, "encoding": "utf-8", "errors": "replace",
-        "creationflags": CREATE_NO_WINDOW}
-    return subprocess.Popen(  # noqa: S603
-        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **extra)
+    if not WINDOWS:
+        return subprocess.Popen(  # noqa: S603
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    from winjob import Job  # noqa: PLC0415 (services/windows/src。Windows でしか読み込めない)
+    # yt-dlp.exe は自分の子を起動する。まとめて止められるよう、組に入れる
+    job = Job()
+    try:
+        proc = job.popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+            creationflags=CREATE_NO_WINDOW)
+    except BaseException:
+        job.stop()
+        raise
+    proc.job = job
+    return proc
+
+
+def communicate(proc: subprocess.Popen) -> tuple[str, str]:
+    """終わるまで待ち、標準出力と標準エラー出力を返す。"""
+    try:
+        return proc.communicate()
+    finally:
+        if WINDOWS:
+            proc.job.stop()
 
 
 def run(cmd: list[str]) -> str:
     """終わるまで待ち、標準出力を返す。失敗したら subprocess.CalledProcessError。"""
     with start(cmd) as proc:
         try:
-            stdout, stderr = proc.communicate()
+            stdout, stderr = communicate(proc)
         except BaseException:
             proc.kill()
             raise
@@ -55,6 +76,10 @@ def run(cmd: list[str]) -> str:
 def stop(proc: subprocess.Popen, grace: float) -> None:
     """止める。grace 秒待っても終わらなければ、強制的に止める。"""
     if proc.poll() is not None:
+        return
+    if WINDOWS:
+        print("INFO: Stopping yt-dlp due to stop request")
+        proc.job.stop()   # 途中のファイルは残り、次の実行で続きから取得する
         return
     print("INFO: Stopping yt-dlp (SIGTERM) due to stop request")
     proc.send_signal(signal.SIGTERM)

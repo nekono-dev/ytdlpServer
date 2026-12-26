@@ -11,6 +11,7 @@ from typing import Any
 import redis
 
 import cookies
+import file_names
 import jobs
 import ytdlp_process
 from download import (
@@ -75,6 +76,8 @@ def _execute(
 
     def on_start(proc: subprocess.Popen) -> None:
         proc_holder["proc"] = proc
+        if stop_requested.is_set():   # 起動する前に停止を指示されていた
+            ytdlp_process.stop(proc, STOP_GRACE)
 
     def runner() -> None:
         result_box["result"] = run_yt_dlp(job, on_process_start=on_start)
@@ -172,7 +175,7 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         # 保存先の同名ファイルと競合しない名前を選び、再実行でも使えるよう記録する
         try:
             dest_dir, base_name = output_target(job)
-        except InvalidDestinationError as e:
+        except (InvalidDestinationError, file_names.NameTooLongError) as e:
             print("ERROR:", e)
             record_failure(key, job.get("auth_profile"), str(e), job.get("url"))
             return 0

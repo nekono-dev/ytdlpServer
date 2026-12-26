@@ -79,8 +79,7 @@ def probe_and_build_jobs(
                 raise cookies.LoginRequiredError(msg) from e
             raise RuntimeError(msg) from e
         except FileNotFoundError:
-            msg = "yt-dlp not found in PATH"
-            raise RuntimeError(msg) from None
+            raise RuntimeError(ytdlp_process.NOT_FOUND) from None
 
     objs: list = []
 

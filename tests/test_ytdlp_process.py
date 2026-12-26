@@ -51,12 +51,34 @@ class YtdlpProcessTest(unittest.TestCase):
         self.assertEqual(self.p.command([], [], ["u"]), [
             r"C:\Tools\yt-dlp.exe", "--ignore-config", "--encoding", "utf-8", "u"])
 
-    def test_windows_output_is_read_as_utf8(self) -> None:
+    def test_windows_process_is_started_in_a_job(self) -> None:
         self.windows()
-        with mock.patch("subprocess.Popen") as popen:
-            self.p.start(["x"])
-        kw = popen.call_args.kwargs
-        self.assertEqual((kw["encoding"], kw["errors"], kw["creationflags"]), ("utf-8", "replace", 0x08000000))
+        winjob = mock.Mock()
+        with mock.patch.dict(sys.modules, {"winjob": winjob}):
+            job = winjob.Job.return_value
+            proc = self.p.start(["x"])
+            kw = job.popen.call_args.kwargs
+            self.assertEqual((kw["encoding"], kw["errors"], kw["creationflags"]), ("utf-8", "replace", 0x08000000))
+            proc.communicate.return_value = ("out", "")
+            self.assertEqual(self.p.communicate(proc), ("out", ""))
+            job.stop.assert_called_once_with()
+            job.popen.side_effect = FileNotFoundError
+            with self.assertRaises(FileNotFoundError):
+                self.p.start(["x"])
+            self.assertEqual(job.stop.call_count, 2, "起動できなかったときも、組を片付ける")
+
+    def test_missing_ytdlp_is_shown_in_the_list(self) -> None:
+        with mock.patch("ytdlp_process.start", side_effect=FileNotFoundError):
+            self.api.EXECUTOR = mock.Mock(submit=lambda fn, *a: fn(*a))
+            client = self.api.app.test_client()
+            client.post("/download", json={"url": "https://x/1", "async": True})
+            self.assertIn("yt-dlp が見つかりません", client.get("/jobs").json["jobs"][0]["error"])
+        load_service("worker", tempfile.mkdtemp())
+        download = __import__("download")
+        download.SAVEDIR = tempfile.mkdtemp()
+        with mock.patch("ytdlp_process.start", side_effect=FileNotFoundError):
+            ok, reason = download.run_yt_dlp({"id": "i", "url": "u", "options": [], "filename": "f"})
+        self.assertEqual((ok, reason), (False, self.p.NOT_FOUND))
 
     def test_run_returns_output_or_raises_with_reason(self) -> None:
         script = "import sys; print('out'); print('why', file=sys.stderr); sys.exit(int(sys.argv[1]))"

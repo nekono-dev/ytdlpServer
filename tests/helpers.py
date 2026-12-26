@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "api_app", "probe", "worker_run", "download", "login_app", "cookies", "session", "browser", "netscape",
-    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "ytdlp_process", "store",
+    "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "ytdlp_process", "store", "file_names", "files",
     "intakes", "job_status", "site_settings", "thumbnails")
 
 
@@ -59,10 +59,11 @@ _BODIES = {"api": "api_app", "worker": "worker_run", "browser": "login_app"}
 
 
 def load_service(service_dir: str, cookie_dir: str | None = None,
-                 fake_redis: FakeRedis | None = None, *, entry: bool = False) -> object:
+                 fake_redis: FakeRedis | None = None, *, entry: bool = False,
+                 extra: tuple[str, ...] = ()) -> object:
     """services/ 配下の api / worker / browser の本体を新規に読み込んで返す。
 
-    entry なら、起動だけを受け持つ main モジュールを返す。
+    entry なら、起動だけを受け持つ main モジュールを返す。extra は、一緒に読み込むモジュール。
     """
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
     os.environ["SETTINGS_DIR"] = tempfile.mkdtemp(prefix="settings-test-")
@@ -74,6 +75,8 @@ def load_service(service_dir: str, cookie_dir: str | None = None,
     sys.path[:0] = [src, common]
     try:
         body = importlib.import_module(_BODIES[service_dir])
+        for name in extra:
+            importlib.import_module(name)
         if service_dir == "browser":
             importlib.import_module("browser")   # 本体は読み込まない。テストが sys.modules から使う
         if hasattr(body, "redis_client"):
