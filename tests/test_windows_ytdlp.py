@@ -44,7 +44,7 @@ class WindowsYtdlpTest(unittest.TestCase):
         self.assertEqual(running(), [])
 
     def load_worker(self) -> object:
-        worker = load_service("worker", tempfile.mkdtemp(), self.store)
+        worker = load_service("worker", tempfile.mkdtemp(), self.store, native=True)
         sys.modules["download"].SAVEDIR = self.dest
         return worker
 
@@ -59,7 +59,7 @@ class WindowsYtdlpTest(unittest.TestCase):
         self.store.rpush("ytdlp:queue", json.dumps({"id": "j", "url": url, "options": [], "filename": "f", **extra}))
 
     def test_probe_and_download(self) -> None:
-        api = load_service("api", tempfile.mkdtemp(), self.store)
+        api = load_service("api", tempfile.mkdtemp(), self.store, native=True)
         (job,) = api.probe.probe_and_build_jobs("https://x/1", ["-f", "b"], None, None)
         self.assertEqual(job["filename"], "日本語の題名 😀", "文字化けしない")
         api.push_jobs([{**job, "savedir": "_CON"}])

@@ -140,9 +140,13 @@ class Thumbnails:
             if job_id in waiting or client.exists(*(f"ytdlp:jobs:{s}:{job_id}" for s in STATES)):
                 continue
             with self.lock:
-                name = self.names.pop(job_id, "")
+                name = self.names.get(job_id, "")
                 if name:
-                    (self.directory / name).unlink(missing_ok=True)
+                    try:
+                        (self.directory / name).unlink(missing_ok=True)
+                    except PermissionError:   # Windows では、送っている間は消せない。次の回に消す
+                        continue
+                self.names.pop(job_id, None)
 
     def prune_forever(self, client: Redis) -> None:
         wait = threading.Event()

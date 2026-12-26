@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
-from helpers import load_service
+from helpers import is_private, load_service
 
 
 def ck(domain: str, name: str = "n", value: str = "v", **kw: object) -> dict:
@@ -424,7 +424,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         text = self.store().read_text()
         self.assertIn("#HttpOnly_.nicovideo.jp\tTRUE\t/\tTRUE", text)
         self.assertNotIn("google", text)
-        self.assertEqual(oct(self.store().stat().st_mode & 0o777), "0o600")
+        self.assertTrue(is_private(self.store()))
         self.assertEqual((self.mgr.state, b.stopped, self.mgr.browser), ("idle", 1, None))
         self.assertNotIn("TOPSECRETVALUE", str(res))
 

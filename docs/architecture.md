@@ -49,6 +49,8 @@ api・worker・browser が共に使う処理は [services/common](../services/co
 | `store.py`          | キューと記録の保存先への接続。`redis://` なら Redis                  | api・worker・dispatcher |
 | `local_store.py`    | Redis と同じ操作で、PC の中のファイル（SQLite）へ保存する。Windows 版（作成中）が使う | Windows 版 |
 | `ytdlp_process.py`  | yt-dlp のコマンドの組み立てと、起動・停止                            | api・worker         |
+| `file_names.py`     | 保存先のフォルダ名とファイル名の決定。Windows では、使えない文字・名前・長さを直す | api・worker         |
+| `files.py`          | 書きかけを見せないファイルの置き換え。Windows では、相手が開いている間は少し待つ | api・worker・browser |
 
 ## 入口
 

@@ -55,15 +55,22 @@ class FakeRedis(LocalStore):
         return super().publish(channel, message)
 
 
+def is_private(path: str | Path) -> bool:
+    """所有者だけが読めるか。Windows には 0600 が無く、フォルダの権限で守るため、確かめない。"""
+    return os.name == "nt" or Path(path).stat().st_mode & 0o777 == 0o600
+
+
 _BODIES = {"api": "api_app", "worker": "worker_run", "browser": "login_app"}
 
 
 def load_service(service_dir: str, cookie_dir: str | None = None,
                  fake_redis: FakeRedis | None = None, *, entry: bool = False,
-                 extra: tuple[str, ...] = ()) -> object:
+                 extra: tuple[str, ...] = (), native: bool = False) -> object:
     """services/ 配下の api / worker / browser の本体を新規に読み込んで返す。
 
     entry なら、起動だけを受け持つ main モジュールを返す。extra は、一緒に読み込むモジュール。
+    yt-dlp の起動は、Windows で実行しても Docker 版の動作にする。native なら、実行中の OS の動作にする
+    (Windows での本物の起動は test_windows_ytdlp.py で確かめる)。
     """
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
     os.environ["SETTINGS_DIR"] = tempfile.mkdtemp(prefix="settings-test-")
@@ -74,6 +81,9 @@ def load_service(service_dir: str, cookie_dir: str | None = None,
     common = str(ROOT / "services" / "common")  # 実行時はイメージ内で src と同じ場所に置かれる
     sys.path[:0] = [src, common]
     try:
+        if not native:
+            process = importlib.import_module("ytdlp_process")
+            process.WINDOWS, process.AUTO_UPDATE = False, True
         body = importlib.import_module(_BODIES[service_dir])
         for name in extra:
             importlib.import_module(name)

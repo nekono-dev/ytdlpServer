@@ -48,6 +48,7 @@
 | `windows/src/windows_browser.py` | PC の Chrome・Edge の起動と停止。残りは `browser.py` を使う |
 | `windows/src/touch_to_mouse.py` | スマートフォンの指の操作を、マウスの操作へ直す   |
 | `windows/src/winjob.py`         | 子プロセスをまとめて止める仕組み（ジョブオブジェクト） |
+| `windows/src/thread_backend.py` | worker をコンテナの代わりにスレッドで動かす      |
 | `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
 | `windows/tools/build.py`        | exe と zip の作成、中身の検査                    |
 | `windows/tools/licensing.py`    | 組み込んだソフトウェアのライセンス文の収集と検査 |
@@ -94,10 +95,13 @@ npm run test:e2e
 | `test_cookies.py`                                | `common/` の cookie 処理、複製が無いことの検査    |
 | `test_options.py`                                | 使えるオプションの検査、使い方の一覧との一致      |
 | `test_ytdlp_process.py`                          | yt-dlp のコマンド（Docker 版と Windows 版）と起動  |
+| `test_windows_ytdlp.py`                          | 偽の `yt-dlp.exe`（`fake_ytdlp.py`）の起動と停止。本物のプロセスを使い、Windows だけで動く |
+| `test_file_names.py`                             | Windows で使える名前への変換、ファイルの置き換え  |
 | `test_worker.py`・`test_worker_runtime.py`       | ジョブの実行・記録・停止・保存先                  |
 | `test_store.py`                                  | 記録の保存先。同じテストを `LocalStore` と本物の Redis に実行する |
 | `test_restart.py`                                | 記録のファイルを開き直した後も、続きから動くこと  |
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
+| `test_thread_backend.py`                         | スレッドの worker の同時実行・停止・再起動後の再試行 |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
 | `test_licensing.py`                              | Windows 版に付けるライセンス文の収集と検査        |
@@ -121,13 +125,14 @@ docker stop redis-test
 
 ### 自動で動く検査
 
-プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 4 つを同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
+プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 5 つを同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
 
 | 名前      | 内容                                                     |
 | --------- | -------------------------------------------------------- |
 | `unit`    | 単体テスト（文書のリンク切れの検査を含む）               |
 | `e2e`     | 操作画面とランディングページのテスト                     |
 | `compose` | コンテナの組み立てと起動、入口から各サービスへの到達     |
+| `windows-unit` | Windows での単体テスト。`yt-dlp.exe` の起動と停止も確かめる |
 | `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。zip は実行の画面の Artifacts に `login-check-<実行の番号>` の名前で 14 日残る |
 
 ## Windows 用の exe
