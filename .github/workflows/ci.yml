@@ -93,14 +93,6 @@ jobs:
       - run: python -m unittest discover -s tests
         env:
           FAKE_YTDLP: ${{ github.workspace }}\build\fake\fake-ytdlp.exe
-          SCREENSHOTS: ${{ github.workspace }}\build\screenshots
-      - name: 設定画面の写しを残す
-        uses: actions/upload-artifact@v4
-        with:
-          name: settings-window-${{ github.run_number }}
-          path: build/screenshots
-          if-no-files-found: error
-          retention-days: 14
 
   windows:
     runs-on: windows-2025
@@ -150,7 +142,10 @@ jobs:
           CHECK_LOCKED: "1"
           CHECK_EXE: build\windows\dist\login-check\login-check.exe
           CHECK_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
-      - uses: actions/upload-artifact@v4
+      - name: 試すためのアプリを残す
+        # タグでは、同じ中身を Release で配る
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
         with:
           # GitHub がこの中身を zip にするため、できた zip ではなくフォルダを渡す
           name: ytdlp-server-${{ github.run_number }}
@@ -165,14 +160,6 @@ jobs:
           path: build/windows/ytdlp-server.zip
           if-no-files-found: error
           retention-days: 1
-      - uses: actions/upload-artifact@v4
-        with:
-          # 展開したフォルダの名前で、どの実行の exe かを見分けられるようにする
-          name: login-check-${{ github.run_number }}
-          # GitHub がこの中身を zip にする。できた zip や親フォルダを渡すと、展開したときに二重になる
-          path: build/windows/dist/login-check
-          if-no-files-found: error
-          retention-days: 14
 
   # v* のタグだけで動く。ほかの検査がすべて成功してから、そこで検査した zip をそのまま公開する
   release:
