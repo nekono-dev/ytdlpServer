@@ -1,7 +1,4 @@
 import { expect, test } from "@playwright/test"
-import { pathToFileURL } from "node:url"
-
-const page_url = pathToFileURL("landing/index.html").href
 
 for (const [locale, first, other, link] of [
   ["ja-JP", "自宅で動画を簡単にダウンロード", "Download videos easily at home", "install.md"],
@@ -11,7 +8,7 @@ for (const [locale, first, other, link] of [
     test.use({ locale, viewport: { width: 360, height: 740 } })
 
     test("ブラウザの言語で表示し、切り替えた言語を覚える", async ({ page }) => {
-      await page.goto(page_url)
+      await page.goto("/")
       await expect(page.getByText(first)).toBeVisible()
       await expect(page.getByText(other)).toBeHidden()
       await expect(page.locator("img:visible")).toHaveAttribute("src", locale === "ja-JP" ? "send.png" : "send_en.png")
