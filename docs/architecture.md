@@ -38,6 +38,7 @@ flowchart LR
 | pot-provider    | YouTube が求める証明用トークン（PO Token）を発行する。api と worker の yt-dlp が使う   | bgutil                                            |
 | redis-insight   | Redis の中身を見る画面                                                                 | 公式イメージ                                      |
 | cloudflare      | Cloudflare Tunnel 構成だけ。外部から web へつなぐ                                      | 公式イメージ                                      |
+| updater         | 有効にしたときだけ。main と外部のイメージの新しい版に、全体を合わせる                  | [services/updater](../services/updater)           |
 
 api・worker・browser が共に使う処理は [services/common](../services/common) に 1 つだけ置き、イメージを作るときにそれぞれへコピーする。
 
@@ -194,6 +195,26 @@ browser は、画面なしのモードではなく、仮想の画面の上で通
 
 イメージにも作成時点の版が入っており、共有ボリュームが空のときに使う。
 
+## 自動更新
+
+yt-dlp 以外の構成要素を、main ブランチと外部のイメージの新しい版に合わせる（[services/updater](../services/updater)）。使い方は[自動で更新する](manual/operation.md#自動で更新する)を参照。
+
+```mermaid
+flowchart LR
+  watch["updater（確認役、常駐）"] -->|"最新のコミットと CI の結果"| github["GitHub"]
+  watch -->|"起動し、ログを写す"| run["実行役（使い捨て）"]
+  run -->|"取り込み"| repo[("作業フォルダ")]
+  run -->|"ビルド・入れ替え"| stack["全サービス（updater も含む）"]
+```
+
+- 確認役と実行役を分けるのは、`updater` 自身も入れ替えの対象のため。自分で入れ替えると、途中で自分が止まる。実行役は compose の管理の外で動き、作業フォルダをホストと同じパスで使う（compose の相対パスが、ホストのフォルダを正しく指すため）。
+- 起動に使った compose ファイルとプロジェクト名は、自分のコンテナのラベルから知る。
+- 手元の変更は、`git stash create` で写しを専用の参照（`refs/ytdlp-updater/local`）に残してから取り込み、当て直す。ぶつかるかは、作業フォルダを変えずに先に確かめる。git は、フォルダの持ち主の権限で動かす。
+- ビルドを済ませてから作業が無くなるのを待ち、定義かイメージが変わったサービスだけを入れ替える。この判断を compose に任せないのは、ホストの compose と版が違うと、変わっていないものまで作り直すため。
+- 外部のイメージは CI を通っていないので、1 つずつ入れ替えて確かめ、だめなものだけを戻す。`pot-provider` は、対になる yt-dlp の追加部品が入った api・dispatcher と一緒に作り直す。
+- Redis は、古い版が新しい版のデータを読めないことがある。入れ替える直前にデータの写しを取り、戻すときに使う。
+- 途中で止まっても続きが分かるよう、進み具合を `.git/ytdlp-updater/state.json` に書く。次に動いたとき、確認役が元の版へ戻してからやり直す。
+
 ## データの置き場
 
 | データ                   | 置き場                                      | 書く側             |
@@ -205,6 +226,7 @@ browser は、画面なしのモードではなく、仮想の画面の上で通
 | サイトの設定             | `settings/sites.json`                       | api                |
 | yt-dlp 本体              | 名前付きボリューム `ytdlp-bin`              | dispatcher         |
 | キュー・記録             | Redis（下表）                               | api・dispatcher・worker |
+| 自動更新の記録           | `.git/ytdlp-updater/`                       | updater            |
 
 compose は Redis の保存先を指定していない。コンテナを作り直すと、キューと記録が消えることがある。
 
@@ -234,6 +256,7 @@ compose は Redis の保存先を指定していない。コンテナを作り�
 - web・api・redis-insight に認証は無い。LAN の中だけで使う前提で作っている（[公開範囲](manual/operation.md#公開範囲)）。外部からの利用者の確認は、Cloudflare Access と cloudflared に任せる（[外部から使う](manual/cloudflare.md)）。
 - browser のポートは公開せず、web を通してだけ使えるようにする。
 - dispatcher に Docker のソケットを直接渡さず、docker-proxy で操作の種類を絞る。ただし、コンテナを作る操作は許しているため、dispatcher が乗っ取られた場合にホストを守る仕組みではない。
+- `updater` には、ビルドやネットワークの操作まで要るため、Docker のソケットを直接渡す。乗っ取られるとサーバ全体に及ぶので、既定では作らず、ポートも開かない。
 - 利用者が指定できる yt-dlp のオプションは、許可リストに載せたものだけにする。コマンドの実行、パスの指定、サーバ内のファイルや認証情報の読み取りにつながるものは載せない。
   - 使えないものを並べる方式にしないのは、yt-dlp が自動で更新され、危険なオプションが後から増えても気づけないため。
   - モジュールで足すオプションにも、同じ一覧を使う。モジュールでは、ホスト名を変えられず、正規表現も書けない（処理が終わらない書き方で止められるのを防ぐため）。

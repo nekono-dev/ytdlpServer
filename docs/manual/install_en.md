@@ -72,6 +72,7 @@ docker compose -f <file> up -d --build
 - HTTPS (nginx) uses a self-signed certificate, so your browser shows a warning.
 - For Cloudflare Tunnel, set up Access before you start the server. See [Access from outside](cloudflare.md) (Japanese). Ports 5000 and 8080 stay open to your LAN.
 - In every configuration, you can also call the API on the same host and port as the web UI, for example at `/download`.
+- To follow new versions automatically (off by default), see [Automatic updates](operation.md#自動で更新する) (Japanese).
 - When you update from an older version, add `--remove-orphans`. Otherwise the unused `nginx` container stays and keeps port 443 in use. See [Operation and settings](operation.md#新しい版に更新する) (Japanese).
 
 ## Save to a NAS

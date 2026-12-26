@@ -1,6 +1,7 @@
 services:
   redis:
-    image: redis
+    # 大きな版は、記録を読めなくなることがあるため自動では上げない
+    image: redis:8
     restart: always
   pot-provider:
     image: brainicism/bgutil-ytdlp-pot-provider
@@ -97,6 +98,21 @@ services:
       - 5540:5540
     depends_on:
       - redis
+    restart: always
+  # updater: main と外部のイメージの新版に、全サービスを自動で合わせる。
+  # .env に COMPOSE_PROFILES=auto-update と書いたときだけ動く。
+  # Docker のソケットを直接使うため、ホストの root と同じ権限を持つ。
+  updater:
+    build: ./services/updater
+    profiles: [auto-update]
+    environment:
+      SELF_UPDATE_INTERVAL: ${SELF_UPDATE_INTERVAL:-600}
+      SELF_UPDATE_IMAGE_INTERVAL: ${SELF_UPDATE_IMAGE_INTERVAL:-86400}
+      SELF_UPDATE_MAX_WAIT: ${SELF_UPDATE_MAX_WAIT:-86400}
+    volumes:
+      - .:/repo:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    init: true
     restart: always
 
 volumes:

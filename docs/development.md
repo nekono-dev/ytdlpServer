@@ -15,6 +15,7 @@
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新
 │   ├── browser/                   ログイン用ブラウザ
 │   ├── web/                       操作画面と入口（nginx）
+│   ├── updater/                   自動更新
 │   ├── windows/                   Windows 版のアプリと、ログインの確認用の exe
 │   └── common/                    api・worker・browser で共有するコード
 ├── landing/                       ランディングページ（[説明](landing.md)）
@@ -62,6 +63,10 @@
 | `windows/tools/build.py`        | exe と zip の作成、中身の検査                    |
 | `windows/tools/licensing.py`    | 組み込んだソフトウェアのライセンス文の収集と検査 |
 | `windows/tools/check_tag.py`    | Release を作ってよいタグかの判定                 |
+| `updater/src/self_update_watch.py` | 自動更新の確認役（常駐）。実行役を起動する   |
+| `updater/src/self_update_apply.py` | 自動更新の実行役。取り込み、入れ替え、復旧   |
+| `updater/src/self_update_repo.py`・`self_update_docker.py`・`self_update_stack.py` | Git の操作、docker の呼び出し、作業中と起動の確認 |
+| `updater/src/self_update_github.py`・`self_update_state.py` | 最新のコミットと CI の確認、進み具合の記録 |
 | `web/nginx/default.conf`        | 入口の行き先と、別のサイトからの操作の拒否       |
 | `web/src/app.js`                | 操作画面。タブ、サイトの編集、下から開く欄       |
 | `web/src/login.js`              | 操作画面のうち、ログイン中の画面                 |
@@ -119,6 +124,7 @@ npm run test:e2e
 | `test_windows_app.py`                            | Windows 版の起動・終了・再起動・二重起動・自動起動。Windows だけで動く |
 | `test_check_tag.py`                              | Release を作ってよいタグの判定                    |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
+| `test_self_update.py`                            | 自動更新。本物の Git と、偽の docker を使う       |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
 | `test_licensing.py`                              | Windows 版に付けるライセンス文の収集と検査        |
 | `test_touch_to_mouse.py`                         | 指の操作からマウスの操作への変換（Windows 版）    |
@@ -131,13 +137,15 @@ npm run test:e2e
 ほかのテストは、Redis の代わりにメモリ上の `LocalStore` を使う。本物の Redis と動作が同じことは `test_store.py` で確かめる。Redis の分は、空の Redis を `REDIS_TEST_URL` で示したときだけ動く（CI では必ず動く）。`local_store.py` に操作を足すときは、このテストにも足す。
 
 ```sh
-docker run -d --rm --name redis-test -p 127.0.0.1:16379:6379 redis
+docker run -d --rm --name redis-test -p 127.0.0.1:16379:6379 redis:8
 REDIS_TEST_URL=redis://127.0.0.1:16379 python3 -m unittest tests/test_store.py
 docker stop redis-test
 ```
 
 操作画面だけを見るときは、`.venv/bin/python tests/e2e/fake_web.py` を実行して `http://127.0.0.1:18081/` を開く。
 コンテナの組み立てと起動は、`tests/compose-smoke.sh` で確かめる。`docker-compose.nginx.yml` で実際に起動し（ポートは空いているものを使う）、終わっても止めないので、使っているサーバでは実行しない。
+
+自動更新を変えたら、`tests/self-update-smoke.sh` も実行する。手元に配布元の Git・偽の CI の応答・イメージの配布元を立て、成功・失敗・途中での停止・外部のイメージの更新を、本物のコンテナで確かめる。10 分ほどかかり、終わると片付ける。sudo が要るので、検証用のサーバで実行する。
 
 ### 自動で動く検査
 
@@ -189,5 +197,7 @@ zip には、組み込んだソフトウェアごとの著作権表示とライ�
 ## 変更の進め方
 
 - 動作・API・設定・データの形を変えるときは、OpenSpec で計画を書いてから実装する（[CLAUDE.md](../CLAUDE.md)）。計画は作業用で、終わった後に手入れはしない。
+- main に入った変更は、自動更新を有効にしたサーバで、確認なしに動く。起動しない版は元に戻されるので、保存するデータの形を変えるときは、1 つ前の版でも読める形にする。
+- Redis の大きな版を上げるときは、3 つの compose ファイルの `image: redis:8` と `ci.yml` を一緒に変える。古い版に戻せるよう、更新の前に写しを取ることを、リリースの説明に書く。
 - 後に残す説明は、同じ変更の中で `docs/` に書く（[書く場所の決まり](README.md#書く場所の決まり)）。
 - ブランチの扱いは[ブランチ運用](branch-rule_ja.md)を参照。
