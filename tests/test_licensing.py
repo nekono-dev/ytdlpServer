@@ -70,8 +70,15 @@ class LicensingTest(unittest.TestCase):
             self.collect([["aiohttp.web", self.source_of("aiohttp", "aiohttp/web.py")]])
 
     def test_copyleft_needs_source(self) -> None:
-        c = licensing.Component("x", "x", "1", "MPL-2.0", "", {"LICENSE": BODY})
+        mpl = (licensing.TEXTS / "mpl-2.0.txt").read_text(encoding="utf-8")
+        c = licensing.Component("x", "x", "1", "MPL-2.0", "", {"LICENSE": mpl})
         self.assertEqual(licensing.problems(c), ["x: ソースの入手先がありません"])
+
+    def test_notice_without_body_fails(self) -> None:
+        """requests-file のように、短い告知だけで本文の無いもの。"""
+        c = licensing.Component("x", "x", "1", "Apache Software License", "s", {"LICENSE": BODY})
+        self.assertEqual(licensing.problems(c), ["x: APACHE のライセンスの本文がありません"])
+        self.collect([["requests_file", self.source_of("requests-file", "requests_file/__init__.py")]])
 
     def test_verify_finds_removed_text(self) -> None:
         components = list(self.collect().values())

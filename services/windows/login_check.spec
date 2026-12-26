@@ -18,6 +18,9 @@ a = Analysis(
     excludes=["tkinter", "_tkinter", "setuptools", "pkg_resources", "pip", "PIL",
               "test", "unittest", "pydoc", "lib2to3"],
 )
+# Windows 10 以降が自分で持つものは、再配布しない
+a.binaries = [b for b in a.binaries
+              if not Path(b[0]).name.lower().startswith(("ucrtbase", "api-ms-win-"))]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name=NAME, console=True, upx=False)
 coll = COLLECT(exe, a.binaries, a.datas, name=NAME, upx=False)

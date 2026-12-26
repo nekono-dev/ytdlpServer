@@ -23,6 +23,12 @@ MIN_TEXT = 80   # これより短いものは、本文とみなさない
 # 起動部分(bootloader)は exe そのものなので、一覧に無くても必ず対象にする
 ALWAYS = ("pyinstaller",)
 PSL = "public-suffix-list"
+# 短い告知だけで本文の無い配布物があるため、本文にしか無い文があることを確かめる
+BODY_MARKS = {
+    "APACHE": "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+    "MPL": "Mozilla Public License Version 2.0",
+    "GPL": "GNU GENERAL PUBLIC LICENSE",
+}
 # ソースの入手先を必ず示すライセンス
 NEEDS_SOURCE = ("MPL", "LGPL")
 
@@ -131,7 +137,7 @@ class Resolver:
             texts[t] = _read(TEXTS / t)
         kinds = [c.rsplit(" :: ", 1)[-1] for c in meta.get_all("Classifier") or ()
                  if c.startswith("License ::")]
-        kind = (meta.get("License-Expression") or ", ".join(kinds)
+        kind = (extra.get("license") or meta.get("License-Expression") or ", ".join(kinds)
                 or (meta.get("License") or "").strip().split("\n")[0][:60])
         source = extra.get("source", "https://pypi.org/project/{name}/{version}/")
         return Component(cid, meta["Name"], version, kind,
@@ -163,6 +169,9 @@ def problems(c: Component) -> list[str]:
     errors = []
     if not any(len(t.strip()) >= MIN_TEXT for t in c.texts.values()):
         errors.append(f"{c.name}: ライセンス文がありません")
+    kind, body = c.license.upper(), "\n".join(c.texts.values())
+    errors += [f"{c.name}: {k} のライセンスの本文がありません"
+               for k, mark in BODY_MARKS.items() if k in kind and mark not in body]
     if not c.license:
         errors.append(f"{c.name}: ライセンスの種類が分かりません")
     if not c.source and any(k in c.license.upper() for k in NEEDS_SOURCE):

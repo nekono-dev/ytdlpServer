@@ -15,6 +15,7 @@
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新
 │   ├── browser/                   ログイン用ブラウザ
 │   ├── web/                       操作画面と入口（nginx）
+│   ├── windows/                   Windows 版（作成中。今はログインの確認用の exe だけ）
 │   └── common/                    api・worker・browser で共有するコード
 ├── landing/                       ランディングページ（[説明](landing.md)）
 ├── tests/                         単体テスト。e2e/ は操作画面のテスト
@@ -43,6 +44,11 @@
 | `browser/src/session.py`        | ログイン操作の開始・保存・時間切れ               |
 | `browser/src/browser.py`        | Chromium の起動、画面の配信、入力                |
 | `browser/src/netscape.py`       | cookie の絞り込みと形式の変換                    |
+| `windows/src/windows_browser.py` | PC の Chrome・Edge の起動と停止。残りは `browser.py` を使う |
+| `windows/src/winjob.py`         | 子プロセスをまとめて止める仕組み（ジョブオブジェクト） |
+| `windows/src/login_check.py`    | ログインの確認用の exe の本体                    |
+| `windows/tools/build.py`        | exe と zip の作成、中身の検査                    |
+| `windows/tools/licensing.py`    | 組み込んだソフトウェアのライセンス文の収集と検査 |
 | `web/nginx/default.conf`        | 入口の行き先と、別のサイトからの操作の拒否       |
 | `web/src/app.js`                | 操作画面。タブ、サイトの編集、下から開く欄       |
 | `web/src/login.js`              | 操作画面のうち、ログイン中の画面                 |
@@ -89,6 +95,8 @@ npm run test:e2e
 | `test_dispatcher.py`・`test_dispatch_loop.py`    | worker の起動の判断、コンテナの操作               |
 | `test_updater.py`・`test_updater_asset.py`       | yt-dlp の更新                                     |
 | `test_browser.py`                                | ログイン操作、入力の変換、制御用の API            |
+| `test_licensing.py`                              | Windows 版に付けるライセンス文の収集と検査        |
+| `test_windows_login.py`                          | Windows 版のログイン。本物の Edge・Chrome を使い、Windows だけで動く |
 | `test_i18n.py`                                   | 画面の文に英語の対訳がそろっていること            |
 | `test_docs.py`                                   | 文書のリンク切れ                                  |
 | `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す |
@@ -99,13 +107,35 @@ npm run test:e2e
 
 ### 自動で動く検査
 
-プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 3 つを同時に動かす。
+プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 4 つを同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
 
 | 名前      | 内容                                                     |
 | --------- | -------------------------------------------------------- |
 | `unit`    | 単体テスト（文書のリンク切れの検査を含む）               |
 | `e2e`     | 操作画面とランディングページのテスト                     |
 | `compose` | コンテナの組み立てと起動、入口から各サービスへの到達     |
+| `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。zip は実行の画面の Artifacts に 14 日残る |
+
+## Windows 用の exe
+
+exe と zip は GitHub Actions の `windows` で作る。手元で作ったものは配布しない。Windows の手元で試すときは、Python 3.12.10 で次を実行すると `build/windows/` にできる。
+
+```powershell
+pip install -r services/windows/requirements.txt -r services/windows/requirements-build.txt
+python services/windows/tools/build.py login_check
+```
+
+### ライセンス文
+
+zip には、組み込んだソフトウェアごとの著作権表示とライセンスの本文（`licenses/`）と、目次（`THIRD-PARTY-NOTICES.md`）が入る。対象は、PyInstaller が実際に組み込んだファイルから決まる。次のときは作成が失敗するので、合わせて直す。
+
+| 失敗の内容 | 直し方 |
+| --- | --- |
+| ライセンス文が無い | 配布元の本文を `services/windows/licenses/` に置き、`bundled.json` の `python_packages` の `extra_texts` に書く |
+| どのソフトウェアのものか分からない | 持ち主を調べ、`bundled.json` の `components` に、名前・版・入手先・本文・ファイル名を加える |
+| 版が違う | Python の版を変えたときに起きる。その版の `PCbuild/get_externals.bat` を見て、`bundled.json` の版と本文を合わせる |
+
+使う部品は `services/windows/requirements.txt` に版を固定して書く。Docker 版の一覧とは分け、yt-dlp とその追加部品は入れない。
 
 ## 変更の進め方
 

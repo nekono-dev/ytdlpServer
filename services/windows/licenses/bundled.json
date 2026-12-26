@@ -10,9 +10,11 @@
     {"id": "zlib", "name": "zlib", "version": "1.3.1", "license": "Zlib", "source": "https://github.com/madler/zlib/tree/v1.3.1", "texts": ["zlib.txt"], "files": ["python312.dll"]},
     {"id": "expat", "name": "Expat", "version": "2.7.1", "license": "MIT", "source": "https://github.com/libexpat/libexpat/tree/R_2_7_1", "texts": ["expat.txt"], "files": ["pyexpat.pyd"]},
     {"id": "libmpdec", "name": "libmpdec", "version": "2.5.1", "license": "BSD-2-Clause", "source": "https://www.bytereef.org/mpdecimal/", "texts": ["libmpdec.txt"], "files": ["_decimal.pyd"]},
-    {"id": "microsoft-runtime", "name": "Microsoft Visual C++ Runtime", "version": "", "license": "Microsoft Distributable Code", "source": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files", "texts": ["microsoft-runtime.txt"], "files": ["vcruntime140*.dll", "msvcp140*.dll", "ucrtbase.dll", "api-ms-win-*.dll"], "always": true}
+    {"id": "microsoft-runtime", "name": "Microsoft Visual C++ Runtime", "version": "", "license": "Microsoft Distributable Code", "source": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files", "texts": ["microsoft-runtime.txt"], "files": ["vcruntime140*.dll", "msvcp140*.dll"], "always": true}
   ],
   "python_packages": {
+    "pyinstaller": {"license": "GPL-2.0-or-later WITH Bootloader-exception; run-time hooks: Apache-2.0"},
+    "requests-file": {"extra_texts": ["apache-2.0.txt"]},
     "certifi": {"extra_texts": ["mpl-2.0.txt"], "source": "https://github.com/certifi/python-certifi/tree/{version}"}
   }
 }
