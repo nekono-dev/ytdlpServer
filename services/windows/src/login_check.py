@@ -37,7 +37,7 @@ WEB_DIR = (Path(FROZEN_DIR) / "web" if FROZEN_DIR
 SESSION_TIMEOUT = 1800   # ロックや画面が消えるのを待てるよう、本番(15 分)より長くする
 LOG = DATA / "diagnostic.log"
 PAGE_STATE = ("JSON.stringify([document.readyState, document.visibilityState, "
-              "document.body ? document.body.innerText.length : -1, innerWidth, innerHeight])")
+              "document.body ? document.body.innerText.length : -1, innerWidth, innerHeight, navigator.webdriver])")
 EMPTY = {"options": "", "savedir": "", "namefield": ""}
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 

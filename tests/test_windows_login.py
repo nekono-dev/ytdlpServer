@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#0a0">
 <input id="i" autofocus style="position:absolute;left:0;top:0;width:300px;height:100px">
-<script>i.oninput = () => fetch('/typed?v=' + encodeURIComponent(i.value));</script>"""
+<script>fetch('/webdriver?v=' + navigator.webdriver);
+i.oninput = () => fetch('/typed?v=' + encodeURIComponent(i.value));</script>"""
 
 
 def setUpModule() -> None:
@@ -77,8 +78,12 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
         async def typed(request: web.Request) -> web.Response:
             self.typed.append(request.query["v"])
             return web.Response()
+
+        async def webdriver(request: web.Request) -> web.Response:
+            self.webdriver = request.query["v"]
+            return web.Response()
         site = web.Application()
-        site.add_routes([web.get("/", page), web.get("/typed", typed)])
+        site.add_routes([web.get("/", page), web.get("/typed", typed), web.get("/webdriver", webdriver)])
         runner = web.AppRunner(site)
         await runner.setup()
         self.addAsyncCleanup(runner.cleanup)
@@ -153,6 +158,7 @@ class WindowsLoginTest(unittest.IsolatedAsyncioTestCase):
             await ws.send_str(json.dumps({"type": "text", "text": text}))
         await self.until(lambda: "Abc-1日本語" in self.typed, f"文字が届かない: {self.typed}")
         await self.until(lambda: len(self.frames) > before, "入力の後の画面が届かない")
+        self.assertEqual(self.webdriver, "false", "自動操作とみなされ、サイトにログインを断られる")
         self.assertTrue(processes_using(str(self.data)))   # 探し方が合っていること
 
         status, body = await self.call("POST", "/login/session/commit")

@@ -10,6 +10,7 @@ import contextlib
 import ctypes
 import os
 import shutil
+import socket
 import time
 import winreg
 from ctypes import wintypes
@@ -95,7 +96,14 @@ def major_version(exe: str) -> str:
     return "140"
 
 
-def browser_args(exe: str, profile_dir: str, *, mobile: bool) -> list[str]:
+def free_port() -> int:
+    """PC の中だけで使う、空いているポート。"""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def browser_args(exe: str, profile_dir: str, port: int, *, mobile: bool) -> list[str]:
     """ブラウザの起動コマンド。
 
     --no-sandbox や描画の指定は、コンテナの制約のためのものなので使わない。
@@ -103,8 +111,9 @@ def browser_args(exe: str, profile_dir: str, *, mobile: bool) -> list[str]:
     """
     args = [
         exe, f"--user-data-dir={profile_dir}",
-        # 空いている番号を選ばせ、DevToolsActivePort から読む
-        "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+        # 番号は 0(ブラウザに選ばせる)にしない。0 は自動操作の印とみなされ、
+        # navigator.webdriver が true になって、人が操作していてもログインを断られる
+        f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
         "--no-first-run", "--no-default-browser-check", *KEEP_RENDERING,
         "--window-size=1280,1000",
     ]
@@ -119,6 +128,7 @@ class WindowsBrowser(ChromiumBrowser):
     def __init__(self, *, mobile: bool) -> None:
         super().__init__(mobile=mobile)
         self.job: Job | None = None
+        self.port: int | None = None
 
     @staticmethod
     def _profile_root() -> str:
@@ -135,14 +145,14 @@ class WindowsBrowser(ChromiumBrowser):
         tmp = Path(self.profile_dir) / "tmp"
         tmp.mkdir(exist_ok=True)
         self.job = Job()
+        self.port = free_port()
         self.procs.append(self.job.popen(
-            browser_args(exe, self.profile_dir, mobile=self.mobile),
+            browser_args(exe, self.profile_dir, self.port, mobile=self.mobile),
             env={"TEMP": str(tmp), "TMP": str(tmp)}))
         print("INFO: browser started:", exe)
 
     def _debug_port(self) -> int | None:
-        lines = (Path(self.profile_dir) / "DevToolsActivePort").read_text().splitlines()
-        return int(lines[0])
+        return self.port
 
     async def _kill(self) -> None:
         if self.job:
