@@ -2,8 +2,8 @@
 
 ## 1. ファイル名の番号
 
-- [ ] 1.1 番号を `_001` の形にする（`jobs.reserve_output_name`）。`tests/test_worker_runtime.py` を直し、999 を超える場合を足して通ることを確かめる
-- [ ] 1.2 `docs/manual/download.md` の番号の説明を直し、`tests/test_docs.py` が通ることを確かめる
+- [x] 1.1 番号を `_001` の形にする（`jobs.reserve_output_name`）。`tests/test_worker_runtime.py` を直し、999 を超える場合を足して通ることを確かめる
+- [x] 1.2 `docs/manual/download.md` の番号の説明を直し、`tests/test_docs.py` が通ることを確かめる
 
 ## 2. 完了の再実行（サーバ側）
 

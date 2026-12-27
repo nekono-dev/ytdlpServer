@@ -187,12 +187,12 @@ def reserve_output_name(
         ttl: int) -> str:
     """保存先で競合しないファイル名を選び、他のジョブに使われないよう予約する。
 
-    同名のファイル (拡張子と途中のファイルを問わない) があれば、末尾に ' (1)'、' (2)'
-    と連番を付ける。予約は Redis の SET NX で行い、同じジョブなら同じ名前を返す。
+    同名のファイル (拡張子と途中のファイルを問わない) があれば、末尾に '_001'、'_002'
+    と連番を付ける (999 の次は '_1000')。予約は Redis の SET NX で行い、同じジョブなら同じ名前を返す。
     """
     n = 0
     while True:
-        name = base if n == 0 else f"{base} ({n})"
+        name = base if n == 0 else f"{base}_{n:03d}"
         n += 1
         if any(Path(p) for p in glob.glob(str(dest_dir / (glob.escape(name) + ".*")))):  # noqa: PTH207
             continue
