@@ -1,0 +1,41 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box} body{margin:0;padding:26px;background:#8b919b;font:13px/1.65 "Yu Gothic UI","Noto Sans CJK JP",sans-serif;color:#1b1b1b;width:max-content}
+.cap{color:#fff;font-weight:700;font-size:17px;margin:0 0 9px}.frame{margin-bottom:28px;width:max-content}
+.win{width:660px;background:#fff;border:1px solid #6d7278;box-shadow:0 8px 26px #0005}
+.bar{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#f3f3f3;font-size:12px}
+h1{font-size:18px;line-height:1.4;margin:0 0 8px}p{margin:0 0 8px}.sub{color:#5a5a5a}ul{margin:4px 0 0;padding-left:18px}li{margin:3px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;border:1px solid #b8b8b8;background:#fdfdfd;font-size:13px;min-width:180px}
+.btn.off{color:#8a8a8a;background:#f3f3f3;min-width:110px}.btn.s{min-width:100px}
+.foot{display:flex;gap:10px;justify-content:flex-end;padding:13px 20px;background:#f0f0f0}
+/* 通知の絵 */
+.ph{position:relative;width:170px;height:228px;border:5px solid #23272e;border-bottom:0;border-radius:28px 28px 0 0;background:linear-gradient(#d9c2a8,#b98d80 60%,#8c6a78);overflow:hidden;flex:none}
+.ph .isl{position:absolute;top:8px;left:50%;width:46px;height:12px;margin-left:-23px;border-radius:8px;background:#23272e}
+.ph .t{position:absolute;top:39px;left:0;right:0;text-align:center;color:#fff;font:300 34px/1.1 sans-serif}
+.ph .d{position:absolute;top:24px;left:0;right:0;text-align:center;color:#fff;font-size:9px}
+.nt{position:absolute;display:flex;gap:9px;align-items:center;background:#fffffff2;border-radius:14px;padding:9px 11px;box-shadow:0 6px 18px #0004;line-height:1.35;color:#1b1b1b}
+.nt img{width:30px;height:30px;border-radius:7px}.nt b{display:block;font-size:11px}.nt span{font-size:10.5px}.nt i{margin-left:auto;align-self:flex-start;font:normal 9px sans-serif;color:#777}
+.badge{position:absolute;right:-7px;top:-7px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font:700 12px/20px sans-serif;text-align:center}
+.A{display:flex;gap:36px;padding:24px 20px 0 36px}.pic{position:relative;flex:none;width:200px;height:228px;align-self:flex-end}.pic .ph{margin-left:15px}.pic .nt{left:-14px;top:104px;width:228px}
+.B{padding:22px 24px 22px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.card{border:1px solid #c8c8c8;display:flex;flex-direction:column;padding:0 16px 16px}
+.card .top{height:128px;margin:0 -16px 12px;background:#f4f1ec;position:relative;overflow:hidden;display:flex;justify-content:center}.card .ph{position:absolute;top:16px}.card .nt{top:72px;width:244px;left:50%;margin-left:-122px;white-space:nowrap}
+.card h2{font-size:15px;margin:0 0 4px}.card ul{margin-bottom:14px}.card .btn{margin-top:auto;width:100%}
+.hero{height:158px;background:#f4f1ec;position:relative;overflow:hidden}.hero .ph{position:absolute;left:245px;top:20px}.hero .nt{left:206px;top:98px;width:248px}
+.C{padding:18px 26px 18px}.opt{display:flex;gap:11px;padding:11px 12px;border:1px solid #c8c8c8;margin-top:9px}.opt>i{flex:none;width:16px;height:16px;margin-top:3px;border:1px solid #6b6b6b;border-radius:50%}.opt b{font-size:14px}
+.Q{padding:22px 26px}.qrow{display:flex;gap:26px;margin-top:12px;border-top:1px solid #ddd;padding-top:18px}.qrow>img{width:196px;height:196px}
+.lnk{color:#0b5cad;text-decoration:underline}ol{margin:6px 0 0;padding-left:20px}ol li{margin:4px 0}.st{margin-top:14px;padding:8px 11px;background:#f3f3f3;color:#444}
+.set{padding:14px 16px 0;background:#f0f0f0}.tabs span{display:inline-block;padding:6px 20px;border:1px solid #d0d0d0;border-bottom:0;background:#e9e9e9}.tabs span.on{background:#fff;font-weight:700}
+.page{background:#fff;border:1px solid #d0d0d0;padding:16px}.page hr{border:0;border-top:1px solid #ddd;margin:14px 0}.two{display:flex;justify-content:space-between;gap:20px}.chk{display:flex;gap:8px;align-items:center}.chk i{width:14px;height:14px;border:1px solid #6b6b6b;font:700 12px/12px sans-serif;text-align:center;background:#fff}.page .btn{min-width:0;padding:4px 12px;margin-top:8px}.blue{background:#0b5cad;border-color:#0b5cad;color:#fff;font-weight:700}.page .off{min-width:0}</style>
+<script>
+const nt=`<div class=nt><img src=icon.svg><div><b>ダウンロードが完了しました</b><span>朝の散歩道を歩く</span></div><i>今</i></div>`;
+const ph=(n)=>`<div class=ph><div class=d>12月27日 日曜日</div><div class=t>9:41</div><div class=isl></div></div>${n?nt:''}`;
+const win=(cap,title,body)=>document.write(`<div class=frame><p class=cap>${cap}</p><div class=win><div class=bar><span>${title}</span><span>✕</span></div>${body}</div></div>`);
+const T='ytdlp Server へようこそ', two='<div class=btn>SSL を有効にする</div><div class=btn>SSL なしで続ける</div>';
+if(location.hash!='#qr'){
+win('初回起動のダイアログ',T,`<div class=A><div class=pic>${ph(1)}</div><div style="padding-bottom:20px"><h1>スマートフォンで通知を受け取りますか？</h1><p>スマホの通知機能が必要な場合は、SSL（通信の暗号化）を有効にしてください。</p><b>SSL を有効にする場合</b><ul><li>この PC とスマホの両方で設定が必要です</li><li>この PC の IP アドレスを固定します</li><li>スマホに、この PC が作った証明書を信頼させます</li><li>設定には時間がかかります</li></ul><p style="margin-top:10px"><b>かんたんに始めたい場合</b><br>SSL なしで続けられます。通知のほかは同じように使え、後から設定画面で有効にできます。</p></div></div><div class=foot>${two}</div>`);
+}else{
+win('「SSL を有効にする」を選んだ後の画面','ytdlp Server の設定 - SSL',`<div class=Q><h1>スマートフォンに証明書を入れます</h1><p>スマホを同じ LAN（Wi-Fi）につなぎ、カメラで QR コードを読み取ってください。</p><div class=qrow><img src=qr-example.svg><div><b>開くページ</b><br><span class=lnk>http://192.168.1.23:8080/setup.html</span><p style="margin-top:12px"><b>ページの案内に沿って行うこと</b></p><ol><li>PC のアドレスを固定する（事前準備）</li><li>証明書を入れて、信頼する</li><li>ホーム画面に追加して、通知を有効にする</li></ol></div></div><div class=st>スマホからの SSL の接続を待っています…　つながると、ここに表示します。</div></div><div class=foot><div class=btn>SSL の設定をやめる</div><div class="btn s">閉じる</div></div>`);
+}
+if(location.hash=='#settings'){document.querySelector('.frame').remove();
+const pg=(on)=>`<div class=set><div class=tabs><span class=on>基本</span><span>詳細設定</span></div><div class=page><div class=sub>（ソフトウェアの一覧と動画の保存先は、今のまま）</div><hr><div class=two><div><b>スマートフォンなどで開く</b><br><span class=lnk>${on?'https://192.168.1.23:8443/':'http://192.168.1.23:8080/'}</span><br><span class=sub>同じ LAN につないだ端末で、<br>QR コードを読み取るか、このアドレスを開きます。</span></div><img src=qr-example.svg width=92 height=92></div><hr><b>スマートフォンへの通知</b><div class=chk style="margin-top:6px"><i>${on?'✓':''}</i>SSL を有効にする（通知に必要。スマホに証明書を入れる設定が要ります）</div><div class="btn ${on?'':'off'}">証明書を入れる画面を開く</div></div></div><div class=foot><div class="btn s blue">保存して再起動</div><div class="btn s">キャンセル</div></div>`;
+win('設定画面・基本（SSL が無効）','ytdlp Server の設定',pg(0));win('設定画面・基本（SSL が有効）','ytdlp Server の設定',pg(1));}
+</script>
