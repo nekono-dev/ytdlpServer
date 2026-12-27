@@ -66,6 +66,7 @@ def _load_job_from_hash(key: str) -> dict[str, Any]:
         "module": json.loads(data.get("module") or "null"),  # 前の版の記録には無い
         "module_url": data.get("module_url", ""),
         "output_name": data.get("output_name", ""),
+        "overwrite": data.get("overwrite") == "1",
         "id": key.split(":")[-1],
     }
 
@@ -176,7 +177,7 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         record_failure(key, job.get("auth_profile"), str(e), job.get("url"))
         return 0
 
-    if not job.get("output_name"):
+    if not job.get("output_name") or job.get("overwrite"):
         # 保存先の同名ファイルと競合しない名前を選び、再実行でも使えるよう記録する
         try:
             dest_dir, base_name = output_target(job)
@@ -189,8 +190,13 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
             print("ERROR: destination unavailable:", e)
             record_failure(key, job.get("auth_profile"), DESTINATION_UNAVAILABLE, job.get("url"))
             return 0
-        job["output_name"] = jobs.reserve_output_name(
-            redis_client, dest_dir, base_name, key.split(":")[-1], REDIS_TTL)
+        job_id = key.split(":")[-1]
+        if job.get("overwrite"):
+            job["output_name"] = job.get("output_name") or base_name
+            jobs.hold_output_name(redis_client, dest_dir, job["output_name"], job_id, REDIS_TTL)
+        else:
+            job["output_name"] = jobs.reserve_output_name(
+                redis_client, dest_dir, base_name, job_id, REDIS_TTL)
         redis_client.hset(key, "output_name", job["output_name"])
 
     status, output = _execute(job, stop_requested)

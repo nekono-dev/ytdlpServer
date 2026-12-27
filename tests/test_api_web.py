@@ -457,6 +457,49 @@ class JobsTest(Base):
         self.assertEqual(client.get("/jobs").json["ttl"], 1209600)
 
 
+class RerunTest(Base):
+    def record(self, job_id: str, **kw: object) -> None:
+        self.redis.hset(f"ytdlp:jobs:completed:{job_id}", mapping={
+            "status": "completed", "url": NICO, "options": '["-x"]', "savedir": "d", "filename": "f",
+            "output_name": "f_001", "module": json.dumps(MODULE), "module_url": BILI, "auth_profile": "",
+            "thumbnail": "https://img.example/1.jpg", "failed_count": "0", "created_at": "100", **kw})
+
+    def retry(self, body: object = None) -> int:
+        r = self.client.post("/download/retry", json=body) if body is not None else self.client.post("/download/retry")
+        self.assertEqual(r.status_code, 200)
+        return r.json["count"]
+
+    def test_completed_job_is_queued_again_with_same_contents(self) -> None:
+        self.record("done")
+        self.assertEqual(self.retry({"ids": ["done", "done"]}), 1)
+        self.assertEqual(self.redis.hashes, {})
+        job = json.loads(self.redis.lists["ytdlp:queue"][0])
+        self.assertGreater(job.pop("created_at"), 100)
+        self.assertEqual(job, {
+            "id": "done", "url": NICO, "options": ["-x"], "savedir": "d", "filename": "f", "output_name": "f_001",
+            "module": MODULE, "module_url": BILI, "auth_profile": "", "thumbnail": "https://img.example/1.jpg",
+            "overwrite": True})
+        self.assertEqual([(j["id"], j["status"], j["title"]) for j in self.jobs()], [("done", "queued", "f_001")])
+        self.assertEqual(self.redis.published, [("ytdlp:events", "queued")])
+
+    def test_second_call_does_not_queue_twice(self) -> None:
+        self.record("done")
+        self.assertEqual((self.retry({"ids": ["done"]}), self.retry({"ids": ["done"]})), (1, 0))
+        self.assertEqual(len(self.redis.lists["ytdlp:queue"]), 1)
+
+    def test_omitted_ids_leave_completed_records(self) -> None:
+        self.record("done")
+        self.assertEqual(self.retry(), 0)
+        self.assertIn("ytdlp:jobs:completed:done", self.redis.hashes)
+        self.assertNotIn("ytdlp:queue", self.redis.lists)
+
+    def test_record_of_older_version_is_queued(self) -> None:
+        self.redis.hset("ytdlp:jobs:completed:old", mapping={"status": "completed", "url": NICO, "filename": "f"})
+        self.assertEqual(self.retry({"ids": ["old"]}), 1)
+        job = json.loads(self.redis.lists["ytdlp:queue"][0])
+        self.assertEqual((job["options"], job["module"], job["output_name"]), ([], None, ""))
+
+
 class ThumbnailsTest(Base):
     def setUp(self) -> None:
         super().setUp()

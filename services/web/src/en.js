@@ -172,6 +172,7 @@ export default {
   "動画が見つかりませんでした。": "No video was found.",
   "yt-dlp が見つかりません。置き場所を確かめてください。": "yt-dlp was not found. Check where it is placed.",
   "保存先のフォルダの名前が長すぎます。": "The name of the download folder is too long.",
+  "前のファイルを置き換えられませんでした。ファイルを使っているアプリを閉じてから、もう一度実行してください。": "The previous file could not be replaced. Close any app that is using it, then run it again.",
   "保存先に、点だけの名前は使えません。": "The folder name cannot be only dots.",
   "保存先のフォルダを使えません。接続と、書き込みの権限を確かめてください。": "The download folder is not available. Check that it is connected and writable.",
   "解析の途中でサーバが再起動しました。": "The server restarted while checking the URL.",

@@ -649,6 +649,10 @@ def retry_failed_jobs() -> tuple[dict, int]:
             except Exception as e:
                 print("WARNING: failed to reset failed_count for key", key, e)
                 continue
+        # 完了の記録は、指定されたときだけ積み直す (省略は、失敗の再試行だけ)
+        for job_id in dict.fromkeys(ids or []):
+            if job_status.requeue_completed(redis_client, job_id):
+                reset_count += 1
         if reset_count:
             notify("queued")
         # 解析に失敗した受け付けは、最初に送られた内容でもう一度解析する

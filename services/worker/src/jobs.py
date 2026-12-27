@@ -98,6 +98,9 @@ def commit_from_processing(
         "module": _to_str(job.get("module") or ""),
         "module_url": _to_str(job.get("module_url") or ""),
         "thumbnail": _to_str(job.get("thumbnail") or ""),
+        # 再実行 (完了のやり直し) では、前と同じ名前で置き換える
+        "output_name": _to_str(job.get("output_name") or ""),
+        "overwrite": "1" if job.get("overwrite") else "",
         "worker_id": worker_id,
         "started_at": _to_str(time.time()),
     }
@@ -182,6 +185,18 @@ def take_retryable_failed(
     return None
 
 
+def _name_key(dest_dir: Path, name: str) -> str:
+    digest = hashlib.sha1(file_names.identity(dest_dir / name).encode(), usedforsecurity=False).hexdigest()
+    return f"ytdlp:names:{digest}"
+
+
+def hold_output_name(
+        client: redis_module.Redis, dest_dir: Path, name: str, job_id: str,
+        ttl: int) -> None:
+    """再実行で使う名前を、他のジョブが選ばないようにする (前のファイルが消されていても)。"""
+    client.set(_name_key(dest_dir, name), job_id, nx=True, ex=ttl)
+
+
 def reserve_output_name(
         client: redis_module.Redis, dest_dir: Path, base: str, job_id: str,
         ttl: int) -> str:
@@ -196,8 +211,7 @@ def reserve_output_name(
         n += 1
         if any(Path(p) for p in glob.glob(str(dest_dir / (glob.escape(name) + ".*")))):  # noqa: PTH207
             continue
-        digest = hashlib.sha1(file_names.identity(dest_dir / name).encode(), usedforsecurity=False).hexdigest()
-        key = f"ytdlp:names:{digest}"
+        key = _name_key(dest_dir, name)
         if client.set(key, job_id, nx=True, ex=ttl) or client.get(key) == job_id:
             return name
 

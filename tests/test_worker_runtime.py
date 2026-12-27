@@ -288,6 +288,102 @@ class RuntimeTest(unittest.TestCase):
             (Path(self.download) / f"{name}.mp4").write_text("x")
         self.assertEqual(self.reserve("z", "j1"), "z_1000")
 
+    # ---- 再実行 (完了のやり直し) ------------------------------------------------
+
+    def rerun(self, result: object, **job: object) -> None:
+        """再実行のジョブを 1 件動かす。result(出力先の拡張子を除いたパス) が yt-dlp の代わりをする。"""
+        if job:
+            self.redis.rpush("ytdlp:queue", json.dumps({
+                "id": "r", "url": "u", "options": [], "savedir": "", "filename": "f", "output_name": "f",
+                "overwrite": True, **job}))
+
+        def fake(job: dict, url: str, options: list, target: Path, on_start: object = None) -> tuple[bool, str]:
+            return result(target)
+
+        with mock.patch.object(self.download_module, "_download", side_effect=fake):
+            self.m.run_once("w1", threading.Event())
+
+    def saved(self) -> dict[str, str]:
+        return {str(p.relative_to(self.download)): p.read_text()
+                for p in Path(self.download).rglob("*") if p.is_file()}
+
+    def status(self) -> str:
+        return next(k for k in self.redis.hashes if k.endswith(":r")).split(":")[2]
+
+    def fetch(self, target: Path) -> tuple[bool, str]:
+        Path(f"{target}.mp4").write_text("new")
+        Path(f"{target}.ja.vtt").write_text("sub")
+        return True, "ok"
+
+    def break_off(self, target: Path) -> tuple[bool, str]:
+        Path(f"{target}.mp4.part").write_text("half")
+        return False, "ERROR: boom"
+
+    def test_rerun_replaces_the_file_after_success(self) -> None:
+        (Path(self.download) / "f.mp4").write_text("old")
+        seen: list[dict] = []
+
+        def fetch(target: Path) -> tuple[bool, str]:
+            seen.append(self.saved())
+            return self.fetch(target)
+
+        self.rerun(fetch, output_name="f")
+        self.assertEqual(seen, [{"f.mp4": "old"}], "取得の間は前のファイルのまま")
+        self.assertEqual(self.saved(), {"f.mp4": "new", "f.ja.vtt": "sub"})
+        self.assertEqual((self.status(), list(Path(self.download).iterdir()).__len__()), ("completed", 2))
+
+    def test_failed_rerun_keeps_the_file_and_retry_replaces_it(self) -> None:
+        (Path(self.download) / "f.mp4").write_text("old")
+        self.rerun(self.break_off, output_name="f")
+        self.assertEqual((self.status(), self.saved()), ("failed", {"f.mp4": "old"}))
+        self.assertEqual([p.name for p in Path(self.download).iterdir()], ["f.mp4"], "一時フォルダを残さない")
+        self.rerun(self.fetch)   # 自動の再試行
+        self.assertEqual((self.status(), self.saved()), ("completed", {"f.mp4": "new", "f.ja.vtt": "sub"}))
+
+    def test_interrupted_rerun_is_cleaned_and_fetched_from_the_start(self) -> None:
+        (Path(self.download) / "f.mp4").write_text("old")
+        work = self.download_module.rerun_dir(Path(self.download), "r")
+        work.mkdir()
+        (work / "f.mp4.part").write_text("left by a crash")
+        seen: list[list[str]] = []
+
+        def fetch(target: Path) -> tuple[bool, str]:
+            seen.append([p.name for p in target.parent.iterdir()])
+            return self.fetch(target)
+
+        self.rerun(fetch, output_name="f")
+        self.assertEqual(seen, [[]])
+        self.assertEqual(self.saved(), {"f.mp4": "new", "f.ja.vtt": "sub"})
+        self.assertFalse(work.exists())
+
+    def test_rerun_without_previous_file_uses_the_same_name(self) -> None:
+        self.rerun(self.fetch, output_name="f_001")
+        self.assertEqual(sorted(self.saved()), ["f_001.ja.vtt", "f_001.mp4"])
+        self.assertEqual(self.reserve("f_001", "other"), "f_001_001", "別のジョブは同じ名前を使わない")
+
+    def test_rerun_of_record_without_output_name_does_not_add_number(self) -> None:
+        (Path(self.download) / "f.mp4").write_text("old")
+        self.rerun(self.fetch, output_name="")
+        self.assertEqual(self.saved()["f.mp4"], "new")
+
+    def test_rerun_reports_file_that_cannot_be_replaced(self) -> None:
+        (Path(self.download) / "f.mp4").write_text("old")
+
+        def fetch(target: Path) -> tuple[bool, str]:
+            Path(f"{target}.mp4").write_text("new content")   # 大きいので先に移される
+            Path(f"{target}.ja.vtt").write_text("sub")
+            return True, "ok"
+
+        with mock.patch.object(self.download_module.files, "replace", side_effect=PermissionError("in use")):
+            self.rerun(fetch, output_name="f")
+        self.assertEqual(self.saved(), {"f.mp4": "old"})
+        self.assertIn("ファイルを使っているアプリを閉じて", self.redis.hget("ytdlp:jobs:failed:r", "error"))
+
+    def test_rerun_with_long_name(self) -> None:
+        name = "a" * 200
+        self.rerun(self.fetch, filename=name, output_name=name)
+        self.assertEqual(sorted(self.saved()), [f"{name}.ja.vtt", f"{name}.mp4"])
+
     def test_worker_id_comes_from_environment(self) -> None:
         main = load_service("worker", self.dir, entry=True)
         with mock.patch.dict(os.environ, {"WORKER_ID": "w-fixed"}), \

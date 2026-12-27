@@ -7,9 +7,9 @@
 
 ## 2. 完了の再実行（サーバ側）
 
-- [ ] 2.1 `POST /download/retry` で指定の完了の記録を積み直す。`tests/test_api_web.py` で、完了の指定・`ids` の省略・2 回の呼び出しを確かめる
-- [ ] 2.2 `overwrite` のジョブを一時フォルダに取得して置き換える。worker のテストで、成功・失敗・中断・再試行・前のファイル無し・長い名前を確かめ、Redis の代わりの保存（`local_store`）でも通ることを確かめる
-- [ ] 2.3 `docs/manual/api.md` と `docs/architecture.md` に再実行とファイルの扱いを書き、`tests/test_docs.py` が通ることを確かめる
+- [x] 2.1 `POST /download/retry` で指定の完了の記録を積み直す。`tests/test_api_web.py` で、完了の指定・`ids` の省略・2 回の呼び出しを確かめる
+- [x] 2.2 `overwrite` のジョブを一時フォルダに取得して置き換える。worker のテストで、成功・失敗・中断・再試行・前のファイル無し・長い名前を確かめ、Redis の代わりの保存（`local_store`）でも通ることを確かめる
+- [x] 2.3 `docs/manual/api.md` と `docs/architecture.md` に再実行とファイルの扱いを書き、`tests/test_docs.py` が通ることを確かめる
 
 ## 3. 進み具合（サーバ側）
 
