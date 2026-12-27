@@ -34,6 +34,24 @@ Press “Change” on the settings, edit them, then press “Apply”. They are 
 
 Failed downloads are retried automatically. When one reaches the limit and stops, press “Retry” or “Retry all failed” in the Status tab.
 If it says “Login required”, press “Login”. After you log in and save, the download runs again.
+You can also swipe a failed row to the right to run it again.
+
+### Download a finished video again
+
+In the Status tab and under “Recent”, swipe a done row to the right. With a mouse, press the round arrow at the right end of the row. It runs when you press “Run again” in the confirmation; “Keep” or going back changes nothing.
+
+- The file is saved under the same name, without a number. A file with the same name is overwritten only after the download succeeds. If it fails, the previous file stays.
+- While it overwrites, you need room for both the previous file and the new one.
+- If the extension changes (for example, the source changed its format), the previous file stays too.
+- If you are asked to close the app that is using the file, stop playing it, then run it again.
+
+### Progress
+
+A running row shows a bar, what is happening (downloading video, downloading audio, downloading, merging video and audio, or finishing), the percentage, the speed and the time left. It updates every 3 seconds.
+
+- When the total size or the video length is unknown, no percentage is shown and the bar keeps moving.
+- A short download or merge may finish before the display changes.
+- Downloads such as a specified time range only show “Downloading”.
 
 ### Remove records
 
@@ -149,7 +167,7 @@ Only one login can run at a time. It ends automatically after 900 seconds (chang
 
 On a phone, swipe left to go to the next tab and right to go to the previous one. The order is Download, Status, Sites.
 
-- On a done or failed row, swiping left removes its record instead. To go from Status to Sites, swipe on the heading or an empty area, or press the tab at the bottom.
+- On a done or failed row, swiping left removes its record and swiping right runs it again (except rows that need a login). To go from Status to Sites, swipe on the heading or an empty area, or press the tab at the bottom.
 - Swiping does not switch tabs while a panel or a site's settings is open, or on a wide screen where the tabs are listed on the left.
 
 ## Go back or cancel
