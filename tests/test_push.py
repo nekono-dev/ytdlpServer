@@ -192,6 +192,13 @@ class HistoryTest(Base):
         self.assertEqual(self.history(), [("completed", "残る")])
 
 
+class SetupInfoTest(Base):
+    def test_docker_gives_only_the_platform_and_no_certificate(self) -> None:
+        client = self.api.app.test_client()
+        self.assertEqual(client.get("/setup/info").json, {"platform": "docker"})
+        self.assertEqual(client.get("/setup/ca.crt").status_code, 404)
+
+
 class SubscriptionTest(Base):
     def setUp(self) -> None:
         super().setUp()

@@ -14,6 +14,8 @@
 | GET      | `/jobs`               | [状況の一覧](#状況の一覧)                                              |
 | DELETE   | `/jobs/<id>`          | 完了か失敗の[記録を消す](#記録を消す)                                  |
 | DELETE   | `/jobs?status=completed` | 完了の[記録をすべて消す](#記録を消す)                               |
+| GET      | `/setup/info`         | 通知の手順のページ (`setup.html`) が読む、版の種類と PC の値          |
+| GET      | `/setup/ca.crt`       | Windows 版の SSL の発行元の証明書。Docker 版と SSL が無効のときは 404  |
 | GET      | `/push/key`           | [通知](#通知)の登録に使う公開鍵                                        |
 | GET      | `/push/history`       | 通知の履歴                                                             |
 | POST     | `/push/subscriptions` | 端末を通知の宛先に登録する                                             |

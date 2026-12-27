@@ -39,7 +39,7 @@ def reset() -> None:
         sites={p["name"]: {"name": p["name"], "label": p["label"], "domains": p["domains"], "preset": True,
                            "start_url": p["start_url"], "login": "missing", "updated_at": None, **setting()}
                for p in common},
-        jobs=[], schedule=[], requests=[], history=[], push=[], login_required=False, slow=False, ttl=30 * 86400)
+        jobs=[], schedule=[], requests=[], history=[], push=[], setup={"platform": "docker"}, login_required=False, slow=False, ttl=30 * 86400)
     STATE["sites"]["youtube"].update(setting("-f bv*+ba/best --merge-output-format mp4", "youtube"))
     STATE["sites"]["niconico"].update(login="expired", savedir="niconico")
 
@@ -127,6 +127,10 @@ async def push_history(_: web.Request) -> web.Response:
 async def push_subscription(request: web.Request) -> web.Response:
     STATE["push"].append({"method": request.method, **await request.json()})
     return web.json_response({}, status=201 if request.method == "POST" else 200)
+
+
+async def setup_info(_: web.Request) -> web.Response:
+    return web.json_response(STATE["setup"])
 
 
 async def delete_job(request: web.Request) -> web.Response:
@@ -228,7 +232,7 @@ def main() -> None:
         web.get("/jobs", jobs), web.delete("/jobs", delete_completed), web.delete("/jobs/{id:.+}", delete_job),
         web.post("/download", download), web.post("/download/retry", retry),
         web.post("/download/scheduled", scheduled), web.get("/schedule", schedule), web.post("/schedule", schedule),
-        web.get("/push/key", push_key), web.get("/push/history", push_history),
+        web.get("/setup/info", setup_info), web.get("/push/key", push_key), web.get("/push/history", push_history),
         web.post("/push/subscriptions", push_subscription), web.delete("/push/subscriptions", push_subscription),
         web.get("/test/state", test_state), web.post("/test/state", test_state),
         web.static("/", ROOT / "services/web/src")])

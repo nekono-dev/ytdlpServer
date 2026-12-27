@@ -754,6 +754,26 @@ def change_push_subscription() -> tuple[dict, int]:
     return jsonify({"message": "Removed."}), 200
 
 
+# ---- 通知を受け取る手順のページ (setup.html) ----
+
+# Windows 版は、起動時に差し替える (版の種類と PC の値、配る証明書のファイル)
+setup_info = lambda: {"platform": "docker"}  # noqa: E731
+ca_certificate = lambda: None  # noqa: E731
+
+
+@app.route("/setup/info", methods=["GET"])
+def get_setup_info() -> tuple[dict, int]:
+    return jsonify(setup_info()), 200
+
+
+@app.route("/setup/ca.crt", methods=["GET"])
+def get_ca_certificate() -> Response | tuple[dict, int]:
+    path = ca_certificate()
+    if path is None or not path.is_file():
+        return jsonify({"message": "Not found."}), 404
+    return Response(path.read_bytes(), mimetype="application/x-x509-ca-cert")
+
+
 # ---- サイトの設定 (画面が読んで /download に入れる。直接の呼び出しには適用しない) ----
 
 @app.route("/settings", methods=["GET"])

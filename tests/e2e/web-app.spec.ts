@@ -449,6 +449,81 @@ test.describe("通知のタブ", () => {
   })
 })
 
+test.describe("通知の手順のページ", () => {
+  const NETWORK = { address: "192.168.10.5", mask: "255.255.255.0", prefix: 24, gateway: "192.168.10.1", dns: "192.168.10.1", dhcp: true }
+  const open = async (page: Page, request: APIRequestContext, setup: object) => {
+    await setState(request, { setup })
+    await page.goto("/setup.html")
+    await expect(page.locator("#content")).toBeVisible()
+  }
+  const windows = (extra: object = {}) => ({ platform: "windows", ssl: true, ssl_url: "https://192.168.10.5:8443/", name: "DESKTOP-09", network: NETWORK, ...extra })
+  const headings = (page: Page) => page.locator("h2:visible")
+
+  test("Windows 版で SSL が有効なら、すべての手順を PC の値で示す", async ({ page, request }) => {
+    await open(page, request, windows())
+    await expect(headings(page)).toHaveCount(7)
+    await expect(page.locator("dd")).toHaveText(["192.168.10.5", "255.255.255.0", "192.168.10.1", "192.168.10.1"])
+    await expect(page.locator(".win b")).toHaveText(["192.168.10.5", "255.255.255.0", "192.168.10.1", "192.168.10.1"])
+    await expect(page.locator("body")).toContainText("ytdlp Server (DESKTOP-09)")
+    await expect(page.locator("a", { hasText: "証明書をダウンロード" })).toHaveAttribute("href", "setup/ca.crt")
+    await expect(page.locator("a", { hasText: "SSL のページを開く" })).toHaveAttribute("href", "https://192.168.10.5:8443/")
+  })
+
+  for (const width of [320, 390, 640]) {
+    test(`幅 ${width}px で、画像の欄の値が欄の中に収まる`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 760 })
+      await open(page, request, windows({ network: { ...NETWORK, address: "192.168.100.200", gateway: "192.168.100.254", dns: "192.168.100.254" } }))
+      const image = page.locator('img[src="windows-ip-edit.png"]')
+      await image.scrollIntoViewIfNeeded()
+      await expect.poll(() => image.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true)
+      const frame = (await image.boundingBox())!
+      for (const value of await page.locator(".win b").all()) {
+        const box = (await value.boundingBox())!
+        expect(box.x).toBeGreaterThan(frame.x)
+        expect(box.x + box.width).toBeLessThan(frame.x + frame.width * 0.94)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    })
+  }
+
+  test("固定済みなら、事前準備は 1 文だけにする", async ({ page, request }) => {
+    await open(page, request, windows({ network: { ...NETWORK, dhcp: false } }))
+    await expect(page.locator(".fixed")).toContainText("192.168.10.5）は、すでに固定されています")
+    await expect(page.locator(".win")).toHaveCount(0)
+  })
+
+  test("取得できない値は、PC で確かめ方を示し、画像の欄は空にする", async ({ page, request }) => {
+    await open(page, request, windows({ network: { ...NETWORK, gateway: null } }))
+    await expect(page.locator("dd").nth(2)).toHaveText("PC で確認")
+    await expect(page.locator('.win b[data-field="gateway"]')).toHaveText("")
+    await expect(page.locator(".unknown")).toBeVisible()
+  })
+
+  test("SSL が無効の Windows 版では、有効にする方法だけを示す", async ({ page, request }) => {
+    await open(page, request, { platform: "windows", ssl: false })
+    await expect(headings(page)).toHaveText(["SSL を有効にしてください"])
+  })
+
+  test("SSL の無い Docker 版では、SSL への対応を案内する", async ({ page, request }) => {
+    await open(page, request, { platform: "docker" })
+    await expect(headings(page)).toHaveText(["SSL への対応が必要です"])
+  })
+
+  test("SSL の Docker 版では、ホーム画面への追加と通知の有効化だけを示す", async ({ page, request }) => {
+    // 画面は HTTP で配るので、同じファイルを https の名前で開いたことにする
+    await page.route("https://docker.test/**", async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === "/setup/info") return route.fulfill({ json: { platform: "docker" } })
+      const r = await request.get(url.pathname)
+      return route.fulfill({ status: r.status(), headers: r.headers(), body: await r.body() })
+    })
+    await page.goto("https://docker.test/setup.html")
+    await expect(headings(page)).toHaveText(["1ホーム画面に追加する", "2通知を有効にする"])
+    await expect(page.locator(".add")).toHaveText("共有ボタンから「ホーム画面に追加」を選びます。")
+    await expect(page.locator("a", { hasText: "SSL のページを開く" })).toHaveCount(0)
+  })
+})
+
 test.describe("記録の削除", () => {
   const jobs = [
     { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },

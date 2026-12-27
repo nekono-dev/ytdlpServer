@@ -71,6 +71,7 @@ class Server:
             remove_leftovers()
             self.client = store.connect(f"sqlite:{data / 'data.db'}")
             api_app.redis_client = worker_run.redis_client = self.client
+            api_app.setup_info = lambda: {"platform": "windows", "ssl": False}
             release_all_leases(self.client)
             if interrupted := intakes.recover(self.client):
                 print("WARNING: marked interrupted requests as failed:", interrupted)
