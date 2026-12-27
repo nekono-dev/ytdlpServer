@@ -1,0 +1,58 @@
+# 一時的なもの。setup.html に載せる Windows の設定画面を撮る。main に入れる前に消す
+name: tmp-windows-shots
+on:
+  push:
+    branches: [feature/rerun-and-progress]
+    paths: [.github/workflows/tmp-windows-shots.yml]
+permissions:
+  contents: read
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: 日本語の表示を入れる
+        shell: powershell
+        timeout-minutes: 18
+        run: |
+          (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.Version.ToString()
+          "session: $((Get-Process -Id $PID).SessionId) interactive: $([Environment]::UserInteractive) user: $env:USERNAME"
+          try { Install-Language ja-JP -CopyToSettings | Format-List | Out-String } catch { "Install-Language: $_" }
+          try { Set-WinUILanguageOverride ja-JP; Set-WinUserLanguageList ja-JP -Force; Set-Culture ja-JP } catch { "$_" }
+          Set-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages -Type MultiString -Value @('ja-JP')
+          try { Get-InstalledLanguage | Format-Table | Out-String } catch { "$_" }
+      - name: 撮る
+        shell: powershell
+        timeout-minutes: 8
+        run: |
+          New-Item -ItemType Directory shots -Force | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+          $script:n = 0
+          function Shot($name) {
+            $b = [Windows.Forms.SystemInformation]::VirtualScreen
+            $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+            $g = [Drawing.Graphics]::FromImage($i)
+            try { $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size) } catch { "shot: $_" }
+            $script:n++; $i.Save("$PWD\shots\$($script:n)-$name.png"); "saved $name $($b.Width)x$($b.Height)"
+          }
+          $A = [Windows.Automation.AutomationElement]; $T = [Windows.Automation.TreeScope]
+          function All { $A::RootElement.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition) }
+          function Dump($name) {
+            All | ForEach-Object { $c = $_.Current; "$($c.ControlType.ProgrammaticName)`t$($c.AutomationId)`t$($c.Name)" } |
+              Out-File "shots\$name.txt" -Encoding utf8
+          }
+          Stop-Process -Name explorer, SystemSettings -Force -ErrorAction SilentlyContinue
+          Start-Sleep 5; Shot 'desktop'
+          Start-Process 'ms-settings:network-ethernet'
+          Start-Sleep 15; Shot 'ethernet'; Dump 'ethernet'
+          Get-Process SystemSettings, ApplicationFrameHost -ErrorAction SilentlyContinue | Format-Table | Out-String
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          retention-days: 3
