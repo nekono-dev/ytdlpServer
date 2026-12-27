@@ -391,7 +391,8 @@ class SettingsWindowTest(unittest.TestCase):
         w.save()
         self.assertIs(self.c.read_for_edit(self.file)["ssl"], True)
 
-        w = self.open(open_certificate=lambda: opened.append(True))
+        w = self.open(open_certificate=lambda: opened.append(True), address=lambda: "https://192.168.1.23:8443/")
+        self.until(w, w.address.winfo_ismapped)
         self.shot(w, "1-basic-ssl")
         w.certificate.invoke()
         self.assertEqual(opened, [True])

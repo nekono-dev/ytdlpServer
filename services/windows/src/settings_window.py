@@ -106,18 +106,6 @@ def styles(root: tk.Tk, scale: float) -> tuple:
     return font
 
 
-def draw_qr(canvas: tk.Canvas, url: str, side: int) -> None:
-    """side の大きさの中に、url の QR コードを描く。周りに、点 4 つ分の余白を取る。"""
-    rows = segno.make(url, error="m", micro=False).matrix
-    dot = max(side // (len(rows) + 8), 1)
-    start = (side - len(rows) * dot) // 2
-    for y, row in enumerate(rows):
-        for x, dark in enumerate(row):
-            if dark:
-                canvas.create_rectangle(start + x * dot, start + y * dot, start + (x + 1) * dot, start + (y + 1) * dot,
-                                        fill="#000000", width=0)
-
-
 class SettingsWindow:
     def __init__(self, root: tk.Tk, file: Path, *, saved: Callable[[set[str]], None],
                  open_link: Callable[[str], None], port_problem: str = "",
