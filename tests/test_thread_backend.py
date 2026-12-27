@@ -33,7 +33,7 @@ class ThreadBackendTest(unittest.TestCase):
         self.t = importlib.import_module("thread_backend")
         self.dispatch = sys.modules["dispatch"]
 
-    def fake_run(self, job: dict, on_process_start: object = None) -> tuple[bool, str]:
+    def fake_run(self, job: dict, on_process_start: object = None, **_: object) -> tuple[bool, str]:
         stopped = threading.Event()
         proc = mock.Mock()
         proc.poll.return_value = None
@@ -124,7 +124,7 @@ class ThreadBackendTest(unittest.TestCase):
         proc = mock.Mock()
         proc.poll.return_value = None
 
-        def slow_start(_job: dict, on_process_start: object = None) -> tuple[bool, str]:
+        def slow_start(_job: dict, on_process_start: object = None, **_: object) -> tuple[bool, str]:
             stop.set()
             time.sleep(0.5)            # 停止の指示が、起動より先に届く
             on_process_start(proc)

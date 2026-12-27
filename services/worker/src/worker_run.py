@@ -6,7 +6,7 @@ import os
 import subprocess
 import threading
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import redis
 
@@ -22,6 +22,9 @@ from download import (
     run_yt_dlp,
 )
 from ytdlp_options import check_options, check_url
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REDIS_TTL = int(os.environ.get("REDIS_TTL", str(30 * 24 * 60 * 60)))
 RETRY_COUNT = int(os.environ.get("RETRY_COUNT", "5"))
@@ -73,7 +76,8 @@ def _load_job_from_hash(key: str) -> dict[str, Any]:
 
 def _execute(
         job: dict[str, Any],
-        stop_requested: threading.Event) -> tuple[str, str]:
+        stop_requested: threading.Event,
+        on_progress: Callable[[dict], None] | None = None) -> tuple[str, str]:
     """yt-dlp を実行する。停止指示が来たら子プロセスを止めて中断扱いにする。"""
     proc_holder: dict[str, subprocess.Popen] = {}
     result_box: dict[str, tuple[bool, str]] = {}
@@ -84,7 +88,7 @@ def _execute(
             ytdlp_process.stop(proc, STOP_GRACE)
 
     def runner() -> None:
-        result_box["result"] = run_yt_dlp(job, on_process_start=on_start)
+        result_box["result"] = run_yt_dlp(job, on_process_start=on_start, on_progress=on_progress)
 
     t = threading.Thread(target=runner)
     t.start()
@@ -199,7 +203,9 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
                 redis_client, dest_dir, base_name, job_id, REDIS_TTL)
         redis_client.hset(key, "output_name", job["output_name"])
 
-    status, output = _execute(job, stop_requested)
+    status, output = _execute(
+        job, stop_requested,
+        lambda value: jobs.record_progress(redis_client, key, worker_id, value))
 
     if not jobs.is_owner(redis_client, key, worker_id):
         # dispatcher に回収され、既に別の worker の所有になっている

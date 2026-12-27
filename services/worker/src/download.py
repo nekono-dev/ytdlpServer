@@ -4,12 +4,14 @@ import os
 import re
 import shutil
 import unicodedata
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 import cookies
 import file_names
 import files
+import progress
 import site_modules
 import ytdlp_process
 
@@ -79,12 +81,14 @@ def replace_files(work_dir: Path, dest_dir: Path) -> None:
 
 def run_yt_dlp(
         job: dict[str, Any],
-        on_process_start: Any = None) -> tuple[bool, str]:
+        on_process_start: Any = None,
+        on_progress: Any = None) -> tuple[bool, str]:
     """yt-dlp を実行する。
 
     `on_process_start` が渡されれば、起動した `subprocess.Popen` を渡して呼ぶ。
     停止の指示 (SIGTERM 等) を子プロセスへ転送するために、呼び出し側 (worker_run.py) が
     そのプロセスへ signal を送れるようにする。
+    `on_progress` が渡されれば、実行中の進み具合を渡して呼ぶ。
     """
     url, module_options = site_modules.apply(job.get("url"), job.get("module"))
     # 送られた URL に付いたオプションは、解析で変わった後の URL の保存にも付ける
@@ -106,11 +110,11 @@ def run_yt_dlp(
     # 再実行は一時フォルダに取得し、成功してから置き換える (失敗しても前のファイルが残る)
     work_dir = rerun_dir(dest_dir, str(job.get("id"))) if job.get("overwrite") else None
     if work_dir is None:
-        return _download(job, url, options, dest_dir / base_name, on_process_start)
+        return _download(job, url, options, dest_dir / base_name, on_process_start, on_progress)
     try:
         shutil.rmtree(work_dir, ignore_errors=True)  # 途中で止まったときの残り
         work_dir.mkdir()
-        ok, output = _download(job, url, options, work_dir / base_name, on_process_start)
+        ok, output = _download(job, url, options, work_dir / base_name, on_process_start, on_progress)
         if ok:
             replace_files(work_dir, dest_dir)
         return ok, output
@@ -126,7 +130,7 @@ def run_yt_dlp(
 
 def _download(
         job: dict[str, Any], url: str, options: list, target: Path,
-        on_process_start: Any = None) -> tuple[bool, str]:
+        on_process_start: Any = None, on_progress: Any = None) -> tuple[bool, str]:
     """target (拡張子を除いたパス) へ yt-dlp で取得する。"""
     # 直接配置方式: 出力先に yt-dlp が直接出力する。拡張子は yt-dlp に決定させる
     # 題名の中の % は、yt-dlp の書式として読まれないように重ねる
@@ -134,16 +138,17 @@ def _download(
 
     try:
         # auth_profile 指定時は cookie の一時コピーを渡し、更新分はストアへ書き戻す
-        with cookies.cookie_file(job.get("auth_profile")) as cookie_path:
+        with cookies.cookie_file(job.get("auth_profile")) as cookie_path, \
+                (progress.Tracker(on_progress) if on_progress else nullcontext()) as tracker:
             cookie_opts = ["--cookies", cookie_path] if cookie_path else []
             cmd = ytdlp_process.command(
-                ["--no-progress", *cookie_opts], options,
+                [*(tracker.args() if tracker else ["--no-progress"]), *cookie_opts], options,
                 ["-o", outtmpl, "--no-playlist", url])
             print("INFO: Running yt-dlp:", " ".join(cookies.mask_command(cmd)))
             proc = ytdlp_process.start(cmd)
             if on_process_start is not None:
                 on_process_start(proc)
-            stdout, stderr = ytdlp_process.communicate(proc)
+            stdout, stderr = ytdlp_process.communicate(proc, tracker.feed if tracker else None)
         if proc.returncode != 0:
             print("ERROR: yt-dlp failed (rc=", proc.returncode, "):", stderr)
             return False, stderr or stdout or f"yt-dlp exited with {proc.returncode}"

@@ -5,11 +5,36 @@ URL に含まれる語で動きを変える。受け取った引数などは、F
 import ctypes
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
 
 TITLE = "日本語の題名 😀"
+
+
+def report_progress(args: list[str], url: str) -> None:
+    """進み具合の行を出し、合成の時間を ffmpeg と同じようにファイルへ書く。URL に noduration があれば長さは NA。"""
+    duration = "NA" if "noduration" in url else "60"
+    pause = float(os.environ.get("FAKE_STEP", "0.5"))
+
+    def emit(line: str) -> None:
+        print(line, flush=True)
+        time.sleep(pause)
+
+    emit(f"DL downloading 500 1000 NA 2000.5 7 137 avc1 {duration} none")
+    emit(f"DL downloading 300 NA 1200.0 100.0 9 140 none {duration} mp4a")
+    emit("PP started Merger")
+    if "--ppa" in args:
+        option = args[args.index("--ppa") + 1].partition(":")[2]
+        with open(shlex.split(option)[1], "w", encoding="utf-8") as f:
+            f.write("out_time_us=N/A\nout_time_us=27000000\nprogress=continue\n")
+            f.flush()
+            time.sleep(pause * 3)
+            f.write("out_time_us=60000000\nprogress=end\n")
+        time.sleep(pause)
+    emit("PP finished Merger")
+    emit("PP started Metadata")
 
 
 def main() -> None:
@@ -37,6 +62,8 @@ def main() -> None:
         sys.exit(1)
     if "slowsave" in url and not os.environ.get("FAKE_FAST"):   # 保存に時間がかかる
         time.sleep(120)
+    if "--progress-template" in args and "progress" in url:
+        report_progress(args, url)
     path = args[args.index("-o") + 1].replace("%(ext)s", "mp4").replace("%%", "%")
     with open(path, "w", encoding="utf-8") as f:
         f.write("video")

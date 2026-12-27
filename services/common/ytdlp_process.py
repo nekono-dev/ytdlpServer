@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import threading
 from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
@@ -16,6 +17,7 @@ from ytdlp_options import with_youtube_defaults
 if TYPE_CHECKING:
     from collections.abc import Callable
     from contextlib import AbstractContextManager
+    from typing import IO
 
 WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000
@@ -74,10 +76,30 @@ def start(cmd: list[str]) -> subprocess.Popen:
     return proc
 
 
-def communicate(proc: subprocess.Popen) -> tuple[str, str]:
+def _read_lines(proc: subprocess.Popen, on_line: Callable[[str], bool]) -> tuple[str, str]:
+    """1 行ずつ読みながら終わるまで待つ。on_line が True を返した行は、戻り値に含めない。"""
+    def read(stream: IO[str], kept: list[str]) -> None:
+        for line in stream:
+            if not on_line(line):
+                kept.append(line)
+
+    out: list[str] = []
+    err: list[str] = []
+    # 片方だけを読むと、もう片方が詰まって yt-dlp が止まるため、別々に読み続ける
+    errors = threading.Thread(target=read, args=(proc.stderr, err))
+    errors.start()
+    try:
+        read(proc.stdout, out)
+    finally:
+        errors.join()
+    proc.wait()
+    return "".join(out), "".join(err)
+
+
+def communicate(proc: subprocess.Popen, on_line: Callable[[str], bool] | None = None) -> tuple[str, str]:
     """終わるまで待ち、標準出力と標準エラー出力を返す。"""
     try:
-        return proc.communicate()
+        return proc.communicate() if on_line is None else _read_lines(proc, on_line)
     finally:
         if WINDOWS:
             proc.job.stop()

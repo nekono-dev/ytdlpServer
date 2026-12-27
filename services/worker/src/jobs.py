@@ -101,6 +101,7 @@ def commit_from_processing(
         # 再実行 (完了のやり直し) では、前と同じ名前で置き換える
         "output_name": _to_str(job.get("output_name") or ""),
         "overwrite": "1" if job.get("overwrite") else "",
+        "progress": "",
         "worker_id": worker_id,
         "started_at": _to_str(time.time()),
     }
@@ -178,6 +179,7 @@ def take_retryable_failed(
             continue
         client.hset(new_key, mapping={
             "status": "in_progress",
+            "progress": "",
             "worker_id": worker_id,
             "started_at": _to_str(time.time()),
         })
@@ -232,6 +234,15 @@ def is_waiting_for_login(client: redis_module.Redis, data: dict[str, str]) -> bo
 
 # ---- 完了・失敗の記録 (所有者チェック付き) ----------------------------------
 
+def record_progress(
+        client: redis_module.Redis, key: str, worker_id: str, value: dict[str, Any]) -> None:
+    """実行中の記録に、進み具合を書く。記録が他へ移っていたら書かない。"""
+    if not is_owner(client, key, worker_id):
+        return
+    # progress は記録を作るときに用意する。新しい項目になったのは、確かめた直後に記録が移ったときなので消す
+    if client.hset(key, "progress", json.dumps(value)):
+        client.delete(key)
+
 def is_owner(client: redis_module.Redis, key: str, worker_id: str) -> bool:
     try:
         owner = client.hget(key, "worker_id")
@@ -249,6 +260,8 @@ def update_status(
     except Exception:
         job_id = key
     new_key = f"{JOBS_PREFIX_BASE}:{status}:{job_id}"
+    if status != "in_progress":
+        extra = {**(extra or {}), "progress": ""}   # 進み具合は、実行中だけのもの
 
     if key == new_key:
         mapping: dict[str, str] = {"status": _to_str(status)}

@@ -71,7 +71,8 @@ curl "http://<IPアドレス>:5000/jobs"
       "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "savedir": "unsorted",
       "created_at": 1798174465.8, "finished_at": 1798174490.2,
       "failed_count": 0, "error": "", "error_code": "", "auth_profile": "",
-      "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg"
+      "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg",
+      "progress": null
     }
   ],
   "ttl": 2592000
@@ -85,12 +86,31 @@ curl "http://<IPアドレス>:5000/jobs"
 | status       | `probing`（解析中）・`queued`（待機中）・`in_progress`（実行中）・`failed`（失敗）・`completed`（完了） |
 | error        | 失敗の理由。yt-dlp の `ERROR:` の行だけを短くしたもの                                                   |
 | error_code   | `login_required`（ログインが必要）・`interrupted`（中断）。それ以外は空                                 |
+| progress     | 実行中の[進み具合](#進み具合)。実行中でないときと、まだ分からないときは `null`                      |
 | auth_profile | 使ったプロファイル、またはログインが必要なプロファイル                                                  |
 
 - `thumbnail` は、小さくした画像を読むパス。取得する前と、取得できなかったときは空。画像は、ジョブの記録が消えると消える。
 - 新しい順。完了は新しい 100 件だけを返す（件数は全体の数）。
 - 時刻は 1970 年からの秒数。
 - `options` の値は、パスワードを含みうるため返さない。
+
+### 進み具合
+
+実行中の記録の `progress` は次の形。分からない値は `null`。
+
+```json
+{"stage": "video", "percent": 62.1, "downloaded": 1477319, "speed": 8400000, "eta": 24}
+```
+
+| 項目       | 内容 |
+| ---------- | ---- |
+| stage      | `video`（映像を取得中）・`audio`（音声を取得中）・`download`（そのほかの取得）・`merge`（映像と音声を結合中）・`finish`（仕上げ中） |
+| percent    | 段階ごとの割合（0〜100）。`merge` は 99 まで。全体の量や動画の長さが分からないときは `null` |
+| downloaded | 取得した量（バイト） |
+| speed      | 取得の速さ（バイト/秒） |
+| eta        | 取得の残り時間（秒） |
+
+指定した区間だけの取得（`--download-sections`）などでは、`progress` は `null` のままになる。
 
 ## 完了したジョブの再実行
 

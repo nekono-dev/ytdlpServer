@@ -352,7 +352,7 @@ class RunOnceTest(unittest.TestCase):
             "ytdlp:queue",
             json.dumps({"id": "j4", "url": "u", "options": [], "filename": "f"}))
 
-        def fake_run(job: dict, on_process_start: object = None) -> tuple[bool, str]:
+        def fake_run(job: dict, on_process_start: object = None, **_: object) -> tuple[bool, str]:
             # 実行中に、dispatcher が回収して別 worker が所有した状況を再現する
             self.redis.hset("ytdlp:jobs:in_progress:j4", mapping={"worker_id": "other"})
             return True, "done"

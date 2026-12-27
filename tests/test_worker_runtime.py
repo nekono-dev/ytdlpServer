@@ -31,7 +31,7 @@ class RuntimeTest(unittest.TestCase):
         proc.wait.side_effect = [__import__("subprocess").TimeoutExpired("yt-dlp", 1), None]
         release = threading.Event()
 
-        def fake_run(job: dict, on_process_start: object = None) -> tuple[bool, str]:
+        def fake_run(job: dict, on_process_start: object = None, **_: object) -> tuple[bool, str]:
             on_process_start(proc)
             release.wait(5)
             return False, "killed"
@@ -167,7 +167,7 @@ class RuntimeTest(unittest.TestCase):
         job = {"url": url, "options": ["--add-headers", "User-Agent:mine"], "savedir": "", "filename": "f"}
 
         def run() -> list[str]:
-            proc = mock.Mock(returncode=1, **{"communicate.return_value": ("", "boom"), "poll.return_value": 1})
+            proc = mock.Mock(returncode=1, stdout=[], stderr=["boom"], **{"poll.return_value": 1})
             with mock.patch("subprocess.Popen", return_value=proc) as popen:
                 self.assertEqual(self.m.run_once("w1", threading.Event()), 0)
             return popen.call_args.args[0]
@@ -192,7 +192,7 @@ class RuntimeTest(unittest.TestCase):
             "id": "j", "url": "https://www.bilibili.com/video/BV1/", "module_url": "https://www.bilibili.com/ja/video/BV1/",
             "options": [], "savedir": "", "filename": "f", "module": {"version": 1, "steps": [step]}}))
         for _ in ("最初", "再試行"):
-            proc = mock.Mock(returncode=1, **{"communicate.return_value": ("", "boom"), "poll.return_value": 1})
+            proc = mock.Mock(returncode=1, stdout=[], stderr=["boom"], **{"poll.return_value": 1})
             with mock.patch("subprocess.Popen", return_value=proc) as popen:
                 self.m.run_once("w1", threading.Event())
             cmd = popen.call_args.args[0]
@@ -231,7 +231,7 @@ class RuntimeTest(unittest.TestCase):
             "failed_count": "1", "url": "u", "options": "[]", "savedir": "dir", "filename": "f"})
         jobs_seen: list[dict] = []
 
-        def fake_run(job: dict, on_process_start: object = None) -> tuple[bool, str]:
+        def fake_run(job: dict, on_process_start: object = None, **_: object) -> tuple[bool, str]:
             jobs_seen.append(job)
             return True, "ok"
 
@@ -271,7 +271,7 @@ class RuntimeTest(unittest.TestCase):
         (Path(self.download) / "y.mp4").write_text("old")
         jobs_seen: list[dict] = []
 
-        def fake_run(job: dict, on_process_start: object = None) -> tuple[bool, str]:
+        def fake_run(job: dict, on_process_start: object = None, **_: object) -> tuple[bool, str]:
             jobs_seen.append(dict(job))
             return False, "boom"
 
@@ -297,7 +297,7 @@ class RuntimeTest(unittest.TestCase):
                 "id": "r", "url": "u", "options": [], "savedir": "", "filename": "f", "output_name": "f",
                 "overwrite": True, **job}))
 
-        def fake(job: dict, url: str, options: list, target: Path, on_start: object = None) -> tuple[bool, str]:
+        def fake(job: dict, url: str, options: list, target: Path, *_: object) -> tuple[bool, str]:
             return result(target)
 
         with mock.patch.object(self.download_module, "_download", side_effect=fake):

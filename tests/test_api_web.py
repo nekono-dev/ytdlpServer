@@ -363,6 +363,16 @@ class JobsTest(Base):
         self.assertEqual((by["bad"]["error"], by["bad"]["failed_count"], by["bad"]["finished_at"]), ("boom", 2, 250))
         self.assertEqual((by["done"]["title"], by["done"]["finished_at"]), ("done (1)", 150))
 
+    def test_progress_is_returned_only_while_running(self) -> None:
+        progress = {"stage": "video", "percent": 62.1, "downloaded": 1477319, "speed": 8400000, "eta": 24}
+        value = json.dumps(progress)
+        self.record("in_progress", "run", created_at="300", progress=value)
+        self.record("in_progress", "starting", created_at="250", progress="")
+        self.record("completed", "done", created_at="200", progress=value)
+        self.record("failed", "bad", created_at="100", failed_count="1", progress=value)
+        self.assertEqual({j["id"]: j["progress"] for j in self.jobs()},
+                         {"run": progress, "starting": None, "done": None, "bad": None})
+
     def test_completed_is_limited(self) -> None:
         for i in range(105):
             self.record("completed", f"j{i}", completed_at=str(1000 + i))
