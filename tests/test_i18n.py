@@ -35,7 +35,7 @@ class I18nTest(unittest.TestCase):
 
     def test_screen_texts_are_translated(self) -> None:
         """画面のコードにある日本語は、すべて引用符で囲んだ 1 つの文で、対訳がある。"""
-        for name in ("app.js", "login.js", "api.js"):
+        for name in ("app.js", "login.js", "api.js", "notify.js"):
             for piece in re.split(r'["\n]', code(name)):
                 # 引用符の外に書いた文や、つなぎ合わせた文は、対訳表に無いためここで見つかる
                 if JA.search(piece) and piece != "日本語":  # 言語の名前は、その言語のまま出す

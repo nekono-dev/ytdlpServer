@@ -31,7 +31,7 @@
 - [x] 5.4 nginx と Windows 版の入口に行き先を足し、`cryptography` を Docker 版と Windows 版の部品に加える。イメージの組み立て、`tests/compose-smoke.sh`、`tests/test_licensing.py` が通ることを確かめる
 - [x] 5.5 `docs/architecture.md` に通知の流れと保存するキーを書き、`tests/test_docs.py` が通ることを確かめる
 
-- [ ] 5.6 端末ごとの通知の種類と、通知の履歴（`GET /push/history`）を作る。テストで、種類ごとの送り分け、登録した端末が無いときの記録、30 日より古い履歴が消えること、状況の記録を消しても残ることを確かめ、`docs/manual/api.md` と `docs/architecture.md` に書く
+- [x] 5.6 端末ごとの通知の種類と、通知の履歴（`GET /push/history`）を作る。テストで、種類ごとの送り分け、登録した端末が無いときの記録、30 日より古い履歴が消えること、状況の記録を消しても残ることを確かめ、`docs/manual/api.md` と `docs/architecture.md` に書く
 
 ## 6. 通知（画面と手順のページ）
 

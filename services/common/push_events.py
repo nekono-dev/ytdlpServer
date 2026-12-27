@@ -13,15 +13,36 @@ if TYPE_CHECKING:
 
 KEY = "ytdlp:push:events"
 MAX_AGE = 24 * 60 * 60   # 送れないものを捨てるまでの秒数
+HISTORY_KEY = "ytdlp:push:history"   # 通知の履歴。状況の記録とは別で、記録を消しても残る
+HISTORY_AGE = 30 * 24 * 60 * 60
 
 
 def add(client: Redis, kind: str, title: str, url: str) -> None:
     """kind は completed・failed・login。title が無ければ URL を示す。"""
     try:
-        client.rpush(KEY, json.dumps({"kind": kind, "text": title or url, "at": time.time()}, ensure_ascii=False))
+        event = json.dumps({"kind": kind, "text": title or url, "at": time.time()}, ensure_ascii=False)
+        client.rpush(HISTORY_KEY, event)
+        client.expire(HISTORY_KEY, HISTORY_AGE)
+        _trim(client)
+        client.rpush(KEY, event)
         client.expire(KEY, MAX_AGE)   # 送る側が動いていなくても、たまり続けないようにする
     except Exception as e:  # noqa: BLE001 (通知の失敗は、ダウンロードの結果に影響させない)
         print("WARNING: failed to queue a notification:", e)
+
+
+def _trim(client: Redis) -> None:
+    """古い履歴を先頭から捨てる。"""
+    while (raw := client.lpop(HISTORY_KEY)) is not None:
+        if time.time() - json.loads(raw)["at"] <= HISTORY_AGE:
+            client.lpush(HISTORY_KEY, raw)
+            return
+
+
+def history(client: Redis) -> list[dict]:
+    """通知の履歴。新しい順。"""
+    oldest = time.time() - HISTORY_AGE
+    events = [json.loads(raw) for raw in client.lrange(HISTORY_KEY, 0, -1)]
+    return [{"kind": e["kind"], "title": e["text"], "at": int(e["at"])} for e in reversed(events) if e["at"] >= oldest]
 
 
 def add_for_job(client: Redis, kind: str, key: str) -> None:

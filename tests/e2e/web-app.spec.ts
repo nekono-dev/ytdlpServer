@@ -362,6 +362,93 @@ test.describe("状況の進み具合", () => {
   })
 })
 
+// 画面を試すブラウザは配信先につながらないので、端末の通知の部分だけを差し替える
+const fakePush = (page: Page, answer = "granted") => page.addInitScript((answer) => {
+  let sub: any = null, permission = "default"
+  const pushManager = {
+    getSubscription: async () => sub,
+    subscribe: async (o: any) => (sub = {
+      endpoint: "https://web.push.apple.com/x", options: o,
+      toJSON: () => ({ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "p", auth: "a" } }),
+      unsubscribe: async () => { sub = null },
+    }),
+  }
+  const reg = { pushManager }
+  Object.defineProperty(window, "Notification", { value: {
+    get permission() { return permission },
+    requestPermission: async () => (permission = answer),
+  } })
+  Object.defineProperty(navigator, "serviceWorker", { value: {
+    register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg,
+    addEventListener: () => {}, startMessages: () => {},
+  } })
+}, answer)
+
+test.describe("通知のタブ", () => {
+  const sw = (page: Page, v: string) => page.locator(`#main [data-a=notify][data-v="${v}"]`)
+  const sent = async (request: APIRequestContext) => ((await state(request)) as any).push
+
+  test("有効にすると種類の切り替えが出て、選んだ内容で登録し直し、無効にすると消す", async ({ page, request }) => {
+    await fakePush(page)
+    await page.goto("/")
+    await expect(page.locator("#nav button")).toHaveText(["ダウンロード", "状況", "サイト", "通知"])
+    await tab(page, "notify")
+    await expect(sw(page, "on")).toHaveAttribute("aria-checked", "false")
+    await expect(sw(page, "completed")).toHaveCount(0)
+    await sw(page, "on").click()
+    await expect(sw(page, "on")).toHaveAttribute("aria-checked", "true")
+    await expect(sw(page, "failed")).toHaveAttribute("aria-checked", "true")
+    await sw(page, "completed").click()
+    await expect(sw(page, "completed")).toHaveAttribute("aria-checked", "false")
+    await expect.poll(async () => (await sent(request)).at(-1)).toMatchObject({ method: "POST", lang: "ja", completed: false, failed: true })
+    await sw(page, "on").click()
+    await expect(sw(page, "completed")).toHaveCount(0)
+    await expect.poll(async () => (await sent(request)).at(-1)).toEqual({ method: "DELETE", endpoint: "https://web.push.apple.com/x" })
+  })
+
+  test("許可しないと、オフのままで理由を示し、登録しない", async ({ page, request }) => {
+    await fakePush(page, "denied")
+    await page.goto("/")
+    await tab(page, "notify")
+    await sw(page, "on").click()
+    await expect(sw(page, "on")).toContainText("端末の設定で、このアプリの通知を許可してください")
+    await expect(sw(page, "on")).toHaveAttribute("aria-checked", "false")
+    expect(await sent(request)).toEqual([])
+  })
+
+  test("履歴を新しい順に出し、行を押すと一覧の画面を開く", async ({ page, request }) => {
+    await fakePush(page)
+    await page.goto("/")
+    await tab(page, "notify")
+    await expect(page.locator("#main")).toContainText("お知らせはまだありません。")
+    await expect(page.locator("#main")).not.toContainText("30 日で消えます")
+    const now = Date.now() / 1000
+    await setState(request, { history: [{ kind: "failed", title: "録画", at: now - 30 }, { kind: "completed", title: "散歩", at: now - 300 }] })
+    const rows = page.locator("#main [data-live=history] .row")
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText("ダウンロードに失敗しました")
+    await expect(rows.first()).toContainText("たった今")
+    await expect(rows.last()).toContainText("5 分前")
+    await expect(page.locator("#main")).toContainText("履歴は 30 日で消えます。")
+    await rows.first().click()
+    await expect(page.locator("#main h1")).toHaveText("状況")
+  })
+
+  test("通知を押して開いた場合は、一覧の画面から始まる", async ({ page }) => {
+    await page.goto("/?tab=jobs")
+    await expect(page.locator("#main h1")).toHaveText("状況")
+    await expect(page).toHaveURL(/\/$/)
+  })
+
+  test("使えない開き方では、タブを出さず、手順への案内を出す", async ({ page }) => {
+    await page.addInitScript(() => { delete (window as any).PushManager })
+    await page.goto("/")
+    await expect(page.locator("#nav button")).toHaveText(["ダウンロード", "状況", "サイト"])
+    await tab(page, "jobs")
+    await expect(page.locator('#main a[href="setup.html"]')).toContainText("通知を受け取るには")
+  })
+})
+
 test.describe("記録の削除", () => {
   const jobs = [
     { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },
@@ -1050,9 +1137,13 @@ test.describe("タブのスワイプ", () => {
     await expect(page.locator("#nav [aria-current=page]")).toHaveText("状況")
     await swipe(page, "#main h1", -200, 0)
     await expect(title(page)).toHaveText("サイト")
+    await swipe(page, "#main h1", -200, 0)
+    await expect(title(page)).toHaveText("通知")
     await hold(page, "#main h1", -200)
     expect(await offset(page)).toBe("")
     await lift(page)
+    await expect(title(page)).toHaveText("通知")
+    await swipe(page, "#main h1", 200, 0)
     await expect(title(page)).toHaveText("サイト")
     // 一覧の行の上でも移り、行は押したことにならない
     await swipe(page, "#main [data-a=edit]", 200, 0)

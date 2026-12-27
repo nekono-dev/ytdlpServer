@@ -4,6 +4,7 @@
 キー:
   ytdlp:push:subs:<ハッシュ>  hash  登録した端末 (期限なし)
   ytdlp:push:events          list  通知する出来事 (push_events.py)
+  ytdlp:push:history         list  通知の履歴 (push_events.py)
 """
 from __future__ import annotations
 
@@ -44,6 +45,7 @@ MAX_TEXT = 200
 TIMEOUT = 10
 INTERVAL = 2
 MAX_DELAY = 3600
+CHOICES = ("completed", "failed")   # 端末ごとに選べる通知の種類。login は failed に含める
 MESSAGES = {
     "ja": {"completed": "ダウンロードが完了しました", "failed": "ダウンロードに失敗しました", "login": "ログインが必要です"},
     "en": {"completed": "Download complete", "failed": "Download failed", "login": "Login required"},
@@ -155,7 +157,8 @@ def subscribe(client: Redis, form: object) -> None:
         raise SubscriptionError(msg) from None
     client.hset(_key_of(endpoint), mapping={
         "endpoint": endpoint, "p256dh": encode(receiver), "auth": encode(auth),
-        "lang": "ja" if form.get("lang") == "ja" else "en"})
+        "lang": "ja" if form.get("lang") == "ja" else "en",
+        **{kind: "0" if form.get(kind) is False else "1" for kind in CHOICES}})
 
 
 def unsubscribe(client: Redis, endpoint: object) -> None:
@@ -201,9 +204,10 @@ def _deliver(client: Redis, event: dict) -> None:
     keys = event.get("to")
     if keys is None:
         keys = list(client.scan_iter(match=f"{PREFIX}:*", count=200))
-    subscriptions = [(k, s) for k in keys if (s := client.hgetall(k))]
+    choice = "failed" if event["kind"] == "login" else event["kind"]
+    subscriptions = [(k, s) for k in keys if (s := client.hgetall(k)) and s.get(choice) != "0"]
     if not subscriptions:
-        return   # 登録した端末が無ければ、すぐに捨てる
+        return   # 受け取る端末が無ければ、すぐに捨てる
     vapid = private_key()
     again = []
     for name, subscription in subscriptions:

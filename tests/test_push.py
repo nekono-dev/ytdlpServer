@@ -144,10 +144,52 @@ class SendTest(Base):
             self.push.deliver_pending(self.redis)
         self.assertEqual(self.queued(), [], "1 日で捨てる")
 
+    def test_each_device_receives_only_the_chosen_kinds(self) -> None:
+        no_completed, no_failed, both = self.device(201), self.device(201), self.device(201)
+        self.redis.hset(no_completed, mapping={"completed": "0"})
+        self.redis.hset(no_failed, mapping={"failed": "0"})
+        paths = {name: self.redis.hget(name, "endpoint") for name in (no_completed, no_failed, both)}
+        for kind, skipped in (("completed", no_completed), ("failed", no_failed), ("login", no_failed)):
+            PushService.received.clear()
+            self.events.add(self.redis, kind, "t", "u")
+            self.push.deliver_pending(self.redis)
+            self.assertEqual(sorted(p for p, _, _ in PushService.received),
+                             sorted(url.split(str(self.server.server_port))[1] for n, url in paths.items() if n != skipped), kind)
+
     def test_events_without_devices_are_dropped(self) -> None:
         self.events.add(self.redis, "completed", "t", "u")
         self.push.deliver_pending(self.redis)
         self.assertEqual(self.queued(), [])
+
+
+class HistoryTest(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client = self.api.app.test_client()
+
+    def history(self) -> list:
+        return [(i["kind"], i["title"]) for i in self.client.get("/push/history").json["items"]]
+
+    def test_is_recorded_without_devices_newest_first(self) -> None:
+        self.assertEqual(self.history(), [])
+        self.events.add(self.redis, "completed", "一", "u")
+        self.events.add(self.redis, "login", "", "https://x/2")
+        self.push.deliver_pending(self.redis)
+        self.assertEqual(self.history(), [("login", "https://x/2"), ("completed", "一")])
+
+    def test_old_items_are_removed(self) -> None:
+        now = self.events.time.time()
+        with mock.patch.object(self.events.time, "time", return_value=now - self.events.HISTORY_AGE - 1):
+            self.events.add(self.redis, "completed", "古い", "u")
+        self.assertEqual(self.history(), [], "読むときにも除く")
+        self.events.add(self.redis, "failed", "新しい", "u")
+        self.assertEqual(self.redis.llen(self.events.HISTORY_KEY), 1)
+        self.assertEqual(self.history(), [("failed", "新しい")])
+
+    def test_is_separate_from_job_records(self) -> None:
+        self.events.add(self.redis, "completed", "残る", "u")
+        self.assertEqual(self.client.delete("/jobs?status=completed").status_code, 200)
+        self.assertEqual(self.history(), [("completed", "残る")])
 
 
 class SubscriptionTest(Base):
@@ -183,6 +225,15 @@ class SubscriptionTest(Base):
         post.assert_not_called()
         connect.assert_not_called()
         self.assertEqual(self.redis.hashes, {})
+
+    def test_chosen_kinds_are_saved(self) -> None:
+        def saved() -> list:
+            (values,) = self.redis.hashes and [self.redis.hgetall(k) for k in self.redis.hashes]
+            return [values["completed"], values["failed"]]
+        self.client.post("/push/subscriptions", json=self.body(APPLE))
+        self.assertEqual(saved(), ["1", "1"])
+        self.client.post("/push/subscriptions", json={**self.body(APPLE), "completed": False, "failed": True})
+        self.assertEqual(saved(), ["0", "1"])
 
     def test_invalid_keys_are_refused(self) -> None:
         for keys in ({"p256dh": "AAAA"}, {"auth": "AAAA"}, {"p256dh": None}):

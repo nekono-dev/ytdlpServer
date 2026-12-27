@@ -15,6 +15,7 @@
 | DELETE   | `/jobs/<id>`          | 完了か失敗の[記録を消す](#記録を消す)                                  |
 | DELETE   | `/jobs?status=completed` | 完了の[記録をすべて消す](#記録を消す)                               |
 | GET      | `/push/key`           | [通知](#通知)の登録に使う公開鍵                                        |
+| GET      | `/push/history`       | 通知の履歴                                                             |
 | POST     | `/push/subscriptions` | 端末を通知の宛先に登録する                                             |
 | DELETE   | `/push/subscriptions` | 端末の登録を消す                                                       |
 | GET      | `/auth/profiles`      | cookie を保存済みのプロファイルの一覧                                  |
@@ -157,7 +158,8 @@ curl -X DELETE "http://<IPアドレス>:5000/jobs?status=completed"
 | 入口 | 本文 | 応答 |
 | --- | --- | --- |
 | `GET /push/key` | 無し | 200。`{"key": "<base64url>"}`。端末の登録に使う、送信元の公開鍵 |
-| `POST /push/subscriptions` | `{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}, "lang": "ja"}` | 201。同じ宛先なら上書きする。`lang` は `ja` か `en` |
+| `POST /push/subscriptions` | `{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}, "lang": "ja", "completed": true, "failed": true}` | 201。同じ宛先なら上書きする。`lang` は `ja` か `en`。`completed`・`failed` は受け取る種類で、省くと `true`（ログイン待ちは `failed` に含む） |
+| `GET /push/history` | 無し | 200。`{"items": [{"kind": "completed", "title": "...", "at": 1798300000}]}`。通知の履歴を新しい順に返す。`kind` は `completed`・`failed`・`login`。`title` は題名（無ければ URL）。30 日で消え、ジョブの記録を消しても残る |
 | `DELETE /push/subscriptions` | `{"endpoint": "..."}` | 200。登録が無くても 200 |
 
 - 宛先は、Apple・Google・Mozilla・Microsoft の通知の配信先の `https` だけを受け付ける。ほかは 400 で、そこへは何も送らない。

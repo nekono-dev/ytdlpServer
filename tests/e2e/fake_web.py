@@ -39,7 +39,7 @@ def reset() -> None:
         sites={p["name"]: {"name": p["name"], "label": p["label"], "domains": p["domains"], "preset": True,
                            "start_url": p["start_url"], "login": "missing", "updated_at": None, **setting()}
                for p in common},
-        jobs=[], schedule=[], requests=[], login_required=False, slow=False, ttl=30 * 86400)
+        jobs=[], schedule=[], requests=[], history=[], push=[], login_required=False, slow=False, ttl=30 * 86400)
     STATE["sites"]["youtube"].update(setting("-f bv*+ba/best --merge-output-format mp4", "youtube"))
     STATE["sites"]["niconico"].update(login="expired", savedir="niconico")
 
@@ -114,6 +114,19 @@ async def jobs(_: web.Request) -> web.Response:
     for j in STATE["jobs"]:
         counts[j["status"]] = counts.get(j["status"], 0) + 1
     return web.json_response({"jobs": STATE["jobs"], "counts": counts, "ttl": STATE["ttl"]})
+
+
+async def push_key(_: web.Request) -> web.Response:
+    return web.json_response({"key": "AAEC"})
+
+
+async def push_history(_: web.Request) -> web.Response:
+    return web.json_response({"items": STATE["history"]})
+
+
+async def push_subscription(request: web.Request) -> web.Response:
+    STATE["push"].append({"method": request.method, **await request.json()})
+    return web.json_response({}, status=201 if request.method == "POST" else 200)
 
 
 async def delete_job(request: web.Request) -> web.Response:
@@ -215,6 +228,8 @@ def main() -> None:
         web.get("/jobs", jobs), web.delete("/jobs", delete_completed), web.delete("/jobs/{id:.+}", delete_job),
         web.post("/download", download), web.post("/download/retry", retry),
         web.post("/download/scheduled", scheduled), web.get("/schedule", schedule), web.post("/schedule", schedule),
+        web.get("/push/key", push_key), web.get("/push/history", push_history),
+        web.post("/push/subscriptions", push_subscription), web.delete("/push/subscriptions", push_subscription),
         web.get("/test/state", test_state), web.post("/test/state", test_state),
         web.static("/", ROOT / "services/web/src")])
     web.run_app(app, host="127.0.0.1", port=PORT, print=None)

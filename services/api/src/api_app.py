@@ -18,6 +18,7 @@ import intakes
 import job_status
 import probe
 import push
+import push_events
 import site_modules
 import site_settings
 import thumbnails
@@ -729,6 +730,13 @@ def get_thumbnail(name: str) -> Response:
 @app.route("/push/key", methods=["GET"])
 def get_push_key() -> tuple[dict, int]:
     return jsonify({"key": push.encode(push.public_bytes(push.private_key()))}), 200
+
+
+@app.route("/push/history", methods=["GET"])
+def get_push_history() -> tuple[dict, int]:
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
+    return jsonify({"items": push_events.history(redis_client)}), 200
 
 
 @app.route("/push/subscriptions", methods=["POST", "DELETE"])
