@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import tempfile
 import threading
@@ -94,8 +95,12 @@ class ProgressTest(unittest.TestCase):
         with self.progress.Tracker(self.written.append) as tracker:
             args = tracker.args()
         option = args[args.index("--ppa") + 1]
-        self.assertRegex(option, r"^Merger\+ffmpeg_o:-progress \S+merge\.txt -stats_period 0\.5$")
         self.assertNotIn("\\", option)
+        name, _, rest = option.partition(":")
+        # yt-dlp は shlex で分ける。記号を含むパス (Windows の RUNNER~1 など) は、引用符で囲んで渡す
+        words = shlex.split(rest)
+        self.assertEqual((name, words[0], words[2:]), ("Merger+ffmpeg_o", "-progress", ["-stats_period", "0.5"]))
+        self.assertTrue(words[1].endswith("/merge.txt"), words[1])
 
     def test_updates_are_limited_to_once_a_second(self) -> None:
         with mock.patch.object(self.progress, "INTERVAL", 1.0), \
