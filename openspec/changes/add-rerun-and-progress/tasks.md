@@ -31,9 +31,11 @@
 - [x] 5.4 nginx と Windows 版の入口に行き先を足し、`cryptography` を Docker 版と Windows 版の部品に加える。イメージの組み立て、`tests/compose-smoke.sh`、`tests/test_licensing.py` が通ることを確かめる
 - [x] 5.5 `docs/architecture.md` に通知の流れと保存するキーを書き、`tests/test_docs.py` が通ることを確かめる
 
+- [ ] 5.6 端末ごとの通知の種類と、通知の履歴（`GET /push/history`）を作る。テストで、種類ごとの送り分け、登録した端末が無いときの記録、30 日より古い履歴が消えること、状況の記録を消しても残ることを確かめ、`docs/manual/api.md` と `docs/architecture.md` に書く
+
 ## 6. 通知（画面と手順のページ）
 
-- [ ] 6.1 `sw.js` と「この端末に通知する」の切り替えを作る。e2e で、有効・無効・許可しない・使えない開き方を確かめ、基準（`ui/README.md`）と並べた画像を利用者に見せて了承を得る
+- [ ] 6.1 `sw.js` と「通知」タブ（切り替え、種類の切り替え、通知の履歴）と、使えない開き方の案内を作り、`en.js` に英語を足す。e2e で、有効・無効・許可しない・使えない開き方・種類の切り替え・履歴の有無を確かめ、基準（`ui/README.md`）と並べた画像を利用者に見せて了承を得る
 - [ ] 6.2 `setup.html` と `GET /setup/info` を作る。e2e で、Windows 版（SSL 有効・無効・固定済み・値が取れない）と Docker 版（SSL あり・なし）の表示と、実際の値が入ることを確かめ、基準（`ui/README.md`）と並べた画像を利用者に見せて了承を得る
 - [ ] 6.3 `ui/windows-ip-*.png`（撮影済み）をページに入れ、入力欄の上に実際の値を重ねる。e2e で、幅 320px・390px・640px のどれでも値が欄の中に収まり、表と同じ値であることを確かめる
 - [ ] 6.4 `docs/manual/webui.md`・`webui_en.md`・`cloudflare.md` に通知の使い方を書き、`tests/test_docs.py` と `tests/test_i18n.py` が通ることを確かめる

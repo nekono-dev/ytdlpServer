@@ -71,8 +71,16 @@ worker と api は、知らせる出来事を保存先の列（`ytdlp:push:event
 - 送信元を示す鍵は、初回に作って `settings/` に置く。作り直すと、全端末で登録し直しになる。
 - 宛先は、Apple・Google・Mozilla・Microsoft の配信先のホストの https だけにする。登録の宛先にサーバから通信するため、LAN の中への踏み台にされないようにする。
 - 文は、登録したときの画面の言語で作る（英語は「Download complete」「Download failed」「Login required」）。
-- 送れないものは 1 日で捨てる。登録した端末が無ければ、すぐに捨てる。
+- 送れないものは 1 日で捨てる。登録した端末が無ければ、送らずにすぐ捨てる（履歴には残る）。
+- 端末が選んだ種類（`completed`・`failed`）は、登録と一緒にサーバに置き、送るときに見る。`login` は `failed` に含める。画面の切り替えの状態は、端末の `localStorage` に持ち、変えるたびに登録し直す。
 - 送信は `cryptography` で直接組み立て、規格 (RFC 8291) の例の値でテストする。`pywebpush` は間接の部品が多く、Windows 版のライセンス文の対象が増えるので採らない。
+
+### 通知の履歴は、状況の記録とは別に持つ
+出来事を列へ積むときに、保存先の別のキー `ytdlp:push:history`（新しいものを末尾に足す一覧）にも足し、30 日より古いものを先頭から捨てる。送信とは独立なので、登録した端末が無くても残る。状況の記録を消しても、履歴は変わらない。
+- 完了の記録から作る案は、記録を消すと履歴も消え、ログイン待ちや解析の失敗の扱いも分かれるので採らない。
+
+### 通知タブを出す条件
+画面が、SSL のページ（`isSecureContext`）で `serviceWorker`・`PushManager`・`Notification` があり、iPhone ではホーム画面から開いているときだけ出す。条件を満たさないときは、下のタブは今の 3 つのままにし、「状況」の一番下に手順への案内を置く。
 
 ### 通知を受けるスクリプトは、通知だけを扱う
 `sw.js` は、届いた通知の表示と、押されたときに「状況」を開くことだけを行う。画面のファイルは保存しない（更新した画面がすぐ使われる今の動きを保つ）。
@@ -100,8 +108,9 @@ worker と api は、知らせる出来事を保存先の列（`ytdlp:push:event
 | `GET /jobs` | 各記録に `progress` を足す。実行中は `{"stage": "video", "percent": 62.1, "downloaded": 1477319, "speed": 8400000, "eta": 24}`、ほかは `null`。`stage` は `video`・`audio`・`download`・`merge`・`finish`。分からない値は `null` |
 | `POST /download/retry` | `ids` に完了の id も書ける。応答の形は変えない |
 | `GET /push/key` | `{"key": "<base64url>"}`。端末の登録に使う、送信元の公開鍵 |
-| `POST /push/subscriptions` | `{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}, "lang": "ja"}`。201。同じ宛先なら上書き |
+| `POST /push/subscriptions` | `{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}, "lang": "ja", "completed": true, "failed": true}`。201。同じ宛先なら上書き。`completed`・`failed` を省くと `true` |
 | `DELETE /push/subscriptions` | `{"endpoint": "..."}`。200。無くても 200 |
+| `GET /push/history` | `{"items": [{"kind": "completed", "title": "...", "at": 1798300000}]}`。新しい順。`kind` は `completed`・`failed`・`login`。`title` は題名（無ければ URL） |
 | `GET /setup/info` | Docker 版は `{"platform": "docker"}`。Windows 版は `{"platform": "windows", "ssl": true, "ssl_url": "https://192.168.1.23:8443/", "name": "DESKTOP-01", "network": {"address": "...", "mask": "...", "prefix": 24, "gateway": "...", "dns": "...", "dhcp": true}}`。取得できない値は `null` |
 | `GET /setup/ca.crt` | 発行元の証明書。種類は `application/x-x509-ca-cert`。Docker 版と、SSL が無効のときは 404 |
 
