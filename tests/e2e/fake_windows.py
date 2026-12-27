@@ -79,6 +79,8 @@ def add_job(status: str, title: str, url: str, **extra: object) -> None:
             {"id": job_id, "url": url, "options": [], "savedir": "", "filename": title, "created_at": now}))
         return
     error = str(extra.pop("error", ""))
+    if "progress" in extra:
+        extra["progress"] = json.dumps(extra["progress"]) if extra["progress"] else ""
     STORE.hset(f"ytdlp:jobs:{status}:{job_id}", mapping={
         "status": status, "url": url, "filename": title, "created_at": now, "completed_at": now, "failed_at": now,
         "failed_count": "1", "error": f"ERROR: {error}", **{k: str(v) for k, v in extra.items()}})

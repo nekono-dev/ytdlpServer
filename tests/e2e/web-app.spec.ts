@@ -243,6 +243,125 @@ test.describe("状況", () => {
   })
 })
 
+test.describe("状況の再実行", () => {
+  const jobs = [
+    { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },
+    { status: "failed", title: "失敗", url: "https://x.com/1", error: "not found", failed_count: 5 },
+    { status: "failed", title: "ログイン待ち", url: "https://www.nicovideo.jp/1", error_code: "login_required", auth_profile: "niconico" },
+    { status: "completed", title: "完了した動画", url: "https://youtu.be/2" },
+  ]
+  const row = (title: string) => `[data-live=status] .row[data-id^="${title}"]`
+  const dialog = (page: Page) => page.getByRole("alertdialog")
+  const sent = async (request: APIRequestContext) => (await state(request)).requests
+  const start = async (page: Page) => {
+    await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
+    await show(page, "jobs")
+  }
+  test.beforeEach(async ({ page, request }) => {
+    await setState(request, { jobs })
+    await start(page)
+  })
+
+  test("失敗の行を右へ払うと、確認せずに再実行する", async ({ page, request }) => {
+    await swipe(page, row("失敗"), 200, 0)
+    await expect(page.locator("#notice")).toHaveText("再実行します。")
+    await expect(dialog(page)).toBeHidden()
+    await expect(page.locator("#main h1")).toHaveText("状況")
+    await expect(page.locator(row("失敗"))).toContainText("待機中")
+    expect(await sent(request)).toEqual([{ retry: ["失敗-1"] }])
+  })
+
+  test("完了の行を右へ払うと確認し、「再実行する」で待機中になる", async ({ page, request }) => {
+    await swipe(page, row("完了した動画"), 200, 0)
+    await expect(dialog(page)).toContainText("もう一度ダウンロードしますか？")
+    await expect(dialog(page)).toContainText("完了した動画")
+    await expect(dialog(page)).toContainText("ダウンロード先に同じファイルがある場合は上書きされます。")
+    expect(await page.locator(row("完了した動画")).evaluate((e: HTMLElement) => e.style.transform)).toBe("")
+    await expect(page.locator("#main h1")).toHaveText("状況")
+    expect(await sent(request)).toEqual([])
+    // 開いている間は、払っても何も起こらない
+    await swipe(page, "#confirm h1", -200, 0)
+    await expect(dialog(page)).toBeVisible()
+    await page.getByRole("button", { name: "再実行する" }).click()
+    await expect(dialog(page)).toBeHidden()
+    await expect(page.locator(row("完了した動画"))).toContainText("待機中")
+    expect(await sent(request)).toEqual([{ retry: ["完了した動画-3"] }])
+  })
+
+  test("やめる・外側・Esc・戻る操作では、何もせずに閉じる", async ({ page, request }) => {
+    for (const close of [
+      () => page.getByRole("button", { name: "やめる" }).click(),
+      () => page.locator("#confirm").click({ position: { x: 5, y: 5 } }),
+      () => page.keyboard.press("Escape"),
+      () => page.goBack(),
+    ]) {
+      await swipe(page, row("完了した動画"), 200, 0)
+      await expect(dialog(page)).toBeVisible()
+      await close()
+      await expect(dialog(page)).toBeHidden()
+    }
+    await expect(page.locator(row("完了した動画"))).toContainText("完了")
+    expect(await sent(request)).toEqual([])
+    // 閉じた後は、タブと一覧を操作できる
+    await tab(page, "sites")
+    await expect(page.locator("#main h1")).toHaveText("サイト")
+  })
+
+  test("実行中とログイン待ちの行は、右へ払ってもタブが移るだけ", async ({ page, request }) => {
+    for (const title of ["実行中", "ログイン待ち"]) {
+      await swipe(page, row(title), 200, 0)
+      await expect(page.locator("#main h1")).toHaveText("ダウンロード")
+      await expect(dialog(page)).toBeHidden()
+      await show(page, "jobs")
+    }
+    expect(await sent(request)).toEqual([])
+  })
+
+  test("引いている間は「再実行」を見せ、足りなければ戻る", async ({ page, request }) => {
+    const front = page.locator(row("完了した動画")).locator("..").locator(".front")
+    await expect(front).toBeHidden()
+    const slow = swipe(page, row("完了した動画"), 55, 0, 300)
+    await expect(front).toBeVisible()
+    await expect(front).toHaveText("再実行")
+    await slow
+    await expect(front).toBeHidden()
+    await expect(dialog(page)).toBeHidden()
+    expect(await sent(request)).toEqual([])
+  })
+})
+
+test.describe("状況の進み具合", () => {
+  const running = (title: string, progress: object | null) => ({ status: "in_progress", title, url: "https://youtu.be/1", progress })
+  const progress = (stage: string, percent: number | null, downloaded: number | null = null, speed: number | null = null, eta: number | null = null) =>
+    ({ stage, percent, downloaded, speed, eta })
+
+  test("段階ごとの文とバーを出し、次の更新で変わる", async ({ page, request }) => {
+    await setState(request, { jobs: [
+      running("映像", progress("video", 62.9, 1000, 8_400_000, 24)),
+      running("合成", progress("merge", 45)),
+      running("不明", progress("download", null, 154_000_000, 2_100_000)),
+      running("仕上げ", progress("finish", null)),
+      running("まだ", null),
+    ] })
+    await page.goto("/")
+    await tab(page, "jobs")
+    const info = (title: string) => page.locator(`[data-live=status] .row[data-id^="${title}"] .info span`)
+    const bar = (title: string) => page.locator(`[data-live=status] .row[data-id^="${title}"] [role=progressbar]`)
+    await expect(info("映像")).toHaveText(["映像を取得中 62%", "8.4 MB/s・残り 0:24"])
+    await expect(bar("映像")).toHaveAttribute("aria-valuenow", "62")
+    await expect(info("合成")).toHaveText(["映像と音声を結合中 45%", ""])
+    await expect(info("不明")).toHaveText(["取得中", "154 MB・2.1 MB/s"])
+    await expect(info("仕上げ")).toHaveText(["仕上げ中", ""])
+    await expect(info("まだ")).toHaveText(["取得中", ""])
+    for (const title of ["不明", "仕上げ", "まだ"]) await expect(bar(title)).toHaveClass(/unknown/)
+    await expect(bar("映像")).not.toHaveClass(/unknown/)
+    // 音声の取得に移ると、バーは 0 から進み直す
+    await setState(request, {})
+    await setState(request, { jobs: [running("映像", progress("audio", 3, 100, 900_000, 3725))] })
+    await expect(info("映像")).toHaveText(["音声を取得中 3%", "900 KB/s・残り 1:02:05"], { timeout: 6000 })
+  })
+})
+
 test.describe("記録の削除", () => {
   const jobs = [
     { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },
@@ -283,12 +402,12 @@ test.describe("記録の削除", () => {
     await expect(page.locator("[data-live=recent] .row")).toHaveCount(2)
   })
 
-  test("足りない動き・縦の動きでは消えず、右への動き・終わっていない行ではタブが移るだけ", async ({ page, request }) => {
+  test("足りない動き・縦の動きでは消えず、終わっていない行ではタブが移るだけ", async ({ page, request }) => {
     await swipe(page, row("完了1"), -55, 0, 80)
     expect(await page.locator(row("完了1")).evaluate((e: HTMLElement) => e.style.transform)).toBe("")
     await swipe(page, row("完了1"), -30, 200)
     await expect(page.locator("#main h1")).toHaveText("状況")
-    await swipe(page, row("完了1"), 200, 0)
+    await swipe(page, row("実行中"), 200, 0)
     await expect(page.locator("#main h1")).toHaveText("ダウンロード")
     await show(page, "jobs")
     await swipe(page, row("実行中"), -200, 0)
@@ -384,6 +503,10 @@ test.describe("記録の削除", () => {
     const button = page.locator(row("完了1")).locator(".erase")
     expect((await button.boundingBox())!.width).toBeLessThanOrEqual(1)
     await page.locator(row("完了1")).locator("a").focus()
+    await page.keyboard.press("Tab")
+    const again = page.locator(row("完了1")).locator(".again")
+    await expect(again).toBeFocused()
+    expect((await again.boundingBox())!.width).toBe(44)
     await page.keyboard.press("Tab")
     await expect(button).toBeFocused()
     expect((await button.boundingBox())!.width).toBe(44)
@@ -950,7 +1073,7 @@ test.describe("タブのスワイプ", () => {
   })
 
   test("移った先は、先頭から表示する", async ({ page, request }) => {
-    await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "completed", title: `完了${i}`, url: "https://youtu.be/2" })) })
+    await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "queued", title: `完了${i}`, url: "https://youtu.be/2" })) })
     await start(page)
     await show(page, "jobs")
     await page.locator("#main").evaluate((e) => { e.scrollTop = 400 })
@@ -1053,7 +1176,8 @@ test.describe("タブのスワイプ", () => {
     await expect.poll(() => page.locator("#main").evaluate((e) => e.scrollTop)).toBeGreaterThan(100)
     await expect(title(page)).toHaveText("状況")
     await drag(100, 400, 200, 0)
-    await expect(title(page)).toHaveText("ダウンロード")
+    await expect(page.getByRole("alertdialog")).toBeVisible()
+    await expect(title(page)).toHaveText("状況")
   })
 })
 
