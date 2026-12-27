@@ -45,3 +45,14 @@
 #### Scenario: 進み具合が出ない取得
 - **WHEN** yt-dlp が進み具合を出さない取得（指定した区間だけの取得など）を実行する
 - **THEN** 「取得中」と動き続けるバーが出て、保存は今までどおり行われる
+
+#### Scenario: ffmpeg が無い Windows
+- **WHEN** ffmpeg が無い Windows 版でダウンロードする
+- **THEN** 合成の表示は出ず、取得の進み具合は出る
+
+### Requirement: Docker 版と Windows 版で同じ表示にする
+システムは、取得と合成の進み具合を、Docker 版と Windows 版で同じ項目と文で示さなければならない (MUST)。
+
+#### Scenario: Windows 版の合成
+- **WHEN** ffmpeg がある Windows 版で、空白や日本語を含む場所へ保存する動画を合成する
+- **THEN** Docker 版と同じく、合成の割合が出る
