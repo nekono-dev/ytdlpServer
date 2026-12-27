@@ -73,35 +73,21 @@ jobs:
           Get-Process | Where-Object MainWindowTitle | Format-Table Name, Id, MainWindowTitle | Out-String
           Stop-Process -Name WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost*, SystemSettings, SystemPropertiesPerformance, SystemPropertiesAdvanced -Force -ErrorAction SilentlyContinue
           Start-Sleep 3
-          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);'
           Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void][W.U]::ShowWindow($_.MainWindowHandle, 6) }
-          Start-Process 'ms-settings:network-ethernet'
-          Start-Sleep 12
-          $m = Find { $_.Current.AutomationId -eq 'Maximize' }; if ($m) { Click $m }
-          Start-Sleep 2; Shot 'ethernet'
-          $edit = Find { $_.Current.AutomationId -eq 'SystemSettings_Connections_Ethernet_StaticIp_Edit_EditButton' }
-          $x = $null; if ($edit.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$x)) { $x.ScrollIntoView() }
-          Start-Sleep 2; Shot 'assignment'; "edit: $($edit.Current.BoundingRectangle)"
-          Click $edit; Start-Sleep 4; Shot 'dialog'; Dump 'dialog'
-          $combo = Find { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox }
-          "combo: $($combo.Current.Name) $($combo.Current.AutomationId)"
-          $x = $combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $x.Expand(); Start-Sleep 2; Shot 'choices'
-          Dump 'choices'; [Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-          Start-Sleep 3; Shot 'manual'; Dump 'manual'
-          Click (Find { $_.Current.Name -match 'IPv4' -and $_.Current.IsEnabled -and $_.GetSupportedPatterns().ProgrammaticName -contains 'TogglePatternIdentifiers.Pattern' })
-          Start-Sleep 3; Shot 'ipv4'; Dump 'ipv4'
-          $values = @{ 'IP アドレス' = '192.168.1.23'; 'サブネット' = '255.255.255.0'; 'ゲートウェイ' = '192.168.1.1'; '優先 DNS' = '192.168.1.1' }
-          foreach ($f in All | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit }) {
-            foreach ($k in $values.Keys) { if ($f.Current.Name -like "$k*") {
-              try { $f.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($values[$k]) } catch { "$k : $_" }
-              "$($f.Current.Name) = $($values[$k]) at $($f.Current.BoundingRectangle)" } }
+          # 窓を細くして、スマートフォンでも読める大きさの画像にする
+          foreach ($page in 'network-ethernet', 'network') {
+            Start-Process "ms-settings:$page"; Start-Sleep 12
+            $w = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.PropertyCondition $A::ClassNameProperty, 'ApplicationFrameWindow'))
+            $h = [IntPtr]$w.Current.NativeWindowHandle; "window: $h $($w.Current.Name)"
+            [void][W.U]::ShowWindow($h, 9); [void][W.U]::MoveWindow($h, 40, 20, 500, 1000, $true); Start-Sleep 3
+            Shot "narrow-$page"; Dump "narrow-$page"
+            $edit = Find { $_.Current.AutomationId -eq 'SystemSettings_Connections_Ethernet_StaticIp_Edit_EditButton' }
+            if ($edit) {
+              $x = $null; if ($edit.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$x)) { $x.ScrollIntoView() }
+              Start-Sleep 2; Shot "narrow-$page-ip"; "edit: $($edit.Current.BoundingRectangle)"
+            }
           }
-          Start-Sleep 2; Shot 'filled'; Dump 'filled'
-          foreach ($f in All | Where-Object { $_.Current.Name -like '優先 DNS*' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit }) {
-            $x = $null; if ($f.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$x)) { $x.ScrollIntoView() } else { $f.SetFocus() }
-          }
-          Start-Sleep 2; Shot 'filled-below'
-          # 保存はしない (撮影の機械の通信が切れるため)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
