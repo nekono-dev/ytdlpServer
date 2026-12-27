@@ -55,6 +55,8 @@
 | `windows/src/server.py`        | 入口・API・ダウンロードの実行をまとめて始める    |
 | `windows/src/app_config.py`    | `config.toml` の読み書きと検査、ひな形           |
 | `windows/src/settings_window.py` | 設定画面。`--settings` で、別のプロセスとして動く |
+| `windows/src/ssl_windows.py` | 初回の SSL の確認と、証明書を入れる画面。`--welcome`・`--certificate` で、別のプロセスとして動く |
+| `windows/src/certs.py`・`netinfo.py` | SSL の証明書の作成と更新、PC の LAN の設定の読み取り |
 | `windows/src/update_check.py`   | 新しい版の確認と通知、自動更新                   |
 | `windows/src/winget.py`・`exe_lock.py` | winget での導入・置き換え・更新・アンインストール、yt-dlp の起動と重ねない印 |
 | `windows/src/tray.py`・`autostart.py` | 通知領域のアイコン、サインイン時の起動    |

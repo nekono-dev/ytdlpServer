@@ -46,7 +46,7 @@
 - [x] 7.2 入口に SSL のポートを足す。`tests/test_gateway.py` で、HTTP と SSL の両方で画面・API・ログインの WebSocket・LAN の外の拒否を確かめ、ポートが使えない場合も確かめる
 - [ ] 7.3 PC の IP アドレス・サブネット マスク・ゲートウェイ・DNS・自動か手動かを取得する。CI の Windows で、実際の値が取れることを確かめる
 - [ ] 7.4 初回のダイアログ（案 A）と QR コードの画面、設定画面の SSL の欄を作る。`tests/test_settings_window.py` で、初回だけ出ること、Enter と閉じる操作、yt-dlp が無いときの順番、設定の保存を確かめ、CI の Windows で撮った画面で、基準（`ui/README.md`）と並べた画像を利用者に見せて了承を得る
-- [ ] 7.5 `docs/manual/windows.md`（「HTTPS にもできない」の記述も直す）に SSL と証明書の扱いを書き、`tests/test_docs.py` が通ることを確かめる
+- [x] 7.5 `docs/manual/windows.md`（「HTTPS にもできない」の記述も直す）に SSL と証明書の扱いを書き、`tests/test_docs.py` が通ることを確かめる
 
 ## 8. 全体の確認
 
