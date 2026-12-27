@@ -849,6 +849,17 @@ test.describe("スワイプと戻る操作", () => {
     await expect(page.locator("#foot")).toBeHidden()
   })
 
+  test("上へ動かしても、画面全体は動かず下のタブも持ち上がらない", async ({ page }) => {
+    await page.goto("/")
+    const navTop = () => page.locator("#nav").evaluate((e) => e.getBoundingClientRect().top)
+    const before = await navTop()
+    await swipe(page, "#main h1", 0, -160)
+    // 文書そのものは、スクロールもはみ出しもしない (iPhone の Safari で、下のタブまで持ち上がっていた)
+    expect(await page.evaluate(() => { window.scrollTo(0, 80); return window.scrollY })).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+    expect(await navTop()).toBe(before)
+  })
+
   test("サイトの設定は右へ動かすと戻り、保存していない変更に戻れる", async ({ page }) => {
     await page.goto("/")
     await edit(page, "youtube")
