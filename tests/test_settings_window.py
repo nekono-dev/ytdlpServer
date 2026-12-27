@@ -27,6 +27,10 @@ class SettingsWindowTest(unittest.TestCase):
     def setUp(self) -> None:
         sys.path[:0] = SRC
         self.addCleanup(lambda: [sys.path.remove(p) for p in SRC])
+        # ほかのテストが、Docker 版の動作に変えたまま残す (helpers.py)。その動作では、版を調べる起動が
+        # 1 つずつにならない。Windows は、壊れた exe を同時に起動すると、起動した側のプロセスごと落ちることがある
+        sys.modules.pop("ytdlp_process", None)
+        self.assertEqual(__import__("ytdlp_process").WINDOWS, os.name == "nt")
         self.c, self.w = __import__("app_config"), __import__("settings_window")
         self.app = Path(tempfile.mkdtemp(prefix="設定 "))
         self.file = self.app / "config.toml"

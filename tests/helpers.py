@@ -70,7 +70,7 @@ def load_service(service_dir: str, cookie_dir: str | None = None,
 
     entry なら、起動だけを受け持つ main モジュールを返す。extra は、一緒に読み込むモジュール。
     yt-dlp の起動は、Windows で実行しても Docker 版の動作にする。native なら、実行中の OS の動作にする
-    (Windows での本物の起動は test_windows_ytdlp.py で確かめる)。
+    (Windows での本物の起動は test_windows_ytdlp.py で確かめる)。この動作は、次に読み込むまで残る。
     """
     os.environ["COOKIE_DIR"] = cookie_dir or tempfile.mkdtemp(prefix="cookies-test-")
     os.environ["SETTINGS_DIR"] = tempfile.mkdtemp(prefix="settings-test-")
