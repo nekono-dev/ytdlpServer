@@ -29,6 +29,7 @@ jobs:
         shell: powershell
         timeout-minutes: 8
         run: |
+          $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory shots -Force | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
           $script:n = 0
@@ -56,6 +57,18 @@ jobs:
             }
             'no pattern'
           }
+          # 画面を広げる。だめなら、そのままの大きさで撮る
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public class Res {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DM {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string n; public short a, b, size, extra; public int fields, x, y, o, fo;
+              public short c, d, e, f, g; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form; public short lp; public int bpp, w, h, fl, fr, i1, i2, i3, i4, r1, r2, pw, ph; }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string d, int m, ref DM v);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref DM v, int f);
+            public static string Set(int w, int h) { var v = new DM(); v.size = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettingsW(null, -1, ref v); v.w = w; v.h = h; v.fields = 0x180000; return w + "x" + h + ": " + ChangeDisplaySettingsW(ref v, 0); } }
+          '@
+          [Res]::Set(1920, 1080)
           # 初回のサインインで出る、プライバシーの設定の画面を閉じる
           Get-Process | Where-Object MainWindowTitle | Format-Table Name, Id, MainWindowTitle | Out-String
           Stop-Process -Name WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost*, SystemSettings, SystemPropertiesPerformance, SystemPropertiesAdvanced -Force -ErrorAction SilentlyContinue
@@ -73,7 +86,7 @@ jobs:
           $combo = Find { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox }
           "combo: $($combo.Current.Name) $($combo.Current.AutomationId)"
           $x = $combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $x.Expand(); Start-Sleep 2; Shot 'choices'
-          Click (Find { $_.Current.Name -eq '手動' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem })
+          Dump 'choices'; [Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}')
           Start-Sleep 3; Shot 'manual'; Dump 'manual'
           Click (Find { $_.Current.Name -match 'IPv4' -and $_.Current.IsEnabled -and $_.GetSupportedPatterns().ProgrammaticName -contains 'TogglePatternIdentifiers.Pattern' })
           Start-Sleep 3; Shot 'ipv4'; Dump 'ipv4'
@@ -84,6 +97,10 @@ jobs:
               "$($f.Current.Name) = $($values[$k]) at $($f.Current.BoundingRectangle)" } }
           }
           Start-Sleep 2; Shot 'filled'; Dump 'filled'
+          foreach ($f in All | Where-Object { $_.Current.Name -like '優先 DNS*' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit }) {
+            $x = $null; if ($f.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$x)) { $x.ScrollIntoView() } else { $f.SetFocus() }
+          }
+          Start-Sleep 2; Shot 'filled-below'
           # 保存はしない (撮影の機械の通信が切れるため)
       - uses: actions/upload-artifact@v4
         if: always()
