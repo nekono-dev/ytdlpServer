@@ -120,7 +120,9 @@ def call_wsgi(app: WSGIApplication, request: web.Request, body: bytes) -> web.Re
 
 
 def create_app(api: WSGIApplication, login: web.Application, web_dir: Path,
-               allowed_hosts: Iterable[str] = ()) -> web.Application:
+               allowed_hosts: Iterable[str] = (),
+               connected: Callable[[], None] = lambda: None) -> web.Application:
+    """connected は、ほかの端末が SSL でつながるたびに呼ぶ (証明書の画面に示すため)。"""
     names = own_names(allowed_hosts)
     executor = ThreadPoolExecutor(max_workers=API_THREADS, thread_name_prefix="api")
 
@@ -128,6 +130,9 @@ def create_app(api: WSGIApplication, login: web.Application, web_dir: Path,
     async def only_lan(request: web.Request, handler: Handler) -> web.StreamResponse:
         if reason := refusal(request, names):
             return web.json_response({"message": reason}, status=403)
+        remote, own_address = addresses(request)
+        if request.secure and remote != own_address and not remote.startswith("127."):
+            connected()
         return await handler(request)
 
     async def call_api(request: web.Request) -> web.Response:
