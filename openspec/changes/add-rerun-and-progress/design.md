@@ -80,9 +80,8 @@ worker と api は、知らせる出来事を保存先の列（`ytdlp:push:event
 - Docker 版は種類だけを返し、サーバの中のアドレスは返さない。
 
 ### 画像
-通知の絵は、アプリに入れる PNG にする。iPhone の手順は、画面を簡単にした自作の絵にし、文言を実機と照らす。Windows の手順は、日本語の設定画面を撮った画像を使い、アドレスなどは例の値にする。
-- 手元に Windows の環境が無いため、GitHub Actions の Windows で撮る。撮影用の `.github/workflows/tmp-windows-shots.yml` は作業ブランチだけに置き、main に入れる前に消す。
-- 日本語で撮れない場合は、必要な 2 枚（「IP 割り当て」、「IP 設定の編集」）の撮影を利用者に頼む。
+通知の絵は、アプリに入れる PNG にする。iPhone の手順は、画面を簡単にした自作の絵にし、文言を実機と照らす。Windows の手順は、日本語の設定画面を撮った画像を使い、入力欄が空の画像の上に、PC から読んだ実際の値を文字で重ねる。例の値を写し込むと、下の表の値と食い違うため。
+- 画像は、GitHub Actions の Windows 11（`windows-11-arm`）に日本語の部品を入れて撮った（`ui/windows-ip-*.png`）。撮影用の workflow は消してある。撮り直すときは、`feature/rerun-and-progress` の履歴の `tmp-windows-shots.yml` を使う。
 
 ## Risks / Trade-offs
 

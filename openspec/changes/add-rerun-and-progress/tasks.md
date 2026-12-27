@@ -35,7 +35,7 @@
 
 - [ ] 6.1 `sw.js` と「この端末に通知する」の切り替えを作る。e2e で、有効・無効・許可しない・使えない開き方を確かめ、基準（`ui/README.md`）と並べた画像を利用者に見せて了承を得る
 - [ ] 6.2 `setup.html` と `GET /setup/info` を作る。e2e で、Windows 版（SSL 有効・無効・固定済み・値が取れない）と Docker 版（SSL あり・なし）の表示と、実際の値が入ることを確かめ、基準（`ui/README.md`）と並べた画像を利用者に見せて了承を得る
-- [ ] 6.3 GitHub Actions の Windows で、日本語の設定画面の「IP 割り当て」と「IP 設定の編集」を撮り、ページに入れる。撮った機械の情報が写っていないことを目で確かめる。撮影用の workflow を消し、main との差分に無いことを確かめる
+- [ ] 6.3 `ui/windows-ip-*.png`（撮影済み）をページに入れ、入力欄の上に実際の値を重ねる。e2e で、幅 320px・390px・640px のどれでも値が欄の中に収まり、表と同じ値であることを確かめる
 - [ ] 6.4 `docs/manual/webui.md`・`webui_en.md`・`cloudflare.md` に通知の使い方を書き、`tests/test_docs.py` と `tests/test_i18n.py` が通ることを確かめる
 
 ## 7. Windows 版の SSL

@@ -10,7 +10,7 @@
 | `windows-first-run.png` | 初回のダイアログ（案 A） | `windows.html` | 済み |
 | `windows-certificate.png` | QR コードの画面 | `windows.html#qr` | 済み |
 | `windows-settings.png` | 設定画面の SSL の欄 | `windows.html#settings` | まだ |
-| `setup-windows.png` | `setup.html`（Windows 版・SSL が有効） | `setup.html` | 済み（事前準備の変更後は、まだ） |
+| `setup-windows.png` | `setup.html`（Windows 版・SSL が有効） | `setup.html` | 済み（事前準備の変更と、Windows の画像を入れた後は、まだ） |
 | `setup-others.png` | `setup.html`（Windows 版・SSL が無効、Docker 版） | `render.cjs` | Docker 版の文は指示どおり。見た目は、まだ |
 
 `node render.cjs` で画像を作り直せる（操作画面は今の `services/web/src` に重ねて撮るため、**実装を始めた後は作り直さない**）。
@@ -40,7 +40,8 @@
 ## `setup.html`
 
 - `setup.html` の文、順番、余白、色を、そのまま実装の出発点にする。暗い配色にも、操作画面と同じ変数で対応する。
-- 枠（破線）の 2 か所に、Windows の設定画面の画像を入れる。画像の中のアドレスは例の値（192.168.1.23 など）にし、押す場所を赤い枠（`--go`、3px）で示す。
+- Windows の設定画面の画像は `windows-ip-assignment.png` と `windows-ip-edit.png`（GitHub Actions の日本語の Windows 11 Enterprise 24H2 で撮影）を使う。押す場所を赤い枠（`--go`、3px）で示す。
+- 「IP 設定の編集」の画像は、欄が空のもの。その上に、**PC から読んだ実際の値**を赤い太字（14px）で重ね、下の表と同じ値にする。位置は画像に対する割合で決め、幅が変わってもずれないようにする。
 - PC でも開くので、広い画面では内容の幅を 640px までにして中央に置く。
 
 ## 照合のしかた
