@@ -380,6 +380,99 @@ class SettingsWindowTest(unittest.TestCase):
         self.file.write_text("port = \n", encoding="utf-8")
         self.assertEqual(self.open().values(), self.c.DEFAULTS)
 
+    def test_ssl_is_chosen_here_and_the_certificate_screen_needs_it_saved(self) -> None:
+        self.tool("yt-dlp", "ffmpeg", "deno")
+        opened = []
+        w = self.open(open_certificate=lambda: opened.append(True))
+        self.assertTrue(w.certificate.instate(["disabled"]))
+        w.ssl.set(True)
+        w.root.update()
+        self.assertTrue(w.certificate.instate(["disabled"]), "保存して動かすまでは開けない")
+        w.save()
+        self.assertIs(self.c.read_for_edit(self.file)["ssl"], True)
+
+        w = self.open(open_certificate=lambda: opened.append(True))
+        self.shot(w, "1-basic-ssl")
+        w.certificate.invoke()
+        self.assertEqual(opened, [True])
+        w.ssl.set(False)
+        w.root.update()
+        self.assertTrue(w.certificate.instate(["disabled"]))
+
+    def test_ssl_problem_is_shown_beside_the_ssl_port_while_ssl_is_on(self) -> None:
+        self.tool("yt-dlp", "ffmpeg", "deno")
+        self.file.write_text("ssl = true\n", encoding="utf-8")
+        w = self.open(ssl_problem="8443 番は使えません")
+        self.assertEqual((w.book.select(), self.note(w, "ssl_port")), (str(w.advanced), "8443 番は使えません"))
+        self.assertTrue(w.certificate.instate(["disabled"]))
+        w.vars["ssl_port"].set(w.vars["port"].get())
+        self.assertIn("別の番号", self.note(w, "ssl_port"))
+        w.ssl.set(False)
+        w.root.update()
+        self.assertNotIn("使えません", self.note(w, "ssl_port"))
+
+
+class SslWindowsTest(unittest.TestCase):
+    """初回のダイアログと、証明書を入れる画面 (ssl_windows.py)。"""
+
+    setUp = SettingsWindowTest.setUp
+    alive = staticmethod(SettingsWindowTest.alive)
+    shot = SettingsWindowTest.shot
+    all = SettingsWindowTest.all
+
+    def build(self, make: object) -> object:
+        root = tk.Tk()
+        self.addCleanup(lambda: self.alive(root) and root.destroy())
+        window = make(root, __import__("ssl_windows"))
+        root.update()
+        return window
+
+    def welcome(self) -> object:
+        self.c.create_template(self.file)
+        return self.build(lambda root, s: s.Welcome(root, self.file))
+
+    def test_welcome_chooses_nothing_by_itself(self) -> None:
+        w = self.welcome()
+        self.assertEqual([str(b["text"]) for b in w.buttons], ["SSL を有効にする", "SSL なしで続ける"])
+        self.assertEqual({str(b.cget("style")) for b in w.buttons}, {""}, "同じ見た目で並べる")
+        self.assertEqual(w.buttons[0].winfo_width(), w.buttons[1].winfo_width())
+        self.assertNotIn(w.root.focus_get(), w.buttons)
+        w.root.event_generate("<Return>")
+        w.root.update()
+        self.assertTrue(self.alive(w.root), "Enter では何も起きない")
+        self.shot(w, "welcome")
+        w.buttons[1].invoke()
+        self.assertFalse(self.alive(w.root))
+        self.assertIs(self.c.read_for_edit(self.file)["ssl"], False)
+
+    def test_welcome_can_enable_ssl(self) -> None:
+        w = self.welcome()
+        w.buttons[0].invoke()
+        self.assertFalse(self.alive(w.root))
+        self.assertIs(self.c.read_for_edit(self.file)["ssl"], True)
+        self.assertEqual(w.problem, "")
+
+    def test_certificate_screen_tells_when_a_phone_connected(self) -> None:
+        connected, stopped, opened = self.app / "ssl-connected", [], []
+        connected.touch()
+        os.utime(connected, (0, 0))   # 前につながったときの印は、数えない
+        url = "http://192.168.1.10:8080/setup.html"
+        w = self.build(lambda root, s: s.Certificate(root, url, connected, stop=lambda: stopped.append(True),
+                                                     open_link=opened.append))
+        s = __import__("ssl_windows")
+        w.poll()
+        self.assertEqual(w.status["text"], s.WAITING)
+        self.assertTrue(w.qr.find_all())
+        self.shot(w, "certificate")
+        w.link.event_generate("<Button-1>")
+        self.assertEqual(opened, [url])
+        connected.touch()
+        os.utime(connected, (time.time() + 1, time.time() + 1))
+        w.poll()
+        self.assertEqual(w.status["text"], s.CONNECTED)
+        w.buttons[0].invoke()
+        self.assertEqual((stopped, self.alive(w.root)), ([True], False))
+
 
 if __name__ == "__main__":
     unittest.main()

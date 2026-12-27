@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -182,6 +183,8 @@ class AppTest(unittest.TestCase):
         self.assertIn("yt_dlp = ''", (self.data / "config.toml").read_text(encoding="utf-8"))
         self.until(lambda: "INFO: open settings" in self.log(), "設定画面を開かない")
         self.assertIsNone(app.poll(), "誤りがあっても常駐し、メニューを使える")
+        log = self.log()
+        self.assertLess(log.index("INFO: open welcome"), log.index("INFO: open settings"), "先に SSL を使うかを尋ねる")
 
         self.config(yt_dlp=r"C:\none\yt-dlp.exe")
         self.send("restart")
@@ -196,6 +199,25 @@ class AppTest(unittest.TestCase):
             self.until(lambda: f"port: {self.port} 番は" in self.log(), "ポートの理由が出ない")
         self.send("restart")
         self.until(self.ready, "直しても始まらない")
+        self.assertEqual(self.log().count("INFO: open welcome"), 1, "尋ねるのは初回だけ")
+
+    def test_ssl_opens_the_certificate_screen_once(self) -> None:
+        ssl_port = free_port()
+        self.config(f"ssl = true\nssl_port = {ssl_port}\n")
+        self.launch()
+        self.until(lambda: "INFO: open certificate" in self.log(), "証明書を入れる画面を開かない")
+        self.assertNotIn("INFO: open welcome", self.log())
+        self.assertEqual((self.data / "ssl-port").read_text(encoding="utf-8"), str(ssl_port))
+        context = ssl.create_default_context(cafile=str(self.data / "certs/ca.pem"))
+        with urllib.request.urlopen(f"https://localhost:{ssl_port}/jobs", context=context, timeout=20) as r:
+            self.assertEqual(r.status, 200)
+        self.assertTrue(self.ready(), "HTTP も使える")
+
+        self.send("restart")
+        self.until(lambda: self.log().count("INFO: started.") == 2, "起動し直さない")
+        self.until((self.data / "ssl-port").exists, "動き始めない")
+        time.sleep(1)
+        self.assertEqual(self.log().count("INFO: open certificate"), 1, "自動で出すのは 1 回だけ")
 
     def test_missing_tools_are_asked_until_accepted(self) -> None:
         self.config()
@@ -246,6 +268,23 @@ class AppTest(unittest.TestCase):
         self.assertIsNone(window.poll())
         self.assertEqual(self.send("quit"), 0)
         self.assertEqual(window.wait(30), 0, "アプリを終えても残っている")
+        self.assertNotIn("Traceback", self.log())
+
+    def test_ssl_windows_open_once_and_close_with_the_app(self) -> None:
+        self.config()
+        self.launch()
+        self.until(self.ready, "起動しない")
+        find = ctypes.WinDLL("user32").FindWindowW
+        find.argtypes, find.restype = (ctypes.c_wchar_p, ctypes.c_wchar_p), ctypes.c_void_p
+        windows = []
+        for flag, title in (("--welcome", "ytdlp Server へようこそ"), ("--certificate", "ytdlp Server の設定 - SSL")):
+            windows.append(self.launch(flag))
+            self.until(lambda title=title: find(None, title), f"{flag} の画面が出ない")
+            self.assertEqual(self.launch(flag).wait(30), 0, "2 つ目は開かない")
+            self.assertIsNone(windows[-1].poll())
+        self.assertEqual(self.send("quit"), 0)
+        for window in windows:
+            self.assertEqual(window.wait(30), 0, "アプリを終えても残っている")
         self.assertNotIn("Traceback", self.log())
 
     def test_sign_out_is_not_blocked(self) -> None:

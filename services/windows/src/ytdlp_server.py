@@ -1,10 +1,12 @@
 """Windows 版の起動。通知領域に常駐し、設定が正しければサーバを始める。
 
 --quit・--restart は、動いているアプリを終わらせる・起動し直す (自動テストや、入れ替えの手順に使う)。
---settings は、設定画面だけを開く。画面の部品 (Tk) を通知領域のものと混ぜないよう、別のプロセスにする。
+--settings・--welcome・--certificate は、設定画面・初回のダイアログ・証明書を入れる画面だけを開く。
+画面の部品 (Tk) を通知領域のものと混ぜないよう、別のプロセスにする。
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 import subprocess
@@ -25,12 +27,18 @@ from winjob import child_environment
 
 RESTARTED = "--restarted"
 SETTINGS = "--settings"
+WELCOME = "--welcome"
+CERTIFICATE = "--certificate"
 ACCEPTED = "missing-accepted"   # 無いまま使うと利用者が決めたもの
 UPDATE_DELAY = float(os.environ.get("YTDLP_UPDATE_DELAY") or update_check.FIRST_DELAY)   # 自動テストで短くする
 RESTART_WAIT = 40   # 前のプロセスが、ダウンロードなどを止めて終わるまで
 FROZEN = getattr(sys, "frozen", False)
 COMMAND = [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
 PORT_FILE = "port"   # 動いている間だけある。2 つ目の起動が、開くポートを知るため
+SSL_PORT_FILE = "ssl-port"   # SSL で動いている間だけある
+CERTIFICATE_SHOWN = "certificate-shown"   # 証明書を入れる画面を、自動で出し終えた印
+# 別のプロセスの画面。アプリを終わらせるときに閉じる
+WINDOWS = ("settings-window", "welcome-window", "certificate-window")
 
 
 def data_dir() -> Path:
@@ -66,8 +74,25 @@ def open_settings(port_problem: str = "") -> None:
     subprocess.Popen([*COMMAND, SETTINGS, port_problem], env=child_environment())  # noqa: S603
 
 
+def open_window(flag: str) -> subprocess.Popen | None:
+    """初回のダイアログか、証明書を入れる画面を、別のプロセスで開く。"""
+    print("INFO: open", flag.lstrip("-"))
+    if os.environ.get("YTDLP_NO_OPEN"):
+        return None
+    return subprocess.Popen([*COMMAND, flag], env=child_environment())  # noqa: S603
+
+
 def settings_instance(data: Path) -> SingleInstance:
     return SingleInstance(data / "settings-window")
+
+
+def close_with_app(instance: SingleInstance) -> None:
+    """アプリを終わらせたら、画面も閉じる。開いたままだと、exe を入れ替えられない。"""
+    def wait() -> None:
+        instance.wait_signal()
+        with winget.UPDATING:
+            os._exit(0)
+    threading.Thread(target=wait, daemon=True).start()
 
 
 def read_accepted(data: Path) -> set[str]:
@@ -89,26 +114,26 @@ def run_settings(data: Path, port_problem: str) -> None:
         settings_window.show_existing()
         return
 
-    def wait_quit() -> None:   # アプリを終わらせたら閉じる。開いたままだと、exe を入れ替えられない
-        instance.wait_signal()
-        with winget.UPDATING:
-            os._exit(0)
-
     def saved(missing: set[str]) -> None:
         write_accepted(data, missing)
         if not SingleInstance(data).send("restart"):
             subprocess.Popen(COMMAND, env=child_environment())  # noqa: S603
-    threading.Thread(target=wait_quit, daemon=True).start()
+    close_with_app(instance)
+    try:
+        ssl_problem = (data / "ssl-problem").read_text(encoding="utf-8")
+    except OSError:
+        ssl_problem = ""
     settings_window.run(app_dir() / app_config.FILE_NAME, saved=saved, open_link=open_target,
                         port_problem=port_problem, latest=update_check.read_latest(data),
-                        version=update_check.app_version(), address=lambda: running_url(data))
+                        version=update_check.app_version(), address=lambda: running_url(data),
+                        ssl_problem=ssl_problem, open_certificate=lambda: open_window(CERTIFICATE))
     with winget.UPDATING:   # 画面を閉じても、始めた入れ替えは終わらせる
         pass
 
 
-def lan_url(port: int) -> str:
+def lan_url(port: int, scheme: str = "http") -> str:
     """スマートフォンで開くアドレス。分からなければ、この PC で開くアドレス。"""
-    return f"http://{lan_address() or '127.0.0.1'}:{port}/"
+    return f"{scheme}://{lan_address() or '127.0.0.1'}:{port}/"
 
 
 def running_url(data: Path) -> str | None:
@@ -118,7 +143,37 @@ def running_url(data: Path) -> str | None:
         socket.create_connection(("127.0.0.1", port), timeout=1).close()   # 異常終了で残ったファイルを信じない
     except (OSError, ValueError):
         return None
-    return lan_url(port) if lan_address() else ""
+    scheme = "http"
+    with contextlib.suppress(OSError, ValueError):
+        port, scheme = int((data / SSL_PORT_FILE).read_text(encoding="utf-8")), "https"
+    return lan_url(port, scheme) if lan_address() else ""
+
+
+def run_window(data: Path, flag: str) -> None:
+    """初回のダイアログか、証明書を入れる画面を出し、閉じるまで戻らない。"""
+    import settings_window  # noqa: PLC0415 (常駐する側では、画面の部品を読み込まない)
+    import ssl_windows  # noqa: PLC0415
+    welcome = flag == WELCOME
+    instance = SingleInstance(data / ("welcome-window" if welcome else "certificate-window"))
+    if not instance.acquire():
+        settings_window.show_existing(ssl_windows.WELCOME_TITLE if welcome else ssl_windows.CERTIFICATE_TITLE)
+        return
+    close_with_app(instance)
+    config_file = app_dir() / app_config.FILE_NAME
+    if welcome:
+        settings_window.show(lambda root: ssl_windows.Welcome(root, config_file))
+        return
+    values = app_config.read_for_edit(config_file)
+    try:
+        port = int((data / PORT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        port = values["port"]
+
+    def stop_ssl() -> None:
+        app_config.save(config_file, {**app_config.read_for_edit(config_file), "ssl": False})
+        SingleInstance(data).send("restart")
+    settings_window.show(lambda root: ssl_windows.Certificate(
+        root, f"{lan_url(port)}setup.html", data / "ssl-connected", stop=stop_ssl, open_link=open_target))
 
 
 class App:
@@ -139,13 +194,25 @@ class App:
         threading.Thread(target=self._wait_signals, daemon=True).start()
         self.tray.run(self._start)
 
+    def _welcome(self) -> bool:
+        """設定ファイルを作った (初回の起動) なら True。初回は、ほかの画面より先に SSL を使うかを尋ね、答えを待つ。"""
+        try:
+            created = app_config.create_template(self.config_file)
+        except app_config.ConfigError:
+            return False   # 作れない理由は、この後の起動で示す
+        if created and (window := open_window(WELCOME)):
+            window.wait()
+        return created
+
     def _start(self) -> None:
+        created = self._welcome()   # 待つ間も終了できるよう、lock の外で行う
         with self._lock:
             if self._ending:
                 return
             try:
                 self.port_file.unlink(missing_ok=True)
-                created = app_config.create_template(self.config_file)
+                (self.data / SSL_PORT_FILE).unlink(missing_ok=True)
+                app_config.create_template(self.config_file)
                 try:
                     config = app_config.load(self.config_file)
                 except app_config.ConfigError as e:
@@ -166,10 +233,31 @@ class App:
                 return
             self.config, self.server = config, server
             self.port_file.write_text(str(config.port), encoding="utf-8")
+            if server.secure:
+                (self.data / SSL_PORT_FILE).write_text(str(server.secure.port), encoding="utf-8")
         self._started()
 
+    def _url(self) -> str:
+        """設定画面とメニューに出すアドレス。SSL が有効なら、https の方。"""
+        if secure := self.server.secure:
+            return lan_url(secure.port, "https")
+        return lan_url(self.config.port)
+
+    def _secure_started(self) -> None:
+        """SSL を始められなければ知らせ、始めて動いたら、証明書を入れる画面を 1 回出す。"""
+        shown = self.data / CERTIFICATE_SHOWN
+        if not self.config.ssl:
+            shown.unlink(missing_ok=True)   # もう一度有効にしたら、また出す
+        elif self.server.secure is None:
+            with contextlib.suppress(OSError):
+                self.tray.notify((self.data / "ssl-problem").read_text(encoding="utf-8"), "SSL を始められませんでした")
+            open_settings()
+        elif not shown.exists():
+            shown.touch()
+            open_window(CERTIFICATE)
+
     def _started(self) -> None:
-        url = lan_url(self.config.port)
+        url = self._url()
         self._show_running(url)
         first = False
         if self.autostart:
@@ -184,6 +272,7 @@ class App:
         missing, accepted = set(self.config.missing), read_accepted(self.data)
         if missing - accepted:
             open_settings()
+        self._secure_started()
         if accepted - missing:   # 用意されたものがまた無くなったら、改めて知らせる
             write_accepted(self.data, accepted & missing)
         checker = update_check.Checker(self.data, self._tools, self.tray.notify,
@@ -215,6 +304,7 @@ class App:
             self.tray.show("終了しています")
             try:
                 self.port_file.unlink(missing_ok=True)
+                (self.data / SSL_PORT_FILE).unlink(missing_ok=True)
                 if self.server:
                     self.server.stop()
                 with winget.UPDATING:   # 自動更新の途中なら、終わらせる
@@ -222,7 +312,8 @@ class App:
             except Exception:  # noqa: BLE001 (止めきれなくても、プロセスの終了で一緒に止まる)
                 traceback.print_exc()
             if not restart:
-                settings_instance(self.data).send("quit")
+                for name in WINDOWS:
+                    SingleInstance(self.data / name).send("quit")
             if restart:   # 新しいプロセスは、このプロセスが終わるのを待ってから始まる
                 subprocess.Popen([*COMMAND, RESTARTED], env=child_environment())  # noqa: S603
         self.tray.stop()
@@ -301,6 +392,10 @@ def main(args: list[str]) -> int:
     if SETTINGS in args:
         run_settings(data, "".join(args[args.index(SETTINGS) + 1:]))
         return 0
+    for flag in (WELCOME, CERTIFICATE):
+        if flag in args:
+            run_window(data, flag)
+            return 0
     if not instance.acquire(RESTART_WAIT if restarted else 0):
         open_running(data)
         return 0

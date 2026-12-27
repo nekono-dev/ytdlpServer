@@ -16,6 +16,7 @@ a = Analysis(
     datas=[(str(SERVICES / "web/src"), "web"),
            (str(SERVICES / "common/presets.json"), "."),
            (str(SERVICES / "common/site_modules.json"), "."),
+           (str(SERVICES / "windows/src/welcome.png"), "."),   # 初回のダイアログの絵
            (os.environ["VERSION_FILE"], "."),
            *collect_data_files("tldextract", includes=[".tld_set_snapshot"])],
     # 使わないものを入れない(入れるとライセンス文の対象も増える)。licenses/bundled.json の refused も合わせる
