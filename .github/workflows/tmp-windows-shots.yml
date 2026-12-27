@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm, windows-2025]
+        os: [windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -21,7 +21,7 @@ jobs:
         run: |
           (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::OSVersion.Version.ToString()
           "session: $((Get-Process -Id $PID).SessionId) interactive: $([Environment]::UserInteractive) user: $env:USERNAME"
-          try { Install-Language ja-JP -CopyToSettings | Format-List | Out-String } catch { "Install-Language: $_" }
+          try { Install-Language ja-JP -CopyToSettings -ExcludeFeatures | Format-List | Out-String } catch { "Install-Language: $_" }
           try { Set-WinUILanguageOverride ja-JP; Set-WinUserLanguageList ja-JP -Force; Set-Culture ja-JP } catch { "$_" }
           Set-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages -Type MultiString -Value @('ja-JP')
           try { Get-InstalledLanguage | Format-Table | Out-String } catch { "$_" }
@@ -45,11 +45,46 @@ jobs:
             All | ForEach-Object { $c = $_.Current; "$($c.ControlType.ProgrammaticName)`t$($c.AutomationId)`t$($c.Name)" } |
               Out-File "shots\$name.txt" -Encoding utf8
           }
-          Stop-Process -Name explorer, SystemSettings -Force -ErrorAction SilentlyContinue
-          Start-Sleep 5; Shot 'desktop'
+          function Find($test) { All | Where-Object $test | Select-Object -First 1 }
+          function Click($e) {
+            foreach ($p in 'Invoke','Toggle','SelectionItem','ExpandCollapse') {
+              $x = $null
+              if ($e.TryGetCurrentPattern(("Windows.Automation.${p}Pattern" -as [type])::Pattern, [ref]$x)) {
+                switch ($p) { Invoke { $x.Invoke() } Toggle { $x.Toggle() } SelectionItem { $x.Select() } ExpandCollapse { $x.Expand() } }
+                return "clicked by $p"
+              }
+            }
+            'no pattern'
+          }
+          # 初回のサインインで出る、プライバシーの設定の画面を閉じる
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, Id, MainWindowTitle | Out-String
+          Stop-Process -Name WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost*, SystemSettings, SystemPropertiesPerformance, SystemPropertiesAdvanced -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
+          Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void][W.U]::ShowWindow($_.MainWindowHandle, 6) }
           Start-Process 'ms-settings:network-ethernet'
-          Start-Sleep 15; Shot 'ethernet'; Dump 'ethernet'
-          Get-Process SystemSettings, ApplicationFrameHost -ErrorAction SilentlyContinue | Format-Table | Out-String
+          Start-Sleep 12
+          $m = Find { $_.Current.AutomationId -eq 'Maximize' }; if ($m) { Click $m }
+          Start-Sleep 2; Shot 'ethernet'
+          $edit = Find { $_.Current.AutomationId -eq 'SystemSettings_Connections_Ethernet_StaticIp_Edit_EditButton' }
+          $x = $null; if ($edit.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$x)) { $x.ScrollIntoView() }
+          Start-Sleep 2; Shot 'assignment'; "edit: $($edit.Current.BoundingRectangle)"
+          Click $edit; Start-Sleep 4; Shot 'dialog'; Dump 'dialog'
+          $combo = Find { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox }
+          "combo: $($combo.Current.Name) $($combo.Current.AutomationId)"
+          $x = $combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $x.Expand(); Start-Sleep 2; Shot 'choices'
+          Click (Find { $_.Current.Name -eq '手動' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem })
+          Start-Sleep 3; Shot 'manual'; Dump 'manual'
+          Click (Find { $_.Current.Name -match 'IPv4' -and $_.Current.IsEnabled -and $_.GetSupportedPatterns().ProgrammaticName -contains 'TogglePatternIdentifiers.Pattern' })
+          Start-Sleep 3; Shot 'ipv4'; Dump 'ipv4'
+          $values = @{ 'IP アドレス' = '192.168.1.23'; 'サブネット' = '255.255.255.0'; 'ゲートウェイ' = '192.168.1.1'; '優先 DNS' = '192.168.1.1' }
+          foreach ($f in All | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit }) {
+            foreach ($k in $values.Keys) { if ($f.Current.Name -like "$k*") {
+              try { $f.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($values[$k]) } catch { "$k : $_" }
+              "$($f.Current.Name) = $($values[$k]) at $($f.Current.BoundingRectangle)" } }
+          }
+          Start-Sleep 2; Shot 'filled'; Dump 'filled'
+          # 保存はしない (撮影の機械の通信が切れるため)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
