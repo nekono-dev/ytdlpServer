@@ -3,13 +3,14 @@ import asyncio
 import json
 import re
 import socket
+import ssl
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from aiohttp import WSServerHandshakeError, web
+from aiohttp import ClientSession, WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
 from flask import Flask, Response, request
 from helpers import ROOT, FakeRedis, load_service
@@ -174,6 +175,89 @@ class AccessTest(GatewayCase):
         self.assertEqual(sock.family, socket.AF_INET)
         with self.assertRaises(OSError):
             self.g.listen(sock.getsockname()[1])
+
+
+class SslTest(GatewayCase):
+    """SSL のポート (services/windows/src/server.py の Secure)。HTTP と同じ入口を、もう 1 つのポートでも受ける。"""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        try:
+            import cryptography  # noqa: F401
+        except ImportError:
+            self.skipTest("cryptography is not installed")
+        for path in (SRC, str(ROOT / "services/common")):
+            sys.path.insert(0, path)
+            self.addCleanup(sys.path.remove, path)
+        for name in ("app_config", "certs", "netinfo", "store", "server"):
+            sys.modules.pop(name, None)
+        self.server, self.config = __import__("server"), __import__("app_config")
+        self.data = Path(tempfile.mkdtemp())
+        patch = mock.patch.object(self.server.netinfo, "lan_address", return_value=PC)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def open_secure(self, **values: object) -> object:
+        config = self.config.Config(yt_dlp="", download_dir="", **{"ssl": True, "ssl_port": 0, **values})
+        secure = self.server.open_secure(config, self.data)
+        if secure:
+            self.addCleanup(secure.sock.close)
+        return secure
+
+    async def test_same_entrance_over_http_and_ssl(self) -> None:
+        secure = self.open_secure()
+        connected = []
+        app = self.g.create_app(stub_api(), login_app(), ROOT / "services/web/src", connected=lambda: connected.append(1))
+        runner = web.AppRunner(app)
+        await runner.setup()
+        self.addAsyncCleanup(runner.cleanup)
+        plain = self.g.listen(0)
+        secure.sock.listen()
+        await web.SockSite(runner, plain).start()
+        await web.SockSite(runner, secure.sock, ssl_context=secure.context).start()
+        trust = ssl.create_default_context(cafile=str(secure.files.ca))
+        bases = (f"http://127.0.0.1:{plain.getsockname()[1]}", f"https://127.0.0.1:{secure.sock.getsockname()[1]}")
+        patch = mock.patch.object(self.g, "addresses", lambda _: (self.peer, self.own))
+        patch.start()
+        self.addCleanup(patch.stop)
+        async with ClientSession() as client:
+            for base in bases:
+                with self.subTest(base=base):
+                    self.peer = PHONE
+                    before = len(connected)
+                    for path, status in (("/", 200), ("/setup.html", 200), ("/jobs", 201)):
+                        async with client.get(base + path, ssl=trust) as r:
+                            self.assertEqual(r.status, status, path)
+                    async with client.ws_connect(f"{base}/login/ws", ssl=trust, headers={"Origin": base}) as ws:
+                        self.assertEqual(await ws.receive_str(), "hello")
+                    self.assertEqual(len(connected) > before, base.startswith("https"))
+                    self.peer = "203.0.113.5"
+                    before = len(connected)
+                    async with client.get(base + "/jobs", ssl=trust) as r:
+                        self.assertEqual(r.status, 403)
+                    self.assertEqual(len(connected), before)
+            self.peer = self.own   # この PC 自身からは、つながった印にしない
+            before = len(connected)
+            async with client.get(bases[1] + "/", ssl=trust) as r:
+                self.assertEqual((r.status, len(connected)), (200, before))
+
+    async def test_disabled_and_unavailable_port(self) -> None:
+        self.assertIsNone(self.open_secure(ssl=False))
+        busy = self.g.listen(0)
+        self.addCleanup(busy.close)
+        busy.listen()
+        self.assertIsNone(self.open_secure(ssl_port=busy.getsockname()[1]))
+        self.assertIn("ほかのアプリが使っている", (self.data / self.server.SSL_PROBLEM).read_text(encoding="utf-8"))
+        self.assertIsNotNone(self.open_secure())
+        self.assertFalse((self.data / self.server.SSL_PROBLEM).exists())
+
+    async def test_setup_info(self) -> None:
+        self.assertEqual(self.server.setup_info(None), {"platform": "windows", "ssl": False})
+        secure = self.open_secure(ssl_port=0)
+        network = {"address": PC}
+        with mock.patch.object(self.server.netinfo, "network", return_value=network):
+            info = self.server.setup_info(secure)
+        self.assertEqual((info["ssl_url"], info["network"]), (f"https://{PC}:0/", network))
 
 
 class ForwardTest(GatewayCase):

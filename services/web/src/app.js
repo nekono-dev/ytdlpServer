@@ -1,6 +1,7 @@
-// 操作画面: ダウンロード・状況・サイトの 3 つのタブと、サイトの編集、下から開く欄。
+// 操作画面: ダウンロード・状況・サイト・通知のタブと、サイトの編集、下から開く欄。
 import { api } from "./api.js";
 import * as login from "./login.js";
+import * as notify from "./notify.js";
 import { lang, setLang, t } from "./i18n.js";
 import { cancel, close, open, swipe } from "./gesture.js";
 
@@ -9,6 +10,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const PATHS = {
   add: "M12 4v11M7 11l5 5 5-5M5 20h14", jobs: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   sites: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", x: "M6 6l12 12M18 6L6 18", back: "M15 5l-7 7 7 7", next: "M9 6l6 6-6 6",
+  redo: "M20 11a8 8 0 1 0-2.3 6M20 5v6h-6",
+  notify: "M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 20a2 2 0 0 0 4 0",
 };
 const icon = (n, size = 24) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[n]}"/></svg>`;
 
@@ -110,6 +113,8 @@ const S = {
   need: null,     // ログインの案内の対象 { name, url }
   startUrl: "",   // login_url で示された、ログインを始める URL
   loginAfterSave: false, running: false,
+  redo: null,     // もう一度ダウンロードするかを確かめている、完了の記録 { id, title }
+  history: null,  // 通知の履歴。読み込む前は null
 };
 
 // ---- サイト ----
@@ -155,6 +160,33 @@ function time(sec) {
   const d = new Date(sec * 1000), hm = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
   return d.toDateString() === new Date().toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }
+/** 取得した量や速さ。分からなければ空。 */
+function bytes(n) {
+  if (n === null || n === undefined) return "";
+  const [unit, size] = [["GB", 1e9], ["MB", 1e6], ["KB", 1e3]].find(([, s]) => n >= s) ?? ["KB", 1e3];
+  const v = n / size;
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${unit}`;
+}
+/** 秒数を 分:秒 (1 時間以上は 時:分:秒) にする。 */
+function span(sec) {
+  const two = (n) => String(n).padStart(2, "0"), h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+  return (h ? `${h}:${two(m)}` : m) + ":" + two(sec % 60);
+}
+const STAGES = { video: "映像を取得中", audio: "音声を取得中", download: "取得中", merge: "映像と音声を結合中", finish: "仕上げ中" };
+/** 実行中の行の下に出す、進み具合のバーと文。分からない値は出さない。 */
+function progressBar(p) {
+  const stage = STAGES[p?.stage] ? p.stage : "download", percent = p?.percent ?? null;
+  const fetching = stage !== "merge" && stage !== "finish", speed = fetching && p?.speed ? bytes(p.speed) + "/s" : "";
+  const rest = !fetching ? [] : percent === null ? [bytes(p?.downloaded), speed]
+    : [speed, (p.eta ?? null) !== null && t("残り {0}", span(p.eta))];
+  // 100% になるまでは 100 と出さない
+  const left = t(STAGES[stage]) + (percent === null ? "" : ` ${Math.floor(percent)}%`);
+  return `<div class="prog"><div class="track${percent === null ? " unknown" : ""}" role="progressbar" aria-label="${esc(t(STAGES[stage]))}" aria-valuemin="0" aria-valuemax="100"${percent === null ? "" : ` aria-valuenow="${Math.floor(percent)}"`}><i${percent === null ? "" : ` style="width:${percent}%"`}></i></div><div class="info"><span>${esc(left)}</span><span>${esc(rest.filter(Boolean).join(SEP()))}</span></div></div>`;
+}
+/** 描き直すたびに、動き続けるバーが最初に戻らないよう、時刻に合わせた位置から動かす。 */
+const syncBars = () => { for (const e of document.querySelectorAll(".prog .unknown i")) e.style.animationDelay = `-${Math.round(performance.now() % 1600)}ms`; };
+/** もう一度実行できる記録。ログインを待っている失敗は、ログインしてから実行する。 */
+const redoable = (j) => j.status === "completed" || (j.status === "failed" && j.error_code !== "login_required");
 function jobRow(j) {
   const failed = j.status === "failed", needsLogin = failed && j.error_code === "login_required";
   const meta = [t(match(j.url)?.label ?? ""), time(j.finished_at || j.created_at), j.savedir ? t("保存先 {0}", j.savedir) : t("保存先の直下")].filter(Boolean)
@@ -168,15 +200,44 @@ function jobRow(j) {
   const link = hostOf(j.url) ? `<a class="link one" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.url.replace(/^https?:\/\/(www\.)?/i, ""))}</a>`
     : `<span class="sub one">${esc(j.url)}</span>`;
   const main = (extra, button) => `<div class="row${extra}" data-id="${esc(j.id)}">${j.thumbnail ? `<img class="thumb" src="${esc(j.thumbnail)}" alt="" loading="lazy">` : ""}<div>${j.title ? `<b>${esc(j.title)}</b>` : ""}<span class="sub">${meta}</span>${link}${failed ? `<div class="sub err">${esc(reason)}</div>` : ""}</div>${action}${button}</div>`;
+  if (j.status === "in_progress") return main(" running", progressBar(j.progress));
   if (group(j) === "busy") return main("", "");
-  // 左へスワイプすると、後ろの「消す」が見える。ボタンは、スワイプできないときのためのもの
-  return `<div class="slot"><span class="behind" aria-hidden="true">${t("消す")}</span>${main(" erasable", `<button class="erase" data-a="erase" data-v="${esc(j.id)}" aria-label="${esc(t("{0} の記録を消す", j.title || j.url))}">${icon("x", 20)}</button>`)}</div>`;
+  // 左へスワイプすると、後ろの「消す」が、右へは「再実行」が見える。ボタンは、スワイプできないときのためのもの
+  const button = (cls, a, label, name) => `<button class="${cls}" data-a="${a}" data-v="${esc(j.id)}" aria-label="${esc(t(label, j.title || j.url))}">${icon(name, 20)}</button>`;
+  const again = j.status === "completed" ? button("again", "redo", "{0} をもう一度ダウンロードする", "redo") : "";
+  const front = redoable(j) ? `<span class="front" aria-hidden="true">${icon("redo", 22)}${t("再実行")}</span>` : "";
+  return `<div class="slot"><span class="behind" aria-hidden="true">${t("消す")}</span>${front}${main(` erasable${redoable(j) ? " redoable" : ""}`, again + button("erase", "erase", "{0} の記録を消す", "x"))}</div>`;
 }
 const group = (j) => (j.status === "failed" || j.status === "completed" ? j.status : "busy");
 const countOf = (k) => { const c = S.counts, busy = (c.probing || 0) + (c.queued || 0) + (c.in_progress || 0);
   return k === "busy" ? busy : k === "all" ? busy + (c.failed || 0) + (c.completed || 0) : c[k] || 0; };
 const retryable = () => S.jobs.filter((j) => j.status === "failed" && j.error_code !== "login_required");
 const listBox = (rows) => rows.length ? `<div class="list">${rows.map(jobRow).join("")}</div>` : `<p class="sub">${t("ありません。")}</p>`;
+
+// ---- 通知 ----
+/** 通知の履歴の時刻。1 時間以内は分、今日は時間、昨日とそれより前は日時で示す。 */
+function ago(at) {
+  const d = new Date(at * 1000), now = new Date(), minutes = Math.floor((now - d) / 60000);
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  if (minutes < 1) return t("たった今");
+  if (minutes < 60) return t("{0} 分前", minutes);
+  if (days === 0) return t("{0} 時間前", Math.floor(minutes / 60));
+  return days === 1 ? t("昨日 {0}", `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`) : time(at);
+}
+const RESULTS = { completed: "ダウンロードが完了しました", failed: "ダウンロードに失敗しました", login: "ログインが必要です" };
+function notifySwitches() {
+  const row = (v, on, label, sub = "") => `<button class="row" role="switch" aria-checked="${on}" data-a="notify" data-v="${v}"><span>${t(label)}${sub && `<span class="sub">${t(sub)}</span>`}</span><span class="sw"></span></button>`;
+  const { on, completed, failed } = notify.state;
+  return `<div class="list">${row("on", on, "この端末に通知する", notify.denied() ? "端末の設定で、このアプリの通知を許可してください" : "ダウンロードの結果を知らせます")}${on ? row("completed", completed, "完了したとき") + row("failed", failed, "失敗したとき") : ""}</div>`;
+}
+function historyList() {
+  const items = S.history;
+  const body = !items ? `<p class="sub">${t("読み込んでいます…")}</p>`
+    : !items.length ? `<p class="sub">${t("お知らせはまだありません。")}</p>`
+      : `<div class="list">${items.map((h) => `<button class="row" data-a="tab" data-v="jobs"><span><b class="${h.kind === "completed" ? "" : "err"}">${t(RESULTS[h.kind] ?? h.kind)}</b><span class="sub">${esc(h.title)}</span><span class="sub">${esc(ago(h.at))}</span></span></button>`).join("")}</div>
+<p class="sub history-end">${t("履歴は {0} 日で消えます。", 30)}</p>`;
+  return `<p class="sub history-head">${t("お知らせの履歴")}</p>${body}`;
+}
 
 // 3 秒ごとに変わる部分。ここだけを差し替え、入力中の欄とスクロールの位置を保つ
 const LIVE = {
@@ -186,8 +247,11 @@ const LIVE = {
 ${listBox(S.jobs.filter((j) => S.filter === "all" || group(j) === S.filter))}
 ${["all", "failed"].includes(S.filter) && retryable().length ? `<button class="full" data-a="retry" data-v="">${t("失敗をすべて再試行")}</button>` : ""}
 ${["all", "completed"].includes(S.filter) && countOf("completed") ? `<button class="full" data-a="sheet" data-v="wipe">${t("完了をすべて消す")}</button>` : ""}
+${notify.supported ? "" : `<div class="list guide"><a class="row" href="setup.html"><span>${t("通知を受け取るには")}<span class="sub">${t("SSL とホーム画面への追加が必要です。手順を見る")}</span></span>${icon("next", 20)}</a></div>`}
 <p class="sub">${t("記録は {0} 日で消えます。保存した動画は消えません。", Math.max(1, Math.round(S.ttl / 86400)))}</p>`,
   waiting: () => S.later.length ? `<button class="row card" data-a="sheet" data-v="later"><span><b>${t("後で実行 {0} 件", S.later.length)}</b><span class="sub">${t("まとめてダウンロードします")}</span></span>${icon("next", 20)}</button>` : "",
+  switches: notifySwitches,
+  history: historyList,
 };
 const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
 
@@ -221,6 +285,7 @@ ${live("recent")}`,
   jobs: () => `<h1>${t("状況")}</h1>${live("waiting")}${live("status")}`,
   sites: () => `<h1>${t("サイト")}</h1><div class="list">${S.sites.map((s) => `<button class="row" data-a="edit" data-v="${esc(s.name)}"><span><b>${esc(labelOf(s))}</b><span class="sub one">${esc(summary(s))}</span>${s.name === DEFAULT ? "" : `<span class="sub">${loginText(s)}</span>`}</span>${icon("next", 20)}</button>`).join("")}</div>
 <button class="full" data-a="edit" data-v="">${t("＋ サイトを追加")}</button>`,
+  notify: () => `<h1>${t("通知")}</h1>${live("switches")}${live("history")}`,
   edit: () => {
     const e = S.edit, isDefault = e.name === DEFAULT;
     const top = isDefault ? `<p class="sub">${t("どのサイトにも合わない URL で使います。")}</p>`
@@ -251,6 +316,27 @@ ${logins.length ? `<label for="f-auth">${t("使うログイン")}</label><select
   del: () => `<h1>${esc(t("{0} を削除しますか？", labelOf(S.edit)))}</h1><p>${t("設定と、保存した cookie が消えます。")}</p><div class="btns"><button class="err wide" data-a="remove">${t("削除する")}</button><button data-a="cancel">${t("やめる")}</button></div>`,
 };
 
+/** 完了の記録を実行し直す前の確認。画面の中央に重ねる。 */
+function drawConfirm() {
+  const job = !S.running && S.redo;
+  $("confirm").hidden = !job;
+  $("main").inert = $("nav").inert = Boolean(job);
+  $("confirm").innerHTML = job ? `<div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-text" tabindex="-1"><h1 id="dlg-title">${t("もう一度ダウンロードしますか？")}</h1><p class="name">${esc(job.title)}</p><p class="sub" id="dlg-text">${t("ダウンロード先に同じファイルがある場合は上書きされます。")}</p><div class="btns"><button data-a="cancel">${t("やめる")}</button><button class="go" data-a="redoNow">${t("再実行する")}</button></div></div>` : "";
+}
+function askRedo(id) {
+  const j = S.jobs.find((x) => x.id === id);
+  if (!j || S.redo || S.sheet) return;
+  const from = document.activeElement?.dataset.a === "redo" && id;
+  closeHelp(); hideNotice();
+  S.redo = { id, title: j.title || j.url };
+  drawConfirm();
+  $("confirm").firstElementChild.focus();
+  open(() => {
+    S.redo = null; drawConfirm();
+    if (from) document.querySelector(`#main [data-a=redo][data-v="${CSS.escape(from)}"]`)?.focus();
+  });
+}
+
 function draw(top) {
   const main = $("main"), y = main.scrollTop, panelY = $("panel").scrollTop;
   // ログイン中は、ほかの入力欄を取り除く。パスワードマネージャがカードの欄を見分けられなくなるため
@@ -268,6 +354,8 @@ function draw(top) {
   $("panel").scrollTop = panelY;
   // 説明している欄が画面から消えたら、説明も閉じる
   if (S.help && !document.querySelector(`${S.sheet ? "#panel" : "#main"} [data-a=help][data-v="${S.help}"]`)) closeHelp();
+  drawConfirm();
+  syncBars();
   drawNav();
 }
 /** スワイプしたときに後ろに見える、移る先の画面を描く。省略時は、編集の画面の後ろの一覧か、無し。 */
@@ -277,9 +365,10 @@ function drawUnder(tab = S.tab === "edit" ? "sites" : "") {
   under.innerHTML = tab && !S.running ? VIEWS[tab]() : "";
   for (const e of under.querySelectorAll("[id]")) e.removeAttribute("id");  // 前の画面と同じ id を 2 つ置かない
 }
-const TABS = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"]];
+const TABS = [["add", "ダウンロード"], ["jobs", "状況"], ["sites", "サイト"], ...(notify.supported ? [["notify", "通知"]] : [])];
 function drawNav() {
   const failed = S.counts.failed || 0, current = S.tab === "edit" ? "sites" : S.tab;
+  $("nav").classList.toggle("four", TABS.length === 4);
   $("nav").innerHTML = TABS.map(([k, l]) =>
     `<button data-a="tab" data-v="${k}" ${current === k ? 'aria-current="page"' : ""}>${icon(k)}${t(l)}${k === "jobs" && failed ? `<i aria-label="${t("失敗 {0} 件", failed)}">${failed}</i>` : ""}</button>`).join("");
 }
@@ -289,6 +378,7 @@ function drawLive() {
     const html = LIVE[e.dataset.live]();
     if (shown.get(e) !== html) { e.innerHTML = html; shown.set(e, html); }  // 変わらなければ触らず、押している途中のボタンを消さない
   }
+  syncBars();
   drawNav();
 }
 
@@ -326,17 +416,23 @@ async function loadJobs() {
   const sent = S.watch && S.jobs.find((j) => j.id === S.watch);
   // 受け付けは、解析に成功すると一覧から消えてジョブに変わる
   if (S.watch && sent?.status !== "probing") S.watch = "";
-  if (sent?.error_code === "login_required" && !S.sheet && !S.running && S.tab !== "edit") {
+  if (sent?.error_code === "login_required" && !S.sheet && !S.redo && !S.running && S.tab !== "edit") {
     S.need = { name: sent.auth_profile || "", url: sent.url };
     openSheet("need");
   }
 }
 const loadLater = async () => { S.later = await api("GET", "/schedule"); };
+const loadHistory = async () => { S.history = (await api("GET", "/push/history")).items; };
 let polling = false;
 async function poll() {
   if (polling || document.hidden || S.running || !S.sites) return;
   polling = true;
-  try { await loadJobs(); if (S.tab === "jobs" && !S.sheet) await loadLater(); drawLive(); }
+  try {
+    await loadJobs();
+    if (S.tab === "jobs" && !S.sheet) await loadLater();
+    if (S.tab === "notify") await loadHistory();
+    drawLive();
+  }
   catch (e) { if (e.expired && $("notice").hidden) tell(e); /* ほかは、次の回で取り直す */ }
   finally { polling = false; }
 }
@@ -565,7 +661,7 @@ function submit(send) {
   draw();
   return work.then(() => draw());
 }
-const retry = (ids) => run(async () => { await api("POST", "/download/retry", { ids }); await loadJobs(); drawLive(); notice(t("再試行します。")); });
+const retry = (ids, done = "再試行します。") => run(async () => { await api("POST", "/download/retry", { ids }); await loadJobs(); drawLive(); if (done) notice(t(done)); });
 
 // ---- 操作 ----
 const target = () => (S.sheet === "once" ? S.once : S.edit);
@@ -573,6 +669,7 @@ const ACTIONS = {
   reload: () => location.reload(),
   lang: (v) => {
     setLang(v); S.msg = ""; hideNotice(); draw();
+    notify.sync().catch(() => {});  // 通知の文の言語も変える
     document.querySelector(`#main [data-a=lang][data-v="${v}"]`).focus();
   },
   tab: (v) => {
@@ -607,7 +704,25 @@ const ACTIONS = {
     draw(); notice(t("受け付けました。"));
   }),
   filter: (v) => { S.filter = v; drawLive(); },
+  notify: (v) => run(async () => {
+    try {
+      if (v !== "on") await notify.choose(v);
+      else if (notify.state.on) await notify.disable();
+      else await notify.enable();
+    } finally {
+      drawLive();
+      document.querySelector(`#main [data-a=notify][data-v="${v}"]`)?.focus();
+    }
+  // 信頼されていない証明書の SSL などでは、登録そのものができない
+  }, (e) => (e.expired || e.status ? tell(e) : notice(t("通知を有効にできませんでした。SSL の証明書が信頼されていないと使えません。"), undefined, 8))),
   retry: (v) => retry(v ? [v] : retryable().map((j) => j.id)),
+  redo: askRedo,
+  redoNow: () => {
+    const id = S.redo?.id;
+    if (!id || S.busy) return;  // ほかの操作の結果を待っている間は、欄を開いたままにする
+    cancel();
+    retry([id], "");
+  },
   erase: (v) => { erase(v); $("notice").querySelector("button").focus(); },
   undo: () => {
     S.erased.delete(S.erasing); S.erasing = "";
@@ -638,7 +753,7 @@ const ACTIONS = {
 $("app").addEventListener("click", (e) => {
   const b = e.target.closest("[data-a]");
   if (b) ACTIONS[b.dataset.a](b.dataset.v);
-  else if (e.target.id === "shade") cancel();
+  else if (e.target.id === "shade" || e.target.id === "confirm") cancel();
 });
 // 行を押しても、入力中の欄からカーソルとキーボードを奪わない
 $("help").addEventListener("mousedown", (e) => { if (e.target.closest(".pick")) e.preventDefault(); });
@@ -657,7 +772,7 @@ $("app").addEventListener("input", (e) => {
 $("app").addEventListener("error", (e) => { if (e.target.matches("img.thumb")) e.target.hidden = true; }, true);
 addEventListener("keydown", (e) => {
   if (S.running || e.isComposing) return;
-  if (e.key === "Escape") { if (S.help) closeHelp(); else if (S.sheet) cancel(); }
+  if (e.key === "Escape") { if (S.help) closeHelp(); else if (S.sheet || S.redo) cancel(); }
   if (e.key === "Enter" && e.target.id === "url") ACTIONS.send();
 });
 
@@ -678,13 +793,21 @@ const swiping = swipe($("app"), (hit) => {
     return [{ dir: "down", els: [panel], size: panel.offsetHeight, need: Math.min(160, panel.offsetHeight / 3),
       onMove: (r) => { $("shade").style.background = r ? `rgb(0 0 0 / ${0.5 * (1 - r)})` : ""; } }];
   }
-  if (S.sheet || !hit.closest("#main, #foot")) return [];
+  if (S.sheet || S.redo || !hit.closest("#main, #foot")) return [];
   const size = $("main").offsetWidth;
   if (S.tab === "edit") return [{ dir: "right", els: [$("main"), $("foot"), $("help")], size, need: Math.min(240, size / 3) }];
   const row = hit.closest(".erasable");
-  // 行を消すスワイプを、タブの切り替えより優先する
-  return [row && { dir: "left", els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
-    onMove: (r) => { if (r) row.parentElement.classList.add("open"); }, done: () => erase(row.dataset.id) },
+  // 行を消すスワイプと再実行のスワイプを、タブの切り替えより優先する
+  const slide = (dir, mark, done) => ({ dir, els: [row], size: row.offsetWidth, need: row.offsetWidth / 3,
+    onMove: (r) => { if (r) row.parentElement.classList.add(mark); },
+    onEnd: () => row.parentElement.classList.remove(mark), done });
+  const rerun = () => {
+    const j = S.jobs.find((x) => x.id === row.dataset.id);
+    if (j?.status === "completed") askRedo(j.id);
+    else if (j && redoable(j)) retry([j.id], "再実行します。");
+  };
+  return [row && slide("left", "open", () => erase(row.dataset.id)),
+    row?.classList.contains("redoable") && slide("right", "redo", rerun),
   ...(wide.matches || !S.sites ? [] : [toTab(1), toTab(-1)])].filter(Boolean);
 });
 
@@ -694,7 +817,15 @@ async function begin() {
   draw();
   try { await Promise.all([loadSettings(), loadJobs().catch(() => {}), loadLater().catch(() => {})]); }
   catch (e) { S.error = e.message; draw(); return; }
+  // 通知を押して開いた場合は、状況を表示する
+  if (q.get("tab") === "jobs") { S.tab = "jobs"; history.replaceState({ depth: 0 }, "", location.pathname); }
   draw();
+  notify.sync().then(drawLive, () => {});
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    if (e.data?.open !== "jobs" || S.running || S.sheet || S.redo || S.tab === "edit") return;
+    ACTIONS.tab("jobs");
+  });
+  navigator.serviceWorker?.startMessages();
   // api の login_url から開いた場合: 該当するサイトを開くだけで、押すまでブラウザは開かない
   if (name || url) {
     history.replaceState({ depth: 0 }, "", location.pathname);

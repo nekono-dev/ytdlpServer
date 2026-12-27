@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 import cookies
 import file_names
+import push_events
 
 JOBS_PREFIX_BASE = "ytdlp:jobs"
 QUEUE_KEY = "ytdlp:queue"
@@ -98,6 +99,10 @@ def commit_from_processing(
         "module": _to_str(job.get("module") or ""),
         "module_url": _to_str(job.get("module_url") or ""),
         "thumbnail": _to_str(job.get("thumbnail") or ""),
+        # 再実行 (完了のやり直し) では、前と同じ名前で置き換える
+        "output_name": _to_str(job.get("output_name") or ""),
+        "overwrite": "1" if job.get("overwrite") else "",
+        "progress": "",
         "worker_id": worker_id,
         "started_at": _to_str(time.time()),
     }
@@ -175,6 +180,7 @@ def take_retryable_failed(
             continue
         client.hset(new_key, mapping={
             "status": "in_progress",
+            "progress": "",
             "worker_id": worker_id,
             "started_at": _to_str(time.time()),
         })
@@ -182,22 +188,33 @@ def take_retryable_failed(
     return None
 
 
+def _name_key(dest_dir: Path, name: str) -> str:
+    digest = hashlib.sha1(file_names.identity(dest_dir / name).encode(), usedforsecurity=False).hexdigest()
+    return f"ytdlp:names:{digest}"
+
+
+def hold_output_name(
+        client: redis_module.Redis, dest_dir: Path, name: str, job_id: str,
+        ttl: int) -> None:
+    """再実行で使う名前を、他のジョブが選ばないようにする (前のファイルが消されていても)。"""
+    client.set(_name_key(dest_dir, name), job_id, nx=True, ex=ttl)
+
+
 def reserve_output_name(
         client: redis_module.Redis, dest_dir: Path, base: str, job_id: str,
         ttl: int) -> str:
     """保存先で競合しないファイル名を選び、他のジョブに使われないよう予約する。
 
-    同名のファイル (拡張子と途中のファイルを問わない) があれば、末尾に ' (1)'、' (2)'
-    と連番を付ける。予約は Redis の SET NX で行い、同じジョブなら同じ名前を返す。
+    同名のファイル (拡張子と途中のファイルを問わない) があれば、末尾に '_001'、'_002'
+    と連番を付ける (999 の次は '_1000')。予約は Redis の SET NX で行い、同じジョブなら同じ名前を返す。
     """
     n = 0
     while True:
-        name = base if n == 0 else f"{base} ({n})"
+        name = base if n == 0 else f"{base}_{n:03d}"
         n += 1
         if any(Path(p) for p in glob.glob(str(dest_dir / (glob.escape(name) + ".*")))):  # noqa: PTH207
             continue
-        digest = hashlib.sha1(file_names.identity(dest_dir / name).encode(), usedforsecurity=False).hexdigest()
-        key = f"ytdlp:names:{digest}"
+        key = _name_key(dest_dir, name)
         if client.set(key, job_id, nx=True, ex=ttl) or client.get(key) == job_id:
             return name
 
@@ -218,6 +235,15 @@ def is_waiting_for_login(client: redis_module.Redis, data: dict[str, str]) -> bo
 
 # ---- 完了・失敗の記録 (所有者チェック付き) ----------------------------------
 
+def record_progress(
+        client: redis_module.Redis, key: str, worker_id: str, value: dict[str, Any]) -> None:
+    """実行中の記録に、進み具合を書く。記録が他へ移っていたら書かない。"""
+    if not is_owner(client, key, worker_id):
+        return
+    # progress は記録を作るときに用意する。新しい項目になったのは、確かめた直後に記録が移ったときなので消す
+    if client.hset(key, "progress", json.dumps(value)):
+        client.delete(key)
+
 def is_owner(client: redis_module.Redis, key: str, worker_id: str) -> bool:
     try:
         owner = client.hget(key, "worker_id")
@@ -235,6 +261,8 @@ def update_status(
     except Exception:
         job_id = key
     new_key = f"{JOBS_PREFIX_BASE}:{status}:{job_id}"
+    if status != "in_progress":
+        extra = {**(extra or {}), "progress": ""}   # 進み具合は、実行中だけのもの
 
     if key == new_key:
         mapping: dict[str, str] = {"status": _to_str(status)}
@@ -298,7 +326,8 @@ def mark_interrupted(
 # ---- 異常終了・停止済み worker の回収 (dispatcher) --------------------------
 
 def reclaim_stale(
-        client: redis_module.Redis, *, inprogress_stale: int, ttl: int) -> int:
+        client: redis_module.Redis, *, inprogress_stale: int, ttl: int,
+        retry_count: int = 5) -> int:
     """リースの無い in_progress / processing を回収する。回収した件数を返す。"""
     reclaimed = 0
     now = time.time()
@@ -360,9 +389,11 @@ def reclaim_stale(
                 started_at = 0
             if now - started_at <= inprogress_stale:
                 continue
-        mark_interrupted(
+        failed = mark_interrupted(
             client, key, consume_retry=True,
             reason="worker did not renew its lease (reclaimed)", ttl=ttl)
+        if int(client.hget(failed, "failed_count") or 0) >= retry_count:
+            push_events.add_for_job(client, "failed", failed)   # 自動の再試行は、もう無い
         reclaimed += 1
 
     return reclaimed

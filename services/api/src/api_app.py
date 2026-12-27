@@ -17,6 +17,8 @@ import file_names
 import intakes
 import job_status
 import probe
+import push
+import push_events
 import site_modules
 import site_settings
 import thumbnails
@@ -649,6 +651,10 @@ def retry_failed_jobs() -> tuple[dict, int]:
             except Exception as e:
                 print("WARNING: failed to reset failed_count for key", key, e)
                 continue
+        # 完了の記録は、指定されたときだけ積み直す (省略は、失敗の再試行だけ)
+        for job_id in dict.fromkeys(ids or []):
+            if job_status.requeue_completed(redis_client, job_id):
+                reset_count += 1
         if reset_count:
             notify("queued")
         # 解析に失敗した受け付けは、最初に送られた内容でもう一度解析する
@@ -717,6 +723,55 @@ def get_thumbnail(name: str) -> Response:
     response.cache_control.public = False
     response.cache_control.private = True
     return response
+
+
+# ---- 通知 ----
+
+@app.route("/push/key", methods=["GET"])
+def get_push_key() -> tuple[dict, int]:
+    return jsonify({"key": push.encode(push.public_bytes(push.private_key()))}), 200
+
+
+@app.route("/push/history", methods=["GET"])
+def get_push_history() -> tuple[dict, int]:
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
+    return jsonify({"items": push_events.history(redis_client)}), 200
+
+
+@app.route("/push/subscriptions", methods=["POST", "DELETE"])
+def change_push_subscription() -> tuple[dict, int]:
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
+    form = request.get_json(silent=True)
+    try:
+        if request.method == "POST":
+            push.subscribe(redis_client, form)
+            return jsonify({"message": "Subscribed."}), 201
+        push.unsubscribe(redis_client, form.get("endpoint") if isinstance(form, dict) else None)
+    except push.SubscriptionError as e:
+        raise ParameterError(str(e)) from None
+    return jsonify({"message": "Removed."}), 200
+
+
+# ---- 通知を受け取る手順のページ (setup.html) ----
+
+# Windows 版は、起動時に差し替える (版の種類と PC の値、配る証明書のファイル)
+setup_info = lambda: {"platform": "docker"}  # noqa: E731
+ca_certificate = lambda: None  # noqa: E731
+
+
+@app.route("/setup/info", methods=["GET"])
+def get_setup_info() -> tuple[dict, int]:
+    return jsonify(setup_info()), 200
+
+
+@app.route("/setup/ca.crt", methods=["GET"])
+def get_ca_certificate() -> Response | tuple[dict, int]:
+    path = ca_certificate()
+    if path is None or not path.is_file():
+        return jsonify({"message": "Not found."}), 404
+    return Response(path.read_bytes(), mimetype="application/x-x509-ca-cert")
 
 
 # ---- サイトの設定 (画面が読んで /download に入れる。直接の呼び出しには適用しない) ----

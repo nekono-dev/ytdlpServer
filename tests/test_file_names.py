@@ -86,7 +86,7 @@ class NamesTest(unittest.TestCase):
             for _ in range(3):
                 worker.run("w", threading.Event())
         self.assertEqual([store.hget(f"ytdlp:jobs:completed:{i}", "output_name") for i in "abc"],
-                         ["_NUL", "Title", "title (1)"])
+                         ["_NUL", "Title", "title_001"])
         with mock.patch.object(self.n, "MAX_PATH", 60):
             store.rpush("ytdlp:queue", '{"id": "d", "url": "u", "options": [], "filename": "x"}')
             self.assertEqual(worker.run("w", threading.Event()), 0)

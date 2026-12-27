@@ -10,10 +10,16 @@
 | POST     | `/schedule`           | 要求を保存だけする                                                     |
 | GET      | `/schedule`           | 保存した要求の一覧（`options` と `module` は含まない）                             |
 | POST     | `/download/scheduled` | 保存した要求を実行する。`count` に件数か `"all"`（省略時は全件）。本文は省略できない（全件なら `{}`） |
-| POST     | `/download/retry`     | 失敗したジョブを再試行の対象に戻す。`ids` で対象を絞れる（本文は省略可） |
+| POST     | `/download/retry`     | 失敗したジョブを再試行の対象に戻す。`ids` で対象を絞れる（本文は省略可）。完了の id を指定すると[再実行](#完了したジョブの再実行)する |
 | GET      | `/jobs`               | [状況の一覧](#状況の一覧)                                              |
 | DELETE   | `/jobs/<id>`          | 完了か失敗の[記録を消す](#記録を消す)                                  |
 | DELETE   | `/jobs?status=completed` | 完了の[記録をすべて消す](#記録を消す)                               |
+| GET      | `/setup/info`         | 通知の手順のページ (`setup.html`) が読む、版の種類と PC の値          |
+| GET      | `/setup/ca.crt`       | Windows 版の SSL の発行元の証明書。Docker 版と SSL が無効のときは 404  |
+| GET      | `/push/key`           | [通知](#通知)の登録に使う公開鍵                                        |
+| GET      | `/push/history`       | 通知の履歴                                                             |
+| POST     | `/push/subscriptions` | 端末を通知の宛先に登録する                                             |
+| DELETE   | `/push/subscriptions` | 端末の登録を消す                                                       |
 | GET      | `/auth/profiles`      | cookie を保存済みのプロファイルの一覧                                  |
 | GET      | `/settings`           | [サイトの設定](#サイトの設定)の一覧                                    |
 | PUT      | `/settings/default`   | 既定の設定を保存する                                                   |
@@ -71,7 +77,8 @@ curl "http://<IPアドレス>:5000/jobs"
       "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "savedir": "unsorted",
       "created_at": 1798174465.8, "finished_at": 1798174490.2,
       "failed_count": 0, "error": "", "error_code": "", "auth_profile": "",
-      "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg"
+      "thumbnail": "/jobs/thumbnails/0123456789abcdef0123456789abcdef.jpg",
+      "progress": null
     }
   ],
   "ttl": 2592000
@@ -85,12 +92,46 @@ curl "http://<IPアドレス>:5000/jobs"
 | status       | `probing`（解析中）・`queued`（待機中）・`in_progress`（実行中）・`failed`（失敗）・`completed`（完了） |
 | error        | 失敗の理由。yt-dlp の `ERROR:` の行だけを短くしたもの                                                   |
 | error_code   | `login_required`（ログインが必要）・`interrupted`（中断）。それ以外は空                                 |
+| progress     | 実行中の[進み具合](#進み具合)。実行中でないときと、まだ分からないときは `null`                      |
 | auth_profile | 使ったプロファイル、またはログインが必要なプロファイル                                                  |
 
 - `thumbnail` は、小さくした画像を読むパス。取得する前と、取得できなかったときは空。画像は、ジョブの記録が消えると消える。
 - 新しい順。完了は新しい 100 件だけを返す（件数は全体の数）。
 - 時刻は 1970 年からの秒数。
 - `options` の値は、パスワードを含みうるため返さない。
+
+### 進み具合
+
+実行中の記録の `progress` は次の形。分からない値は `null`。
+
+```json
+{"stage": "video", "percent": 62.1, "downloaded": 1477319, "speed": 8400000, "eta": 24}
+```
+
+| 項目       | 内容 |
+| ---------- | ---- |
+| stage      | `video`（映像を取得中）・`audio`（音声を取得中）・`download`（そのほかの取得）・`merge`（映像と音声を結合中）・`finish`（仕上げ中） |
+| percent    | 段階ごとの割合（0〜100）。`merge` は 99 まで。全体の量や動画の長さが分からないときは `null` |
+| downloaded | 取得した量（バイト） |
+| speed      | 取得の速さ（バイト/秒） |
+| eta        | 取得の残り時間（秒） |
+
+指定した区間だけの取得（`--download-sections`）などでは、`progress` は `null` のままになる。
+
+## 完了したジョブの再実行
+
+完了したジョブは、`/download/retry` の `ids` に指定すると、同じ URL・オプション・保存先・ファイル名で待機中に戻る。
+
+```sh
+curl -H "Content-Type: application/json" -X POST "http://<IPアドレス>:5000/download/retry" \
+  -d '{"ids": ["jNQXAC9IVRw-ff9ed40d"]}'
+```
+
+- 番号を付けず、前と同じ名前で保存する。取得と変換がすべて成功してから、同じ名前のファイルを置き換える。失敗したときは、前のファイルが残る。
+- 上書きの間は、前のファイルと新しいファイルの両方の容量が要る。
+- 配信元の形式が変わるなどで拡張子が変わると、前のファイルも残る。
+- 移動の途中で失敗すると、字幕などの一部だけが新しくなることがある。もう一度実行できる。
+- `ids` を省いた呼び出しは、失敗したジョブだけが対象で、完了は変わらない。
 
 ## 記録を消す
 
@@ -111,6 +152,20 @@ curl -X DELETE "http://<IPアドレス>:5000/jobs?status=completed"
 - `<id>` は、状況の一覧の `id`。`/` などの記号を含むときは、URL 用に変換する（`/` は `%2F`）。
 - 自動の再試行を待っている失敗を消すと、再試行もされない。
 - 「すべて消す」は、一覧に出ない 100 件より古い完了も対象にする。
+
+## 通知
+
+ブラウザの通知 (Web Push) の宛先を登録すると、ダウンロードの完了と失敗が、動画ごとに 1 件届く。画面の切り替えが使う入口で、通常は直接呼ぶ必要はない。
+
+| 入口 | 本文 | 応答 |
+| --- | --- | --- |
+| `GET /push/key` | 無し | 200。`{"key": "<base64url>"}`。端末の登録に使う、送信元の公開鍵 |
+| `POST /push/subscriptions` | `{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}, "lang": "ja", "completed": true, "failed": true}` | 201。同じ宛先なら上書きする。`lang` は `ja` か `en`。`completed`・`failed` は受け取る種類で、省くと `true`（ログイン待ちは `failed` に含む） |
+| `GET /push/history` | 無し | 200。`{"items": [{"kind": "completed", "title": "...", "at": 1798300000}]}`。通知の履歴を新しい順に返す。`kind` は `completed`・`failed`・`login`。`title` は題名（無ければ URL）。30 日で消え、ジョブの記録を消しても残る |
+| `DELETE /push/subscriptions` | `{"endpoint": "..."}` | 200。登録が無くても 200 |
+
+- 宛先は、Apple・Google・Mozilla・Microsoft の通知の配信先の `https` だけを受け付ける。ほかは 400 で、そこへは何も送らない。
+- 認証が無いので、この API を使える人は誰でも端末を登録でき、題名を受け取れる。画面の状況の一覧を見られる範囲と同じ。
 
 ## サイトの設定
 

@@ -123,7 +123,7 @@ class Dispatcher:
             try:
                 reclaimed = jobs.reclaim_stale(
                     self.redis, inprogress_stale=self.cfg.inprogress_stale,
-                    ttl=self.cfg.redis_ttl)
+                    ttl=self.cfg.redis_ttl, retry_count=self.cfg.retry_count)
                 if reclaimed:
                     print(f"INFO: reclaimed {reclaimed} interrupted job(s)")
             except Exception as e:  # noqa: BLE001

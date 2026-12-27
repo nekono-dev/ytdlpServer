@@ -243,6 +243,287 @@ test.describe("状況", () => {
   })
 })
 
+test.describe("状況の再実行", () => {
+  const jobs = [
+    { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },
+    { status: "failed", title: "失敗", url: "https://x.com/1", error: "not found", failed_count: 5 },
+    { status: "failed", title: "ログイン待ち", url: "https://www.nicovideo.jp/1", error_code: "login_required", auth_profile: "niconico" },
+    { status: "completed", title: "完了した動画", url: "https://youtu.be/2" },
+  ]
+  const row = (title: string) => `[data-live=status] .row[data-id^="${title}"]`
+  const dialog = (page: Page) => page.getByRole("alertdialog")
+  const sent = async (request: APIRequestContext) => (await state(request)).requests
+  const start = async (page: Page) => {
+    await Promise.all([page.waitForResponse("**/login/session"), page.goto("/")])
+    await show(page, "jobs")
+  }
+  test.beforeEach(async ({ page, request }) => {
+    await setState(request, { jobs })
+    await start(page)
+  })
+
+  test("失敗の行を右へ払うと、確認せずに再実行する", async ({ page, request }) => {
+    await swipe(page, row("失敗"), 200, 0)
+    await expect(page.locator("#notice")).toHaveText("再実行します。")
+    await expect(dialog(page)).toBeHidden()
+    await expect(page.locator("#main h1")).toHaveText("状況")
+    await expect(page.locator(row("失敗"))).toContainText("待機中")
+    expect(await sent(request)).toEqual([{ retry: ["失敗-1"] }])
+  })
+
+  test("完了の行を右へ払うと確認し、「再実行する」で待機中になる", async ({ page, request }) => {
+    await swipe(page, row("完了した動画"), 200, 0)
+    await expect(dialog(page)).toContainText("もう一度ダウンロードしますか？")
+    await expect(dialog(page)).toContainText("完了した動画")
+    await expect(dialog(page)).toContainText("ダウンロード先に同じファイルがある場合は上書きされます。")
+    expect(await page.locator(row("完了した動画")).evaluate((e: HTMLElement) => e.style.transform)).toBe("")
+    await expect(page.locator("#main h1")).toHaveText("状況")
+    expect(await sent(request)).toEqual([])
+    // 開いている間は、払っても何も起こらない
+    await swipe(page, "#confirm h1", -200, 0)
+    await expect(dialog(page)).toBeVisible()
+    await page.getByRole("button", { name: "再実行する" }).click()
+    await expect(dialog(page)).toBeHidden()
+    await expect(page.locator(row("完了した動画"))).toContainText("待機中")
+    expect(await sent(request)).toEqual([{ retry: ["完了した動画-3"] }])
+  })
+
+  test("やめる・外側・Esc・戻る操作では、何もせずに閉じる", async ({ page, request }) => {
+    for (const close of [
+      () => page.getByRole("button", { name: "やめる" }).click(),
+      () => page.locator("#confirm").click({ position: { x: 5, y: 5 } }),
+      () => page.keyboard.press("Escape"),
+      () => page.goBack(),
+    ]) {
+      await swipe(page, row("完了した動画"), 200, 0)
+      await expect(dialog(page)).toBeVisible()
+      await close()
+      await expect(dialog(page)).toBeHidden()
+    }
+    await expect(page.locator(row("完了した動画"))).toContainText("完了")
+    expect(await sent(request)).toEqual([])
+    // 閉じた後は、タブと一覧を操作できる
+    await tab(page, "sites")
+    await expect(page.locator("#main h1")).toHaveText("サイト")
+  })
+
+  test("実行中とログイン待ちの行は、右へ払ってもタブが移るだけ", async ({ page, request }) => {
+    for (const title of ["実行中", "ログイン待ち"]) {
+      await swipe(page, row(title), 200, 0)
+      await expect(page.locator("#main h1")).toHaveText("ダウンロード")
+      await expect(dialog(page)).toBeHidden()
+      await show(page, "jobs")
+    }
+    expect(await sent(request)).toEqual([])
+  })
+
+  test("引いている間は「再実行」を見せ、足りなければ戻る", async ({ page, request }) => {
+    const front = page.locator(row("完了した動画")).locator("..").locator(".front")
+    await expect(front).toBeHidden()
+    const slow = swipe(page, row("完了した動画"), 55, 0, 300)
+    await expect(front).toBeVisible()
+    await expect(front).toHaveText("再実行")
+    await slow
+    await expect(front).toBeHidden()
+    await expect(dialog(page)).toBeHidden()
+    expect(await sent(request)).toEqual([])
+  })
+})
+
+test.describe("状況の進み具合", () => {
+  const running = (title: string, progress: object | null) => ({ status: "in_progress", title, url: "https://youtu.be/1", progress })
+  const progress = (stage: string, percent: number | null, downloaded: number | null = null, speed: number | null = null, eta: number | null = null) =>
+    ({ stage, percent, downloaded, speed, eta })
+
+  test("段階ごとの文とバーを出し、次の更新で変わる", async ({ page, request }) => {
+    await setState(request, { jobs: [
+      running("映像", progress("video", 62.9, 1000, 8_400_000, 24)),
+      running("合成", progress("merge", 45)),
+      running("不明", progress("download", null, 154_000_000, 2_100_000)),
+      running("仕上げ", progress("finish", null)),
+      running("まだ", null),
+    ] })
+    await page.goto("/")
+    await tab(page, "jobs")
+    const info = (title: string) => page.locator(`[data-live=status] .row[data-id^="${title}"] .info span`)
+    const bar = (title: string) => page.locator(`[data-live=status] .row[data-id^="${title}"] [role=progressbar]`)
+    await expect(info("映像")).toHaveText(["映像を取得中 62%", "8.4 MB/s・残り 0:24"])
+    await expect(bar("映像")).toHaveAttribute("aria-valuenow", "62")
+    await expect(info("合成")).toHaveText(["映像と音声を結合中 45%", ""])
+    await expect(info("不明")).toHaveText(["取得中", "154 MB・2.1 MB/s"])
+    await expect(info("仕上げ")).toHaveText(["仕上げ中", ""])
+    await expect(info("まだ")).toHaveText(["取得中", ""])
+    for (const title of ["不明", "仕上げ", "まだ"]) await expect(bar(title)).toHaveClass(/unknown/)
+    await expect(bar("映像")).not.toHaveClass(/unknown/)
+    // 音声の取得に移ると、バーは 0 から進み直す
+    await setState(request, {})
+    await setState(request, { jobs: [running("映像", progress("audio", 3, 100, 900_000, 3725))] })
+    await expect(info("映像")).toHaveText(["音声を取得中 3%", "900 KB/s・残り 1:02:05"], { timeout: 6000 })
+  })
+})
+
+// 画面を試すブラウザは配信先につながらないので、端末の通知の部分だけを差し替える
+const fakePush = (page: Page, answer = "granted") => page.addInitScript((answer) => {
+  let sub: any = null, permission = "default"
+  const pushManager = {
+    getSubscription: async () => sub,
+    subscribe: async (o: any) => (sub = {
+      endpoint: "https://web.push.apple.com/x", options: o,
+      toJSON: () => ({ endpoint: "https://web.push.apple.com/x", keys: { p256dh: "p", auth: "a" } }),
+      unsubscribe: async () => { sub = null },
+    }),
+  }
+  const reg = { pushManager }
+  Object.defineProperty(window, "Notification", { value: {
+    get permission() { return permission },
+    requestPermission: async () => (permission = answer),
+  } })
+  Object.defineProperty(navigator, "serviceWorker", { value: {
+    register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg,
+    addEventListener: () => {}, startMessages: () => {},
+  } })
+}, answer)
+
+test.describe("通知のタブ", () => {
+  const sw = (page: Page, v: string) => page.locator(`#main [data-a=notify][data-v="${v}"]`)
+  const sent = async (request: APIRequestContext) => ((await state(request)) as any).push
+
+  test("有効にすると種類の切り替えが出て、選んだ内容で登録し直し、無効にすると消す", async ({ page, request }) => {
+    await fakePush(page)
+    await page.goto("/")
+    await expect(page.locator("#nav button")).toHaveText(["ダウンロード", "状況", "サイト", "通知"])
+    await tab(page, "notify")
+    await expect(sw(page, "on")).toHaveAttribute("aria-checked", "false")
+    await expect(sw(page, "completed")).toHaveCount(0)
+    await sw(page, "on").click()
+    await expect(sw(page, "on")).toHaveAttribute("aria-checked", "true")
+    await expect(sw(page, "failed")).toHaveAttribute("aria-checked", "true")
+    await sw(page, "completed").click()
+    await expect(sw(page, "completed")).toHaveAttribute("aria-checked", "false")
+    await expect.poll(async () => (await sent(request)).at(-1)).toMatchObject({ method: "POST", lang: "ja", completed: false, failed: true })
+    await sw(page, "on").click()
+    await expect(sw(page, "completed")).toHaveCount(0)
+    await expect.poll(async () => (await sent(request)).at(-1)).toEqual({ method: "DELETE", endpoint: "https://web.push.apple.com/x" })
+  })
+
+  test("許可しないと、オフのままで理由を示し、登録しない", async ({ page, request }) => {
+    await fakePush(page, "denied")
+    await page.goto("/")
+    await tab(page, "notify")
+    await sw(page, "on").click()
+    await expect(sw(page, "on")).toContainText("端末の設定で、このアプリの通知を許可してください")
+    await expect(sw(page, "on")).toHaveAttribute("aria-checked", "false")
+    expect(await sent(request)).toEqual([])
+  })
+
+  test("履歴を新しい順に出し、行を押すと一覧の画面を開く", async ({ page, request }) => {
+    await fakePush(page)
+    await page.goto("/")
+    await tab(page, "notify")
+    await expect(page.locator("#main")).toContainText("お知らせはまだありません。")
+    await expect(page.locator("#main")).not.toContainText("30 日で消えます")
+    const now = Date.now() / 1000
+    await setState(request, { history: [{ kind: "failed", title: "録画", at: now - 30 }, { kind: "completed", title: "散歩", at: now - 300 }] })
+    const rows = page.locator("#main [data-live=history] .row")
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText("ダウンロードに失敗しました")
+    await expect(rows.first()).toContainText("たった今")
+    await expect(rows.last()).toContainText("5 分前")
+    await expect(page.locator("#main")).toContainText("履歴は 30 日で消えます。")
+    await rows.first().click()
+    await expect(page.locator("#main h1")).toHaveText("状況")
+  })
+
+  test("通知を押して開いた場合は、一覧の画面から始まる", async ({ page }) => {
+    await page.goto("/?tab=jobs")
+    await expect(page.locator("#main h1")).toHaveText("状況")
+    await expect(page).toHaveURL(/\/$/)
+  })
+
+  test("使えない開き方では、タブを出さず、手順への案内を出す", async ({ page }) => {
+    await page.addInitScript(() => { delete (window as any).PushManager })
+    await page.goto("/")
+    await expect(page.locator("#nav button")).toHaveText(["ダウンロード", "状況", "サイト"])
+    await tab(page, "jobs")
+    await expect(page.locator('#main a[href="setup.html"]')).toContainText("通知を受け取るには")
+  })
+})
+
+test.describe("通知の手順のページ", () => {
+  const NETWORK = { address: "192.168.10.5", mask: "255.255.255.0", prefix: 24, gateway: "192.168.10.1", dns: "192.168.10.1", dhcp: true }
+  const open = async (page: Page, request: APIRequestContext, setup: object) => {
+    await setState(request, { setup })
+    await page.goto("/setup.html")
+    await expect(page.locator("#content")).toBeVisible()
+  }
+  const windows = (extra: object = {}) => ({ platform: "windows", ssl: true, ssl_url: "https://192.168.10.5:8443/", name: "DESKTOP-09", network: NETWORK, ...extra })
+  const headings = (page: Page) => page.locator("h2:visible")
+
+  test("Windows 版で SSL が有効なら、すべての手順を PC の値で示す", async ({ page, request }) => {
+    await open(page, request, windows())
+    await expect(headings(page)).toHaveCount(7)
+    await expect(page.locator("dd")).toHaveText(["192.168.10.5", "255.255.255.0", "192.168.10.1", "192.168.10.1"])
+    await expect(page.locator(".win b")).toHaveText(["192.168.10.5", "255.255.255.0", "192.168.10.1", "192.168.10.1"])
+    await expect(page.locator("body")).toContainText("ytdlp Server (DESKTOP-09)")
+    await expect(page.locator("a", { hasText: "証明書をダウンロード" })).toHaveAttribute("href", "setup/ca.crt")
+    await expect(page.locator("a", { hasText: "SSL のページを開く" })).toHaveAttribute("href", "https://192.168.10.5:8443/")
+  })
+
+  for (const width of [320, 390, 640]) {
+    test(`幅 ${width}px で、画像の欄の値が欄の中に収まる`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 760 })
+      await open(page, request, windows({ network: { ...NETWORK, address: "192.168.100.200", gateway: "192.168.100.254", dns: "192.168.100.254" } }))
+      const image = page.locator('img[src="windows-ip-edit.png"]')
+      await image.scrollIntoViewIfNeeded()
+      await expect.poll(() => image.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true)
+      const frame = (await image.boundingBox())!
+      for (const value of await page.locator(".win b").all()) {
+        const box = (await value.boundingBox())!
+        expect(box.x).toBeGreaterThan(frame.x)
+        expect(box.x + box.width).toBeLessThan(frame.x + frame.width * 0.94)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    })
+  }
+
+  test("固定済みなら、事前準備は 1 文だけにする", async ({ page, request }) => {
+    await open(page, request, windows({ network: { ...NETWORK, dhcp: false } }))
+    await expect(page.locator(".fixed")).toContainText("192.168.10.5）は、すでに固定されています")
+    await expect(page.locator(".win")).toHaveCount(0)
+  })
+
+  test("取得できない値は、PC で確かめ方を示し、画像の欄は空にする", async ({ page, request }) => {
+    await open(page, request, windows({ network: { ...NETWORK, gateway: null } }))
+    await expect(page.locator("dd").nth(2)).toHaveText("PC で確認")
+    await expect(page.locator('.win b[data-field="gateway"]')).toHaveText("")
+    await expect(page.locator(".unknown")).toBeVisible()
+  })
+
+  test("SSL が無効の Windows 版では、有効にする方法だけを示す", async ({ page, request }) => {
+    await open(page, request, { platform: "windows", ssl: false })
+    await expect(headings(page)).toHaveText(["SSL を有効にしてください"])
+  })
+
+  test("SSL の無い Docker 版では、SSL への対応を案内する", async ({ page, request }) => {
+    await open(page, request, { platform: "docker" })
+    await expect(headings(page)).toHaveText(["SSL への対応が必要です"])
+  })
+
+  test("SSL の Docker 版では、ホーム画面への追加と通知の有効化だけを示す", async ({ page, request }) => {
+    // 画面は HTTP で配るので、同じファイルを https の名前で開いたことにする
+    await page.route("https://docker.test/**", async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === "/setup/info") return route.fulfill({ json: { platform: "docker" } })
+      const r = await request.get(url.pathname)
+      return route.fulfill({ status: r.status(), headers: r.headers(), body: await r.body() })
+    })
+    await page.goto("https://docker.test/setup.html")
+    await expect(headings(page)).toHaveText(["1ホーム画面に追加する", "2通知を有効にする"])
+    await expect(page.locator(".add")).toHaveText("共有ボタンから「ホーム画面に追加」を選びます。")
+    await expect(page.locator("a", { hasText: "SSL のページを開く" })).toHaveCount(0)
+  })
+})
+
 test.describe("記録の削除", () => {
   const jobs = [
     { status: "in_progress", title: "実行中", url: "https://youtu.be/1" },
@@ -283,12 +564,12 @@ test.describe("記録の削除", () => {
     await expect(page.locator("[data-live=recent] .row")).toHaveCount(2)
   })
 
-  test("足りない動き・縦の動きでは消えず、右への動き・終わっていない行ではタブが移るだけ", async ({ page, request }) => {
+  test("足りない動き・縦の動きでは消えず、終わっていない行ではタブが移るだけ", async ({ page, request }) => {
     await swipe(page, row("完了1"), -55, 0, 80)
     expect(await page.locator(row("完了1")).evaluate((e: HTMLElement) => e.style.transform)).toBe("")
     await swipe(page, row("完了1"), -30, 200)
     await expect(page.locator("#main h1")).toHaveText("状況")
-    await swipe(page, row("完了1"), 200, 0)
+    await swipe(page, row("実行中"), 200, 0)
     await expect(page.locator("#main h1")).toHaveText("ダウンロード")
     await show(page, "jobs")
     await swipe(page, row("実行中"), -200, 0)
@@ -384,6 +665,10 @@ test.describe("記録の削除", () => {
     const button = page.locator(row("完了1")).locator(".erase")
     expect((await button.boundingBox())!.width).toBeLessThanOrEqual(1)
     await page.locator(row("完了1")).locator("a").focus()
+    await page.keyboard.press("Tab")
+    const again = page.locator(row("完了1")).locator(".again")
+    await expect(again).toBeFocused()
+    expect((await again.boundingBox())!.width).toBe(44)
     await page.keyboard.press("Tab")
     await expect(button).toBeFocused()
     expect((await button.boundingBox())!.width).toBe(44)
@@ -927,9 +1212,13 @@ test.describe("タブのスワイプ", () => {
     await expect(page.locator("#nav [aria-current=page]")).toHaveText("状況")
     await swipe(page, "#main h1", -200, 0)
     await expect(title(page)).toHaveText("サイト")
+    await swipe(page, "#main h1", -200, 0)
+    await expect(title(page)).toHaveText("通知")
     await hold(page, "#main h1", -200)
     expect(await offset(page)).toBe("")
     await lift(page)
+    await expect(title(page)).toHaveText("通知")
+    await swipe(page, "#main h1", 200, 0)
     await expect(title(page)).toHaveText("サイト")
     // 一覧の行の上でも移り、行は押したことにならない
     await swipe(page, "#main [data-a=edit]", 200, 0)
@@ -950,7 +1239,7 @@ test.describe("タブのスワイプ", () => {
   })
 
   test("移った先は、先頭から表示する", async ({ page, request }) => {
-    await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "completed", title: `完了${i}`, url: "https://youtu.be/2" })) })
+    await setState(request, { jobs: Array.from({ length: 20 }, (_, i) => ({ status: "queued", title: `完了${i}`, url: "https://youtu.be/2" })) })
     await start(page)
     await show(page, "jobs")
     await page.locator("#main").evaluate((e) => { e.scrollTop = 400 })
@@ -1053,7 +1342,8 @@ test.describe("タブのスワイプ", () => {
     await expect.poll(() => page.locator("#main").evaluate((e) => e.scrollTop)).toBeGreaterThan(100)
     await expect(title(page)).toHaveText("状況")
     await drag(100, 400, 200, 0)
-    await expect(title(page)).toHaveText("ダウンロード")
+    await expect(page.getByRole("alertdialog")).toBeVisible()
+    await expect(title(page)).toHaveText("状況")
   })
 })
 

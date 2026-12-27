@@ -6,13 +6,14 @@ import os
 import subprocess
 import threading
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import redis
 
 import cookies
 import file_names
 import jobs
+import push_events
 import site_modules
 import ytdlp_process
 from download import (
@@ -22,6 +23,9 @@ from download import (
     run_yt_dlp,
 )
 from ytdlp_options import check_options, check_url
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REDIS_TTL = int(os.environ.get("REDIS_TTL", str(30 * 24 * 60 * 60)))
 RETRY_COUNT = int(os.environ.get("RETRY_COUNT", "5"))
@@ -36,8 +40,9 @@ def record_failure(
         key: str, auth_profile: str | None, output: str,
         url: str | None = None) -> str:
     """失敗を記録する。ログイン要求なら error_code を付け、cookie を失効扱いにする。"""
+    failed_count = 0
     try:
-        redis_client.hincrby(key, "failed_count", 1)
+        failed_count = redis_client.hincrby(key, "failed_count", 1)
     except Exception:
         print("ERROR: Failed to increment failed_count for", key)
 
@@ -52,7 +57,13 @@ def record_failure(
         if auth_profile:
             cookies.mark_expired(redis_client, auth_profile)
         print("WARNING: login required. profile:", auth_profile or "(none)")
-    return jobs.update_status(redis_client, key, "failed", extra, REDIS_TTL)
+    new_key = jobs.update_status(redis_client, key, "failed", extra, REDIS_TTL)
+    # 自動の再試行が残っている間は知らせない。ログイン要求は、ログインするまで再試行しないので知らせる
+    if extra["error_code"] == "login_required":
+        push_events.add_for_job(redis_client, "login", new_key)
+    elif failed_count >= RETRY_COUNT:
+        push_events.add_for_job(redis_client, "failed", new_key)
+    return new_key
 
 
 def _load_job_from_hash(key: str) -> dict[str, Any]:
@@ -66,13 +77,15 @@ def _load_job_from_hash(key: str) -> dict[str, Any]:
         "module": json.loads(data.get("module") or "null"),  # 前の版の記録には無い
         "module_url": data.get("module_url", ""),
         "output_name": data.get("output_name", ""),
+        "overwrite": data.get("overwrite") == "1",
         "id": key.split(":")[-1],
     }
 
 
 def _execute(
         job: dict[str, Any],
-        stop_requested: threading.Event) -> tuple[str, str]:
+        stop_requested: threading.Event,
+        on_progress: Callable[[dict], None] | None = None) -> tuple[str, str]:
     """yt-dlp を実行する。停止指示が来たら子プロセスを止めて中断扱いにする。"""
     proc_holder: dict[str, subprocess.Popen] = {}
     result_box: dict[str, tuple[bool, str]] = {}
@@ -83,7 +96,7 @@ def _execute(
             ytdlp_process.stop(proc, STOP_GRACE)
 
     def runner() -> None:
-        result_box["result"] = run_yt_dlp(job, on_process_start=on_start)
+        result_box["result"] = run_yt_dlp(job, on_process_start=on_start, on_progress=on_progress)
 
     t = threading.Thread(target=runner)
     t.start()
@@ -176,7 +189,7 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         record_failure(key, job.get("auth_profile"), str(e), job.get("url"))
         return 0
 
-    if not job.get("output_name"):
+    if not job.get("output_name") or job.get("overwrite"):
         # 保存先の同名ファイルと競合しない名前を選び、再実行でも使えるよう記録する
         try:
             dest_dir, base_name = output_target(job)
@@ -189,11 +202,18 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
             print("ERROR: destination unavailable:", e)
             record_failure(key, job.get("auth_profile"), DESTINATION_UNAVAILABLE, job.get("url"))
             return 0
-        job["output_name"] = jobs.reserve_output_name(
-            redis_client, dest_dir, base_name, key.split(":")[-1], REDIS_TTL)
+        job_id = key.split(":")[-1]
+        if job.get("overwrite"):
+            job["output_name"] = job.get("output_name") or base_name
+            jobs.hold_output_name(redis_client, dest_dir, job["output_name"], job_id, REDIS_TTL)
+        else:
+            job["output_name"] = jobs.reserve_output_name(
+                redis_client, dest_dir, base_name, job_id, REDIS_TTL)
         redis_client.hset(key, "output_name", job["output_name"])
 
-    status, output = _execute(job, stop_requested)
+    status, output = _execute(
+        job, stop_requested,
+        lambda value: jobs.record_progress(redis_client, key, worker_id, value))
 
     if not jobs.is_owner(redis_client, key, worker_id):
         # dispatcher に回収され、既に別の worker の所有になっている
@@ -206,9 +226,10 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         print("INFO: Job interrupted by stop signal; will retry (no retry consumed)")
         return 0
     if status == "completed":
-        jobs.update_status(
+        done = jobs.update_status(
             redis_client, key, "completed",
             {"completed_at": str(time.time()), "output": output}, REDIS_TTL)
+        push_events.add_for_job(redis_client, "completed", done)
         print("INFO: Job completed; exiting")
         return 0
 

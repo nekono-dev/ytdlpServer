@@ -30,6 +30,10 @@ browser = ''
 # 画面を開くときのポート番号
 port = 8080
 
+# 画面を SSL (https) でも開けるようにするか。するなら true。スマートフォンで通知を受け取るときに使う
+ssl = false
+ssl_port = 8443
+
 # 同時にダウンロードする数
 max_downloads = 1
 
@@ -63,6 +67,8 @@ class Config:
     deno: str = ""
     browser: str = ""
     port: int = 8080
+    ssl: bool = False
+    ssl_port: int = 8443
     max_downloads: int = 1
     retry_count: int = 5
     allowed_hosts: tuple[str, ...] = ()
@@ -71,11 +77,11 @@ class Config:
     missing: tuple[str, ...] = ()   # 見つからなかった ffmpeg・deno のファイル名
 
 
-NUMBERS = {"port": (1, 65535), "max_downloads": (1, 10), "retry_count": (1, 100)}
+NUMBERS = {"port": (1, 65535), "ssl_port": (1, 65535), "max_downloads": (1, 10), "retry_count": (1, 100)}
 PATHS = ("yt_dlp", "download_dir", "ffmpeg", "deno", "browser")
 # 設定ファイルに書いていないときの値
 DEFAULTS = {"yt_dlp": "", "ffmpeg": "", "deno": "", "download_dir": "", "browser": "",
-            "port": 8080, "max_downloads": 1, "retry_count": 5, "allowed_hosts": [],
+            "port": 8080, "ssl": False, "ssl_port": 8443, "max_downloads": 1, "retry_count": 5, "allowed_hosts": [],
             "check_updates": True, "auto_update": False}
 TOOLS = {"yt_dlp": "yt-dlp", "ffmpeg": "ffmpeg", "deno": "deno"}   # 利用者が用意するもの
 
@@ -153,14 +159,18 @@ def _problem(name: str, value: object) -> str:
     if name == "allowed_hosts":
         ok = isinstance(value, list) and all(isinstance(h, str) and HOST.fullmatch(h) for h in value)
         return "" if ok else "media.example.com のように、名前だけを書いてください。"
-    if name in ("check_updates", "auto_update"):
+    if name in ("ssl", "check_updates", "auto_update"):
         return "" if isinstance(value, bool) else "true か false で書いてください。"
     return "知らない項目です。書き間違いがないか確かめてください。"
 
 
 def problems(values: dict) -> dict[str, str]:
     """項目ごとの、誤りの理由。"""
-    return {name: reason for name, value in values.items() if (reason := _problem(name, value))}
+    found = {name: reason for name, value in values.items() if (reason := _problem(name, value))}
+    values = {**DEFAULTS, **values}
+    if values["ssl"] is True and values["ssl_port"] == values["port"]:
+        found.setdefault("ssl_port", "ポート番号と別の番号にしてください。")
+    return found
 
 
 def read_for_edit(path: Path) -> dict:

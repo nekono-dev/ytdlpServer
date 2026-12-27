@@ -7,13 +7,14 @@
 Open `http://<IP address>:8080/` in your browser (with the HTTPS configuration, `https://<IP address>/` also works). You can use a phone or a PC.
 The web UI does the same things as the [API](api.md) (Japanese). Videos are saved on the server, not on the device you are using.
 
-## The three tabs
+## The tabs
 
 | Tab      | What you can do                                                                                     |
 | -------- | --------------------------------------------------------------------------------------------------- |
 | Download | Send a URL, or save it to run later                                                                 |
 | Status   | See what is being checked, waiting, running, failed or done. Retry failures and run saved URLs      |
 | Sites    | Settings and login for each site                                                                    |
+| Alerts   | Notifications for this device and their history (shown only when [notifications can be used](#get-notifications)) |
 
 The web UI follows your browser's language and appears in Japanese or English. Other languages get English. Switch with “JA” and “EN” at the top right of the Download tab; your choice is remembered in that browser. Colors follow the light or dark setting of your device.
 
@@ -34,6 +35,24 @@ Press “Change” on the settings, edit them, then press “Apply”. They are 
 
 Failed downloads are retried automatically. When one reaches the limit and stops, press “Retry” or “Retry all failed” in the Status tab.
 If it says “Login required”, press “Login”. After you log in and save, the download runs again.
+You can also swipe a failed row to the right to run it again.
+
+### Download a finished video again
+
+In the Status tab and under “Recent”, swipe a done row to the right. With a mouse, press the round arrow at the right end of the row. It runs when you press “Run again” in the confirmation; “Keep” or going back changes nothing.
+
+- The file is saved under the same name, without a number. A file with the same name is overwritten only after the download succeeds. If it fails, the previous file stays.
+- While it overwrites, you need room for both the previous file and the new one.
+- If the extension changes (for example, the source changed its format), the previous file stays too.
+- If you are asked to close the app that is using the file, stop playing it, then run it again.
+
+### Progress
+
+A running row shows a bar, what is happening (downloading video, downloading audio, downloading, merging video and audio, or finishing), the percentage, the speed and the time left. It updates every 3 seconds.
+
+- When the total size or the video length is unknown, no percentage is shown and the bar keeps moving.
+- A short download or merge may finish before the display changes.
+- Downloads such as a specified time range only show “Downloading”.
 
 ### Remove records
 
@@ -46,6 +65,23 @@ In the Status tab and under “Recent”, swipe a done or failed row to the left
 - You cannot remove anything that is being checked, waiting or running.
 
 Records are also removed automatically after 30 days ([you can change this](operation.md#設定), Japanese).
+
+## Get notifications
+
+Your device can notify you when a download finishes or fails, even while the web UI is closed.
+
+Notifications require opening the web UI over SSL (`https://`) with a trusted certificate. On an iPhone or iPad (iOS 16.4 or later) you also need to add it to the Home Screen and open it from that icon. Otherwise there is no “Alerts” tab, and the bottom of the Status tab links to the setup page (`/setup.html`, Japanese).
+
+1. Open the “Alerts” tab.
+2. Turn on “Notify this device” and allow notifications when your device asks.
+3. Turn off “When a download completes” or “When a download fails” if you do not need it. This is set per device. The “Login required” notification counts as a failure.
+
+- You get one notification per video. A failure is reported after the automatic retries are used up.
+- Requests sent from anywhere are reported to every device that has notifications on. Tapping a notification opens the Status tab.
+- Notifications use the language of the web UI. After you switch languages, the next ones use the new language.
+- “Notification history” is the same on all devices. It is kept even when notifications are off and is removed after 30 days. It is separate from the records on the Status tab, so removing records does not change it.
+- There is no authentication, so anyone who can open the web UI can register for notifications and see the titles.
+- The server needs an Internet connection to send notifications.
 
 ## Settings for each site
 
@@ -147,9 +183,9 @@ Only one login can run at a time. It ends automatically after 900 seconds (chang
 
 ## Swipe between tabs
 
-On a phone, swipe left to go to the next tab and right to go to the previous one. The order is Download, Status, Sites.
+On a phone, swipe left to go to the next tab and right to go to the previous one. The order is Download, Status, Sites, Alerts (when it is shown).
 
-- On a done or failed row, swiping left removes its record instead. To go from Status to Sites, swipe on the heading or an empty area, or press the tab at the bottom.
+- On a done or failed row, swiping left removes its record and swiping right runs it again (except rows that need a login). To go from Status to Sites, swipe on the heading or an empty area, or press the tab at the bottom.
 - Swiping does not switch tabs while a panel or a site's settings is open, or on a wide screen where the tabs are listed on the left.
 
 ## Go back or cancel

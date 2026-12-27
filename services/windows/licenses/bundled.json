@@ -22,6 +22,7 @@
     "files": ["PIL/_avif*", "PIL/_imagingft*", "PIL/_imagingcms*", "PIL/_imagingtk*", "ctypes.macholib*"]
   },
   "python_packages": {
+    "cryptography": {"extra_texts": ["openssl.txt", "cryptography-rust.txt"]},
     "pyinstaller": {"license": "GPL-2.0-or-later WITH Bootloader-exception; run-time hooks: Apache-2.0"},
     "requests-file": {"extra_texts": ["apache-2.0.txt"]},
     "pystray": {"license": "LGPL-3.0-or-later", "source": "https://github.com/moses-palmer/pystray/tree/v{version}"},

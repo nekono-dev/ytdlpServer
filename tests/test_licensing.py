@@ -1,5 +1,6 @@
 """Windows 版の exe に付けるライセンス文の検査(services/windows/tools/licensing.py)。"""
 import importlib.metadata
+import json
 import os
 import sys
 import tempfile
@@ -38,6 +39,17 @@ class LicensingTest(unittest.TestCase):
         for kind, name, want in (("tag", "v1.4", "v1.4"), ("branch", "main", "")):
             with mock.patch.dict(os.environ, {"GITHUB_REF_TYPE": kind, "GITHUB_REF_NAME": name}):
                 self.assertEqual(build.app_version(), want)
+
+    def test_parts_built_into_cryptography_are_listed(self) -> None:
+        """版を上げて、中に組み込まれる部品が変わったら、ライセンス文を集め直す。"""
+        sbom = importlib.metadata.distribution("cryptography").locate_file(
+            next(f for f in importlib.metadata.files("cryptography") if f.name == "cryptography-rust.cyclonedx.json"))
+        listed = (ROOT / "services/windows/licenses/cryptography-rust.txt").read_text(encoding="utf-8")
+        for part in json.loads(Path(sbom).read_text(encoding="utf-8"))["components"]:
+            if not part["name"].startswith("cryptography-"):
+                self.assertIn(f"- {part['name']} {part['version']}: ", listed)
+        self.assertLessEqual({"openssl.txt", "cryptography-rust.txt"}, set(self.collect(
+            [["cryptography", self.source_of("cryptography", "cryptography/__init__.py")]])["cryptography"].texts))
 
     def test_owner_of_each_kind(self) -> None:
         found = self.collect(

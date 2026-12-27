@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from collections import Counter
 from typing import TYPE_CHECKING
 
@@ -25,10 +27,12 @@ ERROR_LENGTH = 300
 BATCH = 500
 FIELDS = ("status", "url", "options", "savedir", "filename", "output_name", "created_at", "completed_at",
           "failed_at", "failed_count", "error", "error_code", "auth_profile", "login_profile",
-          "thumbnail")
+          "thumbnail", "progress")
 # 値に認証情報を含みうるオプション。エラーの文に現れたら伏せる
 SECRET_OPTIONS = ("--video-password", "--proxy", "--add-headers")
 RANK = {"in_progress": 0, "probing": 1, "queued": 2, "failed": 3, "completed": 4}
+# 完了の記録の削除と、積み直し (再実行) が重ならないようにする (どちらも api のプロセスだけが行う)
+_lock = threading.Lock()
 
 
 def _secrets(options: list) -> list[str]:
@@ -57,6 +61,14 @@ def _number(value: object) -> float | None:
         return float(value) or None
     except (TypeError, ValueError):
         return None
+
+
+def _progress(value: object) -> dict | None:
+    try:
+        parsed = json.loads(value or "null")
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
 
 
 def _options(value: object) -> list:
@@ -141,6 +153,7 @@ def list_jobs(client: Redis) -> dict:
             "error_code": code if failed else "",
             "auth_profile": profile,
             "thumbnail": d.get("thumbnail") or "",
+            "progress": _progress(d.get("progress")) if status == "in_progress" else None,
         })
     counts = Counter(j["status"] for j in jobs)
     completed = sorted((j for j in jobs if j["status"] == "completed"), key=lambda j: -(j["finished_at"] or 0))
@@ -166,8 +179,35 @@ def _release_names(client: Redis, job_ids: set[str]) -> None:
         print("WARNING: failed to release output names:", e)  # 記録は消えている。予約は期限で消える
 
 
+def requeue_completed(client: Redis, job_id: str) -> bool:
+    """完了の記録を、同じ内容のジョブとしてキューへ積み直す。完了の記録が無ければ False。
+
+    保存先の同じ名前のファイルは、取得に成功してから置き換える (overwrite)。
+    """
+    key = f"{JOBS_PREFIX}:completed:{job_id}"
+    with _lock:
+        data = client.hgetall(key)
+        if not data:
+            return False
+        job = {name: data.get(name, "") for name in (
+            "url", "savedir", "filename", "auth_profile", "module_url", "thumbnail", "output_name")}
+        job |= {"id": job_id, "options": _options(data.get("options")),
+                "module": json.loads(data.get("module") or "null"),  # 前の版の記録には無い
+                "overwrite": True, "created_at": time.time()}
+        pipe = client.pipeline(transaction=True)
+        pipe.delete(key)
+        pipe.rpush(QUEUE_KEY, json.dumps(job, ensure_ascii=False))
+        pipe.execute()
+    return True
+
+
 def remove(client: Redis, job_id: str) -> bool | None:
     """完了か失敗の記録を消す。終わっていなければ消さずに False、記録が無ければ None。"""
+    with _lock:
+        return _remove(client, job_id)
+
+
+def _remove(client: Redis, job_id: str) -> bool | None:
     removed = intakes.remove(client, job_id)
     if removed is not None:
         return removed

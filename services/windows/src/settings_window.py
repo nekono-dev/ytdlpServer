@@ -70,23 +70,61 @@ ACTIONS = (INSTALL, UPGRADE, REPLACE, REMOVE)
 WIDTH = 620   # 欄の並ぶ部分の幅
 ADDRESS_POLL = 2   # サーバが動いているかを見る間隔 (秒)
 POLL = 200   # 別のスレッドの結果を受け取る間隔 (ミリ秒)
-NUMBERS = (("port", "ポート番号"), ("max_downloads", "同時にダウンロードする数"), ("retry_count", "失敗したときに試す回数"))
+NUMBERS = (("port", "ポート番号"), ("ssl_port", "SSL のポート番号"), ("max_downloads", "同時にダウンロードする数"), ("retry_count", "失敗したときに試す回数"))
+
+
+def styles(root: tk.Tk, scale: float) -> tuple:
+    """ttk の部品の見た目を決める。使う書体を返す。"""
+
+    def px(*sizes: int) -> object:
+        found = tuple(round(s * scale) for s in sizes)
+        return found if len(found) > 1 else found[0]
+    style, font = ttk.Style(root), ("Yu Gothic UI", 9)
+    style.configure(".", font=font)
+    style.configure("TNotebook.Tab", font=(font[0], 10), padding=px(20, 7))
+    style.configure("Page.TFrame", background=WHITE)
+    style.configure("Page.TCheckbutton", background=WHITE)
+    for name, options in {"Page": {}, "Name": {"font": (*font, "bold")}, "Sub": {"foreground": GREY},
+                          "Link": {"foreground": BLUE, "font": (*font, "underline")}}.items():
+        style.configure(f"{name}.TLabel", background=WHITE, **options)
+
+    # Windows 標準のボタンは色を変えられないため、枠を別の見た目 (clam) から借りる。形をそろえるため、すべてのボタンに使う
+    style.element_create("Fill.border", "from", "clam")
+    for name, ink, color, edge, over, over_edge in (
+            ("", "#1b1b1b", "#fdfdfd", "#b8b8b8", "#e5f1fb", BLUE),
+            ("Primary.", WHITE, BLUE, BLUE, "#083f78", "#083f78"),
+            ("Danger.", WHITE, RED, RED, "#8c1d18", "#8c1d18")):
+        button, on = f"{name}TButton", ("pressed", "active", "focus")
+        style.layout(button, [("Fill.border", {"sticky": "nswe", "children": [
+            ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
+        style.configure(button, background=color, foreground=ink, bordercolor=edge, lightcolor=color, darkcolor=color,
+                        relief="raised", anchor="center", padding=px(9, 4), font=(*font, "bold") if name else font)
+        fills = [("disabled", "#c8c8c8" if name else "#f3f3f3"), *((state, over) for state in on)]
+        style.map(button, foreground=[("disabled", GREY if name else "#8a8a8a")],
+                  bordercolor=[("disabled", "#c8c8c8"), *((state, over_edge) for state in on)],
+                  **{part: fills for part in ("background", "lightcolor", "darkcolor")})
+    return font
 
 
 class SettingsWindow:
     def __init__(self, root: tk.Tk, file: Path, *, saved: Callable[[set[str]], None],
                  open_link: Callable[[str], None], port_problem: str = "",
                  latest: dict[str, str] | None = None, version: str = "",
-                 address: Callable[[], str | None] = lambda: None) -> None:
+                 address: Callable[[], str | None] = lambda: None, ssl_problem: str = "",
+                 open_certificate: Callable[[], None] = lambda: None) -> None:
         """saved は保存した後に呼ぶ。引数は、無いまま使うと決めた exe の名前。
 
         latest は、最後に確認した最新の版。version は、このアプリの版。
         address は、LAN から開くアドレスを返す。LAN が無ければ空文字、サーバが動いていなければ None。
+        ssl_problem は、SSL を始められなかった理由。open_certificate は、証明書を入れる画面を開く。
         """
         self.root, self.file, self.saved, self.open_link = root, file, saved, open_link
         self.scale = root.winfo_fpixels("1i") / 96   # 画面の拡大率
         self.port_problem = port_problem
+        self.ssl_problem, self.open_certificate = ssl_problem, open_certificate
         start = app_config.read_for_edit(file)
+        self.ssl = tk.BooleanVar(root, start["ssl"] is True)
+        self.ssl_saved = start["ssl"] is True   # 保存してある SSL の設定。動いているサーバが使っている
         hosts = start["allowed_hosts"]
         self.check = tk.BooleanVar(root, start["check_updates"] is not False)
         self.latest, self.version = dict(latest or {}), version
@@ -102,10 +140,10 @@ class SettingsWindow:
         self.buttons: dict[Action, ttk.Button] = {}
         self.running = app_config.find_tools(start, file.parent)["yt_dlp"]   # 常駐する側が使っている yt-dlp
         self.vars = {name: tk.StringVar(root, str(value)) for name, value in start.items()
-                     if name not in ("allowed_hosts", "check_updates", "auto_update")}
+                     if name not in ("allowed_hosts", "check_updates", "auto_update", "ssl")}
         self.notes: dict[str, ttk.Label] = {}   # 項目の横に出す、状態や誤り
         self.hints: dict[str, tk.Label] = {}
-        self._styles()
+        self.font = styles(root, self.scale)
         root.title(TITLE)
         root.resizable(width=False, height=False)
         self.footer = ttk.Frame(root, padding=self.px(16, 12))
@@ -128,46 +166,20 @@ class SettingsWindow:
         for name, var in self.vars.items():
             var.trace_add("write", lambda *_, n=name: self._changed(n))
         self.hosts.bind("<<Modified>>", self._hosts_changed)
+        self.ssl.trace_add("write", lambda *_: self._changed("ssl"))
         self.message["text"] = ""
         self._show_address(None)
         self.refresh()
         self._poll()
         threading.Thread(target=self._watch_address, args=(address,), daemon=True).start()
         self.book.bind("<Destroy>", lambda _: root.after_cancel(self.polling))
-        if port_problem:
+        if port_problem or "ssl_port" in self.refresh():
             self.book.select(self.advanced)
 
     # ---- 見た目 ------------------------------------------------------------
     def px(self, *sizes: int) -> object:
         found = tuple(round(s * self.scale) for s in sizes)
         return found if len(found) > 1 else found[0]
-
-    def _styles(self) -> None:
-        style, font = ttk.Style(self.root), ("Yu Gothic UI", 9)
-        self.font = font
-        style.configure(".", font=font)
-        style.configure("TNotebook.Tab", font=(font[0], 10), padding=self.px(20, 7))
-        style.configure("Page.TFrame", background=WHITE)
-        style.configure("Page.TCheckbutton", background=WHITE)
-        for name, options in {"Page": {}, "Name": {"font": (*font, "bold")}, "Sub": {"foreground": GREY},
-                              "Link": {"foreground": BLUE, "font": (*font, "underline")}}.items():
-            style.configure(f"{name}.TLabel", background=WHITE, **options)
-
-        # Windows 標準のボタンは色を変えられないため、枠を別の見た目 (clam) から借りる。形をそろえるため、すべてのボタンに使う
-        style.element_create("Fill.border", "from", "clam")
-        for name, ink, color, edge, over, over_edge in (
-                ("", "#1b1b1b", "#fdfdfd", "#b8b8b8", "#e5f1fb", BLUE),
-                ("Primary.", WHITE, BLUE, BLUE, "#083f78", "#083f78"),
-                ("Danger.", WHITE, RED, RED, "#8c1d18", "#8c1d18")):
-            button, on = f"{name}TButton", ("pressed", "active", "focus")
-            style.layout(button, [("Fill.border", {"sticky": "nswe", "children": [
-                ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
-            style.configure(button, background=color, foreground=ink, bordercolor=edge, lightcolor=color, darkcolor=color,
-                            relief="raised", anchor="center", padding=self.px(9, 4), font=(*font, "bold") if name else font)
-            fills = [("disabled", "#c8c8c8" if name else "#f3f3f3"), *((state, over) for state in on)]
-            style.map(button, foreground=[("disabled", GREY if name else "#8a8a8a")],
-                      bordercolor=[("disabled", "#c8c8c8"), *((state, over_edge) for state in on)],
-                      **{part: fills for part in ("background", "lightcolor", "darkcolor")})
 
     def _path(self, page: ttk.Frame, name: str, title: str, *, folder: bool = False) -> ttk.Frame:
         """題名、場所の欄、「参照...」。"""
@@ -234,6 +246,14 @@ class SettingsWindow:
             self.url.bind(event, lambda _: self.open_link(self.url["text"]))
         self.url_note = ttk.Label(self.address, style="Sub.TLabel", wraplength=self.px(WIDTH - 160))
         self.url_note.pack(anchor="w")
+        self.notification = ttk.Frame(self.basic, style="Page.TFrame")
+        self.notification.pack(fill="x")
+        ttk.Separator(self.notification).pack(fill="x", pady=self.px(14))
+        ttk.Label(self.notification, text="スマートフォンへの通知", style="Name.TLabel").pack(anchor="w")
+        ttk.Checkbutton(self.notification, text="SSL を有効にする（通知に必要。スマホに証明書を入れる設定が要ります）",
+                        style="Page.TCheckbutton", variable=self.ssl).pack(anchor="w", pady=self.px(6))
+        self.certificate = ttk.Button(self.notification, text="証明書を入れる画面を開く", command=lambda: self.open_certificate())
+        self.certificate.pack(anchor="w")
 
     def _watch_address(self, address: Callable[[], str | None]) -> None:
         """動いているサーバのアドレスを見続ける。"""
@@ -262,7 +282,7 @@ class SettingsWindow:
             for x, dark in enumerate(row, 4):
                 if dark:
                     self.qr.create_rectangle(x * dot, y * dot, (x + 1) * dot, (y + 1) * dot, fill="#000000", width=0)
-        self.address.pack(fill="x")
+        self.address.pack(fill="x", before=self.notification)
 
     def _link(self, parent: ttk.Frame, text: str, url: str) -> None:
         link = ttk.Label(parent, text=text, style="Link.TLabel", cursor="hand2", takefocus=True)
@@ -339,11 +359,14 @@ class SettingsWindow:
                 found[name] = int(found[name])
         found["allowed_hosts"] = self.hosts.get("1.0", "end").split()
         found["check_updates"], found["auto_update"] = self.check.get(), self.auto.get()
+        found["ssl"] = self.ssl.get()
         return {name: found[name] for name in app_config.DEFAULTS}
 
     def _changed(self, name: str) -> None:
         if name == "port":
             self.port_problem = ""
+        if name in ("ssl", "ssl_port"):
+            self.ssl_problem = ""
         self.message["text"] = ""
         self.refresh()
 
@@ -358,6 +381,10 @@ class SettingsWindow:
         problems, found = app_config.problems(values), app_config.find_tools(values, self.file.parent)
         if self.port_problem:
             problems["port"] = self.port_problem
+        if self.ssl_problem and values["ssl"]:
+            problems["ssl_port"] = self.ssl_problem
+        # 保存して動かすまでは、証明書を入れる画面を開けない
+        self.certificate.state(["!disabled" if self.ssl_saved and values["ssl"] and not self.ssl_problem else "disabled"])
         for tool in TOOLS:
             if found[tool.key]:
                 self._note(tool.key, *self._found(tool.key, found[tool.key], chosen=bool(values[tool.key])), problems)
@@ -621,7 +648,7 @@ class SettingsWindow:
         return answer.get()
 
 
-def show_existing() -> None:
+def show_existing(title: str = TITLE) -> None:
     """もう開いている設定画面を、手前に出す。"""
     import ctypes  # noqa: PLC0415
     user32 = ctypes.WinDLL("user32")
@@ -629,19 +656,19 @@ def show_existing() -> None:
     user32.FindWindowW.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p)
     user32.ShowWindow.argtypes = (ctypes.c_void_p, ctypes.c_int)
     user32.SetForegroundWindow.argtypes = (ctypes.c_void_p,)
-    if window := user32.FindWindowW(None, TITLE):
+    if window := user32.FindWindowW(None, title):
         user32.ShowWindow(window, 9)   # 最小化していれば戻す
         user32.SetForegroundWindow(window)
 
 
-def run(file: Path, **options: object) -> None:
-    """画面を出し、閉じるまで戻らない。"""
+def show(build: Callable[[tk.Tk], object]) -> None:
+    """build で作る画面を出し、閉じるまで戻らない。"""
     if sys.platform == "win32":
         import ctypes  # noqa: PLC0415
         ctypes.WinDLL("shcore").SetProcessDpiAwareness(1)   # 拡大した画面でも、文字をぼかさない
     root = tk.Tk()
     root.withdraw()
-    SettingsWindow(root, file, **options)
+    build(root)
     icon = Path(getattr(sys, "_MEIPASS", "")) / "web/icons/icon-192.png"
     if icon.is_file():
         root.iconphoto(True, tk.PhotoImage(file=str(icon)))  # noqa: FBT003
@@ -650,3 +677,8 @@ def run(file: Path, **options: object) -> None:
     root.lift()
     root.focus_force()
     root.mainloop()
+
+
+def run(file: Path, **options: object) -> None:
+    """設定画面を出し、閉じるまで戻らない。"""
+    show(lambda root: SettingsWindow(root, file, **options))
