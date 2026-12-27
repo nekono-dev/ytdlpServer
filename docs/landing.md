@@ -26,7 +26,10 @@ ytdlp Server を紹介する 1 ページ。`landing/` に置き、GitHub Pages �
 
 ## 公開する
 
-`main` に入るたびに、GitHub Actions（`.github/workflows/pages.yml`）が公開する。手作業は要らない。
-やり直すときは、GitHub の Actions の画面で `pages` を `main` に対して実行する。
+`v` で始まるタグを付けたときだけ、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が公開する。`main` に入っただけでは公開されない。
+やり直すときは、GitHub の Actions の画面で、そのタグの実行の `pages` だけをやり直す。
 
-リポジトリの Settings → Pages で、公開元（Source）を「GitHub Actions」にしておく必要がある（最初の 1 回だけ）。
+リポジトリの Settings で、次の 2 つを設定しておく必要がある（最初の 1 回だけ）。
+
+- Pages: 公開元（Source）を「GitHub Actions」にする。
+- Environments → `github-pages`: 公開を許すタグ（Deployment branches and tags）に `v*` を加える。無いと、`pages` が拒否されて失敗する。
