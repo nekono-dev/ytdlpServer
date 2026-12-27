@@ -5,7 +5,6 @@
 """
 from __future__ import annotations
 
-import contextlib
 import os
 import socket
 import subprocess
@@ -18,8 +17,8 @@ import app_config
 import update_check
 import winget
 from autostart import Autostart
-from gateway import is_lan
 from log_file import LogFile
+from netinfo import lan_address
 from single_instance import SIGNALS, SingleInstance
 from tray import Tray
 from winjob import child_environment
@@ -105,18 +104,6 @@ def run_settings(data: Path, port_problem: str) -> None:
                         version=update_check.app_version(), address=lambda: running_url(data))
     with winget.UPDATING:   # 画面を閉じても、始めた入れ替えは終わらせる
         pass
-
-
-def lan_address() -> str:
-    """LAN の端末から見た、この PC の IP アドレス。無ければ空文字。"""
-    found = []
-    # 外へ向かうときに使うアドレスを先に見る。仮想マシン用などのアドレスは、スマートフォンから開けない
-    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.connect(("192.0.2.1", 9))   # UDP なので、何も送られない
-        found.append(s.getsockname()[0])
-    with contextlib.suppress(OSError):
-        found += socket.gethostbyname_ex(socket.gethostname())[2]
-    return next((a for a in found if is_lan(a) and not a.startswith(("127.", "169.254."))), "")
 
 
 def lan_url(port: int) -> str:
