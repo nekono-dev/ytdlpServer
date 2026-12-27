@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 import cookies
 import file_names
+import push_events
 
 JOBS_PREFIX_BASE = "ytdlp:jobs"
 QUEUE_KEY = "ytdlp:queue"
@@ -325,7 +326,8 @@ def mark_interrupted(
 # ---- 異常終了・停止済み worker の回収 (dispatcher) --------------------------
 
 def reclaim_stale(
-        client: redis_module.Redis, *, inprogress_stale: int, ttl: int) -> int:
+        client: redis_module.Redis, *, inprogress_stale: int, ttl: int,
+        retry_count: int = 5) -> int:
     """リースの無い in_progress / processing を回収する。回収した件数を返す。"""
     reclaimed = 0
     now = time.time()
@@ -387,9 +389,11 @@ def reclaim_stale(
                 started_at = 0
             if now - started_at <= inprogress_stale:
                 continue
-        mark_interrupted(
+        failed = mark_interrupted(
             client, key, consume_retry=True,
             reason="worker did not renew its lease (reclaimed)", ttl=ttl)
+        if int(client.hget(failed, "failed_count") or 0) >= retry_count:
+            push_events.add_for_job(client, "failed", failed)   # 自動の再試行は、もう無い
         reclaimed += 1
 
     return reclaimed

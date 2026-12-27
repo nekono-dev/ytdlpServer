@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 LAN = tuple(ipaddress.IPv4Network(n) for n in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8"))
-API_PATHS = "download|schedule|auth|jobs|settings"
+API_PATHS = "download|schedule|auth|jobs|settings|push"
 # 解析の完了を待つ API は数分かかることがある。その間も、画面の更新を受けられる数にする
 API_THREADS = 8
 HEADERS = {

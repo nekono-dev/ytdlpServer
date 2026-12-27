@@ -17,6 +17,7 @@ import file_names
 import intakes
 import job_status
 import probe
+import push
 import site_modules
 import site_settings
 import thumbnails
@@ -721,6 +722,28 @@ def get_thumbnail(name: str) -> Response:
     response.cache_control.public = False
     response.cache_control.private = True
     return response
+
+
+# ---- 通知 ----
+
+@app.route("/push/key", methods=["GET"])
+def get_push_key() -> tuple[dict, int]:
+    return jsonify({"key": push.encode(push.public_bytes(push.private_key()))}), 200
+
+
+@app.route("/push/subscriptions", methods=["POST", "DELETE"])
+def change_push_subscription() -> tuple[dict, int]:
+    if redis_client is None:
+        return jsonify({"message": "Redis not available."}), 500
+    form = request.get_json(silent=True)
+    try:
+        if request.method == "POST":
+            push.subscribe(redis_client, form)
+            return jsonify({"message": "Subscribed."}), 201
+        push.unsubscribe(redis_client, form.get("endpoint") if isinstance(form, dict) else None)
+    except push.SubscriptionError as e:
+        raise ParameterError(str(e)) from None
+    return jsonify({"message": "Removed."}), 200
 
 
 # ---- サイトの設定 (画面が読んで /download に入れる。直接の呼び出しには適用しない) ----

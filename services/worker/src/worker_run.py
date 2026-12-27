@@ -13,6 +13,7 @@ import redis
 import cookies
 import file_names
 import jobs
+import push_events
 import site_modules
 import ytdlp_process
 from download import (
@@ -39,8 +40,9 @@ def record_failure(
         key: str, auth_profile: str | None, output: str,
         url: str | None = None) -> str:
     """失敗を記録する。ログイン要求なら error_code を付け、cookie を失効扱いにする。"""
+    failed_count = 0
     try:
-        redis_client.hincrby(key, "failed_count", 1)
+        failed_count = redis_client.hincrby(key, "failed_count", 1)
     except Exception:
         print("ERROR: Failed to increment failed_count for", key)
 
@@ -55,7 +57,13 @@ def record_failure(
         if auth_profile:
             cookies.mark_expired(redis_client, auth_profile)
         print("WARNING: login required. profile:", auth_profile or "(none)")
-    return jobs.update_status(redis_client, key, "failed", extra, REDIS_TTL)
+    new_key = jobs.update_status(redis_client, key, "failed", extra, REDIS_TTL)
+    # 自動の再試行が残っている間は知らせない。ログイン要求は、ログインするまで再試行しないので知らせる
+    if extra["error_code"] == "login_required":
+        push_events.add_for_job(redis_client, "login", new_key)
+    elif failed_count >= RETRY_COUNT:
+        push_events.add_for_job(redis_client, "failed", new_key)
+    return new_key
 
 
 def _load_job_from_hash(key: str) -> dict[str, Any]:
@@ -218,9 +226,10 @@ def run_once(worker_id: str, stop_requested: threading.Event) -> int:
         print("INFO: Job interrupted by stop signal; will retry (no retry consumed)")
         return 0
     if status == "completed":
-        jobs.update_status(
+        done = jobs.update_status(
             redis_client, key, "completed",
             {"completed_at": str(time.time()), "output": output}, REDIS_TTL)
+        push_events.add_for_job(redis_client, "completed", done)
         print("INFO: Job completed; exiting")
         return 0
 

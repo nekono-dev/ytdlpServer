@@ -14,6 +14,9 @@
 | GET      | `/jobs`               | [状況の一覧](#状況の一覧)                                              |
 | DELETE   | `/jobs/<id>`          | 完了か失敗の[記録を消す](#記録を消す)                                  |
 | DELETE   | `/jobs?status=completed` | 完了の[記録をすべて消す](#記録を消す)                               |
+| GET      | `/push/key`           | [通知](#通知)の登録に使う公開鍵                                        |
+| POST     | `/push/subscriptions` | 端末を通知の宛先に登録する                                             |
+| DELETE   | `/push/subscriptions` | 端末の登録を消す                                                       |
 | GET      | `/auth/profiles`      | cookie を保存済みのプロファイルの一覧                                  |
 | GET      | `/settings`           | [サイトの設定](#サイトの設定)の一覧                                    |
 | PUT      | `/settings/default`   | 既定の設定を保存する                                                   |
@@ -146,6 +149,19 @@ curl -X DELETE "http://<IPアドレス>:5000/jobs?status=completed"
 - `<id>` は、状況の一覧の `id`。`/` などの記号を含むときは、URL 用に変換する（`/` は `%2F`）。
 - 自動の再試行を待っている失敗を消すと、再試行もされない。
 - 「すべて消す」は、一覧に出ない 100 件より古い完了も対象にする。
+
+## 通知
+
+ブラウザの通知 (Web Push) の宛先を登録すると、ダウンロードの完了と失敗が、動画ごとに 1 件届く。画面の切り替えが使う入口で、通常は直接呼ぶ必要はない。
+
+| 入口 | 本文 | 応答 |
+| --- | --- | --- |
+| `GET /push/key` | 無し | 200。`{"key": "<base64url>"}`。端末の登録に使う、送信元の公開鍵 |
+| `POST /push/subscriptions` | `{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}, "lang": "ja"}` | 201。同じ宛先なら上書きする。`lang` は `ja` か `en` |
+| `DELETE /push/subscriptions` | `{"endpoint": "..."}` | 200。登録が無くても 200 |
+
+- 宛先は、Apple・Google・Mozilla・Microsoft の通知の配信先の `https` だけを受け付ける。ほかは 400 で、そこへは何も送らない。
+- 認証が無いので、この API を使える人は誰でも端末を登録でき、題名を受け取れる。画面の状況の一覧を見られる範囲と同じ。
 
 ## サイトの設定
 

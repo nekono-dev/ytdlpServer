@@ -10,6 +10,7 @@ from waitress import serve
 
 import api_app
 import intakes
+import push
 import store
 
 if TYPE_CHECKING:
@@ -41,6 +42,7 @@ def main() -> None:
         print("WARNING: marked interrupted requests as failed:", interrupted)
     if client:
         threading.Thread(target=api_app.THUMBNAILS.prune_forever, args=(client,), daemon=True).start()
+        threading.Thread(target=push.send_forever, args=(client,), daemon=True).start()
     print("INFO: Start ytdlpServer port:", PORT)
     serve(api_app.app, host="0.0.0.0", port=PORT)
 

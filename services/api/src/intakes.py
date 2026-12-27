@@ -12,6 +12,8 @@ import time
 import uuid
 from typing import TYPE_CHECKING
 
+import push_events
+
 if TYPE_CHECKING:
     from redis import Redis
     from redis.client import Pipeline
@@ -80,6 +82,7 @@ def fail(client: Redis, intake_id: str, error: str,
         "login_profile": login_profile or "", "failed_at": str(time.time())})
     pipe.expire(key, TTL)
     pipe.execute()
+    push_events.add(client, "login" if error_code == "login_required" else "failed", "", client.hget(key, "url") or "")
 
 
 def failed_ids(client: Redis) -> list[str]:

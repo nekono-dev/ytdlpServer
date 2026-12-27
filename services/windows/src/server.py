@@ -58,6 +58,7 @@ class Server:
             import dispatch  # noqa: PLC0415
             import intakes  # noqa: PLC0415
             import login_app  # noqa: PLC0415
+            import push  # noqa: PLC0415
             import worker_run  # noqa: PLC0415
             import ytdlp_process  # noqa: PLC0415
             from session import SessionManager  # noqa: PLC0415
@@ -74,6 +75,7 @@ class Server:
             if interrupted := intakes.recover(self.client):
                 print("WARNING: marked interrupted requests as failed:", interrupted)
             self.thumbnails = api_app.THUMBNAILS
+            self.push = push
             self.dispatcher = dispatch.Dispatcher(dispatch.Config(), ThreadBackend(), self.client)
             self.app = gateway.create_app(
                 api_app.app, login_app.create_app(SessionManager(WindowsBrowser)), WEB_DIR, config.allowed_hosts)
@@ -95,6 +97,7 @@ class Server:
             raise RuntimeError(msg)
         self._jobs.start()
         threading.Thread(target=self.thumbnails.prune_forever, args=(self.client,), daemon=True).start()
+        threading.Thread(target=self.push.send_forever, args=(self.client,), name="push", daemon=True).start()
         print("INFO: started. port:", self.port)
 
     def _run_web(self) -> None:
