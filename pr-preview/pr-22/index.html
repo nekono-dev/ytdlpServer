@@ -4,25 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ytdlpServer</title>
-<meta name="description" content="手元PCで動作、プライベート空間で完結。">
+<meta name="description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
 <!-- 共有時のリンクカード。日英は同じURLのため、既定言語の日本語で置く。
      og:url / og:image / twitter:image は本番の絶対URLで書き、プレビューへの
      配置時に配置スクリプトが配置先のURLへ書き換える (docs/landing.md) -->
 <meta property="og:title" content="ytdlpServer">
-<meta property="og:description" content="手元PCで動作、プライベート空間で完結。動画もログイン情報も、自分のPCの中だけに。">
+<meta property="og:description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-22/">
 <meta property="og:image" content="https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-22/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="ytdlpServer 手元PCで動作、プライベート空間で完結。操作画面の写真付き">
+<meta property="og:image:alt" content="ytdlpServer スマホで見つけたお気に入り、ずっと自分のお手元に。操作画面の写真付き">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ytdlpServer">
-<meta name="twitter:description" content="手元PCで動作、プライベート空間で完結。動画もログイン情報も、自分のPCの中だけに。">
+<meta name="twitter:description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
 <meta name="twitter:image" content="https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-22/og.png">
-<meta name="twitter:image:alt" content="ytdlpServer 手元PCで動作、プライベート空間で完結。操作画面の写真付き">
+<meta name="twitter:image:alt" content="ytdlpServer スマホで見つけたお気に入り、ずっと自分のお手元に。操作画面の写真付き">
 <script>
 /* 選んだ言語を覚える。初めてのときはブラウザの言語に合わせる */
 (() => { let l; try { l = localStorage.getItem("lang"); } catch {}
@@ -59,6 +59,7 @@
   :root[lang=en] p,:root[lang=en] li,:root[lang=en] .dl-main{overflow-wrap:break-word}
   .go{text-align:center;text-wrap:balance}
   .lead{font-size:19px;margin-bottom:28px}
+  .lead .chunk{display:inline-block}
   .hero{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:36px 72px;align-items:center}
   .features{margin:0;padding:0;list-style:none}
   .features li{padding:12px 0;border-top:1px solid var(--line)}
@@ -159,8 +160,8 @@
   <section class="hero">
     <div>
       <h1>ytdlpServer</h1>
-      <p class="lead" lang="ja">手元PCで動作、プライベート空間で完結。</p>
-      <p class="lead" lang="en">Runs on your own PC, complete in your private space.</p>
+      <p class="lead" lang="ja"><span class="chunk">スマホで見つけた</span><span class="chunk">お気に入り、</span><span class="chunk">ずっと自分のお手元に</span></p>
+      <p class="lead" lang="en">Your favorites, found on your phone, kept close for good</p>
       <ul class="features" lang="ja">
         <li><b>送るだけで保存できる</b><span>アドレスを貼って送るだけ。あとはPCが引き受けます</span></li>
         <li><b>ログインが必要なサイトも</b><span>いつものアカウントで見られる動画も保存できます</span></li>
@@ -223,8 +224,8 @@
 
   <!-- 3. 仕組み -->
   <section>
-    <h2 lang="ja">動画もログイン情報も、自分のPCの中だけに</h2>
-    <h2 lang="en">Your videos and logins stay inside your own computer</h2>
+    <h2 lang="ja">保存先は、自分のPCだけ</h2>
+    <h2 lang="en">Saved only on your own computer</h2>
 
     <div class="diagram" aria-hidden="true">
       <div class="node">
@@ -249,7 +250,7 @@
     <ul class="points" lang="ja">
       <li>
         <b>外へ送る仕組みはありません</b>
-        <p>動画もログイン情報も、自分のPCの中だけにあります。外とやり取りするのは、動画サイトから受け取るときだけです。</p>
+        <p>動画は、自分のPCの中だけにあります。外とやり取りするのは、動画サイトから受け取るときだけです。</p>
       </li>
       <li>
         <b>ログインは自分のPCのブラウザで</b>
@@ -257,7 +258,7 @@
       </li>
       <li>
         <b>家の中で使う前提です</b>
-        <p>家の中のネットワークで使う前提です。外から使いたいときは、入口で使える人を制限する仕組み（Cloudflare Access）と組み合わせます。</p>
+        <p>家の中で使う前提です。外から使いたいときは、使える人を制限する仕組みと組み合わせます。</p>
       </li>
       <li>
         <b>取得の道具は自動で新しくなります</b>
@@ -267,7 +268,7 @@
     <ul class="points" lang="en">
       <li>
         <b>Nothing is sent out</b>
-        <p>Your videos and login information stay inside your own computer. The only outside contact is receiving the video from its site.</p>
+        <p>Your videos stay inside your own computer. The only outside contact is receiving the video from its site.</p>
       </li>
       <li>
         <b>Log in with your own browser</b>
@@ -275,7 +276,7 @@
       </li>
       <li>
         <b>Made for use at home</b>
-        <p>It is made for use on your home network. To use it from outside, combine it with a way to limit who can get in (Cloudflare Access).</p>
+        <p>It is made for use at home. To use it from outside, combine it with a way to limit who can use it.</p>
       </li>
       <li>
         <b>The fetching tool keeps itself new</b>
