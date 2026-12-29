@@ -3,8 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ytdlp Server</title>
-<meta name="description" content="スマートフォンから動画のアドレスを送ると、自分のPCが保存します">
+<title>ytdlpServer</title>
+<meta name="description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
+<!-- 共有時のリンクカード。日英は同じURLのため、既定言語の日本語で置く。
+     og:url / og:image / twitter:image は本番の絶対URLで書き、プレビューへの
+     配置時に配置スクリプトが配置先のURLへ書き換える (docs/landing.md) -->
+<meta property="og:title" content="ytdlpServer">
+<meta property="og:description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nekono-dev.github.io/ytdlpServer/">
+<meta property="og:image" content="https://nekono-dev.github.io/ytdlpServer/og.png?v=47a65257d048">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ytdlpServer スマホで見つけたお気に入り、ずっと自分の手元に。操作画面の写真付き">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ytdlpServer">
+<meta name="twitter:description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
+<meta name="twitter:image" content="https://nekono-dev.github.io/ytdlpServer/og.png?v=47a65257d048">
+<meta name="twitter:image:alt" content="ytdlpServer スマホで見つけたお気に入り、ずっと自分の手元に。操作画面の写真付き">
 <script>
 /* 選んだ言語を覚える。初めてのときはブラウザの言語に合わせる */
 (() => { let l; try { l = localStorage.getItem("lang"); } catch {}
@@ -17,10 +35,14 @@
     --soft:#20252d;--red:#b5443d;--link:#e58b83}}
   :root[data-theme=dark]{--bg:#14171c;--ink:#f1f4f8;--sub:#aab4c1;--line:#39414d;
     --soft:#20252d;--red:#b5443d;--link:#e58b83}
+  html{scroll-behavior:smooth}
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  section[id]{scroll-margin-top:24px}
+  section[id]:focus{outline:none}
   body{margin:0;background:var(--bg);color:var(--ink);
     font:16px/1.75 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
   [lang=ja]>body [lang=en],[lang=en]>body [lang=ja]{display:none}
-  header,section,footer{max-width:960px;margin:auto;padding-inline:24px}
+  header,section{max-width:960px;margin:auto;padding-inline:24px}
   header{display:flex;justify-content:flex-end;align-items:center;min-height:64px}
   header button{min-height:44px;padding:0 10px;border:0;background:none;
     color:var(--sub);font:inherit;font-size:14px;cursor:pointer}
@@ -37,6 +59,7 @@
   :root[lang=en] p,:root[lang=en] li,:root[lang=en] .dl-main{overflow-wrap:break-word}
   .go{text-align:center;text-wrap:balance}
   .lead{font-size:19px;margin-bottom:28px}
+  .lead .chunk{display:inline-block}
   .hero{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:36px 72px;align-items:center}
   .features{margin:0;padding:0;list-style:none}
   .features li{padding:12px 0;border-top:1px solid var(--line)}
@@ -105,16 +128,23 @@
   .dl-row a{color:var(--link);font-weight:700;text-decoration:none;min-height:44px;
     display:inline-flex;align-items:center}
   .dl-row .soon{color:var(--sub);font-weight:700}
-  footer{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:center;
-    padding-block:18px 30px;border-top:1px solid var(--line);font-size:14px;color:var(--sub)}
-  footer a{display:inline-flex;align-items:center;gap:8px;min-height:44px;
-    color:var(--ink);text-decoration:none}
+  /* リンクカード: 入手する節の下に置き、フッターの置き換えにする */
+  .link-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .link-card{display:flex;flex-direction:column;gap:8px;min-height:154px;padding:20px;
+    border:1.5px solid var(--line);border-radius:18px;color:var(--ink);
+    text-decoration:none;background:var(--bg)}
+  .link-card:hover{border-color:var(--link)}
+  .link-card .icon{color:var(--link)}
+  .link-card b{display:block;font-size:18px;line-height:1.4;margin-bottom:4px}
+  .link-card>span>span{display:block;color:var(--sub);font-size:14.5px;line-height:1.6}
+  .link-card em{margin-top:auto;color:var(--link);font-style:normal;font-weight:700;font-size:14px}
   @media(max-width:760px){
     .hero{grid-template-columns:minmax(0,1fr)}
     .shot{max-width:280px;margin:auto}
     .diagram{flex-direction:column}
     .arrow{flex-basis:40px;transform:rotate(90deg)}
     section{padding-block:42px}
+    .link-cards{grid-template-columns:1fr}
   }
 </style>
 </head>
@@ -129,9 +159,9 @@
 <!-- 1. できること -->
   <section class="hero">
     <div>
-      <h1>yt-dlp on your computer!</h1>
-      <p class="lead" lang="ja">スマートフォンから動画のアドレスを送ると、自分のPCが保存します。</p>
-      <p class="lead" lang="en">Send a video address from your phone, and your own computer saves it.</p>
+      <h1>ytdlpServer</h1>
+      <p class="lead" lang="ja"><span class="chunk">スマホで見つけた</span><span class="chunk">お気に入り、</span><span class="chunk">ずっと自分の手元に</span></p>
+      <p class="lead" lang="en">Your favorites, found on your phone, kept close for good</p>
       <ul class="features" lang="ja">
         <li><b>送るだけで保存できる</b><span>アドレスを貼って送るだけ。あとはPCが引き受けます</span></li>
         <li><b>ログインが必要なサイトも</b><span>いつものアカウントで見られる動画も保存できます</span></li>
@@ -194,8 +224,8 @@
 
   <!-- 3. 仕組み -->
   <section>
-    <h2 lang="ja">動画もログイン情報も、自分のPCの中だけに</h2>
-    <h2 lang="en">Your videos and logins stay inside your own computer</h2>
+    <h2 lang="ja">保存先は、自分のPCだけ</h2>
+    <h2 lang="en">Saved only on your own computer</h2>
 
     <div class="diagram" aria-hidden="true">
       <div class="node">
@@ -220,7 +250,7 @@
     <ul class="points" lang="ja">
       <li>
         <b>外へ送る仕組みはありません</b>
-        <p>動画もログイン情報も、自分のPCの中だけにあります。外とやり取りするのは、動画サイトから受け取るときだけです。</p>
+        <p>動画は、自分のPCの中だけにあります。外とやり取りするのは、動画サイトから受け取るときだけです。</p>
       </li>
       <li>
         <b>ログインは自分のPCのブラウザで</b>
@@ -228,7 +258,7 @@
       </li>
       <li>
         <b>家の中で使う前提です</b>
-        <p>家の中のネットワークで使う前提です。外から使いたいときは、入口で使える人を制限する仕組み（Cloudflare Access）と組み合わせます。</p>
+        <p>家の中で使う前提です。外から使いたいときは、使える人を制限する仕組みと組み合わせます。</p>
       </li>
       <li>
         <b>取得の道具は自動で新しくなります</b>
@@ -238,7 +268,7 @@
     <ul class="points" lang="en">
       <li>
         <b>Nothing is sent out</b>
-        <p>Your videos and login information stay inside your own computer. The only outside contact is receiving the video from its site.</p>
+        <p>Your videos stay inside your own computer. The only outside contact is receiving the video from its site.</p>
       </li>
       <li>
         <b>Log in with your own browser</b>
@@ -246,7 +276,7 @@
       </li>
       <li>
         <b>Made for use at home</b>
-        <p>It is made for use on your home network. To use it from outside, combine it with a way to limit who can get in (Cloudflare Access).</p>
+        <p>It is made for use at home. To use it from outside, combine it with a way to limit who can use it.</p>
       </li>
       <li>
         <b>The fetching tool keeps itself new</b>
@@ -256,7 +286,7 @@
   </section>
 
   <!-- 4. ダウンロード -->
-  <section id="download">
+  <section id="download" tabindex="-1">
     <h2 lang="ja">入手する</h2>
     <h2 lang="en">Get it</h2>
     <div class="dl-main" id="dl-main">
@@ -273,8 +303,6 @@
           <span lang="ja">Windows 10 以降の64ビット版。Releaseのアーカイブから</span>
           <span lang="en">64-bit Windows 10 or later, from the Release archive</span>
         </div>
-        <a href="https://github.com/nekono-dev/ytdlpServer/releases" lang="ja">Releaseを開く</a>
-        <a href="https://github.com/nekono-dev/ytdlpServer/releases" lang="en">Open Releases</a>
       </div>
       <div class="dl-row">
         <div>
@@ -297,13 +325,32 @@
     </div>
   </section>
 
-  </main>
-<footer>
-    <a href="https://github.com/nekono-dev/ytdlpServer">
-      <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-      GitHub
-    </a>
-  </footer>
+  <!-- リンクカード: フッターの置き換え -->
+  <section>
+    <div class="link-cards">
+      <a class="link-card" lang="ja" href="https://github.com/nekono-dev/ytdlpServer">
+        <span class="icon"><svg viewBox="0 0 16 16" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></span>
+        <span><b>GitHub</b><span>ソースコードと、問題の報告はこちら</span></span>
+        <em>開く →</em>
+      </a>
+      <a class="link-card" lang="en" href="https://github.com/nekono-dev/ytdlpServer">
+        <span class="icon"><svg viewBox="0 0 16 16" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></span>
+        <span><b>GitHub</b><span>Source code and issue reports</span></span>
+        <em>Open →</em>
+      </a>
+      <a class="link-card" lang="ja" href="https://github.com/nekono-dev/ytdlpServer/releases">
+        <span class="icon"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.3 9.3a1 1 0 0 0 1.4 0l8.6-8.6a1 1 0 0 0 0-1.4Z"/><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+        <span><b>Release</b><span>Windows版のアーカイブと変更履歴</span></span>
+        <em>開く →</em>
+      </a>
+      <a class="link-card" lang="en" href="https://github.com/nekono-dev/ytdlpServer/releases">
+        <span class="icon"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.3 9.3a1 1 0 0 0 1.4 0l8.6-8.6a1 1 0 0 0 0-1.4Z"/><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+        <span><b>Releases</b><span>Windows archives and change history</span></span>
+        <em>Open →</em>
+      </a>
+    </div>
+  </section>
+</main>
 <script>
 const root = document.documentElement, buttons = [...document.querySelectorAll("[data-l]")];
 const dlMain = document.getElementById("dl-main");
@@ -385,6 +432,25 @@ const show = (l) => { lang = l; root.lang = l;
 buttons.forEach((b) => b.onclick = () => { show(b.dataset.l);
   try { localStorage.setItem("lang", b.dataset.l); } catch {} });
 show(root.lang);
+
+/* ページ内の移動はスクロールの動きで見せ、着いたら移動先へフォーカスを移す。
+   動きを減らす設定では、モーションなしで移動する */
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+document.querySelectorAll('a[href^="#"]').forEach((a) => {
+  a.addEventListener("click", (e) => {
+    const target = document.getElementById(a.hash.slice(1));
+    if (!target) return;
+    e.preventDefault();
+    history.pushState(null, "", a.hash);
+    target.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth" });
+    const focus = () => target.focus({ preventScroll: true });
+    if (reducedMotion.matches) { focus(); return; }
+    let done = false;
+    const finish = () => { if (!done) { done = true; focus(); } };
+    addEventListener("scrollend", finish, { once: true });
+    setTimeout(finish, 1200);
+  });
+});
 </script>
 </body>
 </html>
