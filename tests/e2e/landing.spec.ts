@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test"
 
 for (const [locale, first, other, link] of [
-  ["ja-JP", "自宅で動画を簡単にダウンロード", "Download videos easily at home", "install.md"],
-  ["en-US", "Download videos easily at home", "自宅で動画を簡単にダウンロード", "install_en.md"],
+  ["ja-JP", "スマートフォンから動画のアドレスを送ると、自分のPCが保存します。", "Send a video address from your phone, and your own computer saves it.", "install.md"],
+  ["en-US", "Send a video address from your phone, and your own computer saves it.", "スマートフォンから動画のアドレスを送ると、自分のPCが保存します。", "install_en.md"],
 ] as const) {
   test.describe(locale, () => {
     test.use({ locale, viewport: { width: 360, height: 740 } })
@@ -12,7 +12,7 @@ for (const [locale, first, other, link] of [
       await expect(page.getByText(first)).toBeVisible()
       await expect(page.getByText(other)).toBeHidden()
       await expect(page.locator("img:visible")).toHaveAttribute("src", locale === "ja-JP" ? "send.png" : "send_en.png")
-      await expect(page.locator("a.go:visible")).toHaveAttribute("href", new RegExp(`/docs/manual/${link}$`))
+      await expect(page.locator(`a[href$="/docs/manual/${link}"]:visible`).first()).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 
       await page.getByRole("button", { name: locale === "ja-JP" ? "English" : "日本語" }).click()
