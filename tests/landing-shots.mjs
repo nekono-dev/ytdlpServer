@@ -74,12 +74,14 @@ try {
     .mark { width: 84px; height: 84px; border-radius: 24px; background: #b23a34;
       display: grid; place-items: center; margin-bottom: 36px; }
     h1 { font-size: 72px; line-height: 1.18; letter-spacing: -.02em; margin-bottom: 24px; }
-    p { font-size: 37px; line-height: 1.55; color: #565f6b; }
+    .lead { font-size: 42px; line-height: 1.45; color: #1a1e24; font-weight: 700; margin-bottom: 22px; }
+    .desc { font-size: 30px; line-height: 1.55; color: #565f6b; }
     img { width: 270px; height: 540px; border: 2px solid #d5dae1; border-radius: 48px; }
   </style></head><body>
     <div><div class="mark"><svg viewBox="0 0 24 24" width="48" height="48" fill="#fff"><polygon points="8,5 8,19 20,12"/></svg></div>
     <h1>ytdlpServer</h1>
-    <p>手元PCで動作、プライベート空間で完結。</p></div>
+    <p class="lead">スマホで見つけたお気に入り、<br>ずっと自分のお手元に</p>
+    <p class="desc">Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。</p></div>
     <img src="${shot}" alt="">
   </body></html>`)
   for (const name of ["inter", "noto-sans-jp"]) await card.addStyleTag({ url: `${URL_BASE}/fonts/${name}/index.css` })

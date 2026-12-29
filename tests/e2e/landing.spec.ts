@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test"
 
 for (const [locale, first, other, link] of [
-  ["ja-JP", "手元PCで動作、プライベート空間で完結。", "Runs on your own PC, complete in your private space.", "install.md"],
-  ["en-US", "Runs on your own PC, complete in your private space.", "手元PCで動作、プライベート空間で完結。", "install_en.md"],
+  ["ja-JP", "スマホで見つけたお気に入り、ずっと自分のお手元に", "Your favorites, found on your phone, kept close for good", "install.md"],
+  ["en-US", "Your favorites, found on your phone, kept close for good", "スマホで見つけたお気に入り、ずっと自分のお手元に", "install_en.md"],
 ] as const) {
   test.describe(locale, () => {
     test.use({ locale, viewport: { width: 360, height: 740 } })
@@ -77,7 +77,7 @@ test.describe("リンクカード", () => {
     await expect(page).toHaveTitle("ytdlpServer")
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("ytdlpServer")
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
-      "content", "手元PCで動作、プライベート空間で完結。動画もログイン情報も、自分のPCの中だけに。")
+      "content", "Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。")
     await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", "ytdlpServer")
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content", "https://nekono-dev.github.io/ytdlpServer/og.png")
