@@ -26,10 +26,14 @@ ytdlp Server を紹介する 1 ページ。`landing/` に置き、GitHub Pages �
 
 ## 公開する
 
-`v` で始まるタグを付けたときだけ、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が公開する。`main` に入っただけでは公開されない。
+GitHub Pages は `gh-pages` ブランチのルートを公開する。そのルートが本番で、`pr-preview/pr-<番号>/` の下がプルリクエストごとのプレビューになる。
+
+`v` で始まるタグを付けたときだけ、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が `landing/` を `gh-pages` のルートへ配置する。`main` に入っただけでは公開されない。ルートへ配置するのはこのジョブだけで、プレビューは残る。
 やり直すときは、GitHub の Actions の画面で、そのタグの実行の `pages` だけをやり直す。
+
+プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストの `landing/` を `pr-preview/pr-<番号>/` へ配置し、URL（`https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-<番号>/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。fork からのプルリクエストは、書き込み権限が無いため対象外。
 
 リポジトリの Settings で、次の 2 つを設定しておく必要がある（最初の 1 回だけ）。
 
-- Pages: 公開元（Source）を「GitHub Actions」にする。
-- Environments → `github-pages`: 公開を許すタグ（Deployment branches and tags）に `v*` を加える。無いと、`pages` が拒否されて失敗する。
+- Pages: 公開元（Source）を「ブランチ」にし、`gh-pages` のルート（`/`）を選ぶ。
+- Environments → `github-pages`: 公開を許すもの（Deployment branches and tags）に `v*` タグと `gh-pages` ブランチを加える。無いと、`pages` が拒否されて失敗する。
