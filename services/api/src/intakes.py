@@ -82,7 +82,11 @@ def fail(client: Redis, intake_id: str, error: str,
         "login_profile": login_profile or "", "failed_at": str(time.time())})
     pipe.expire(key, TTL)
     pipe.execute()
-    push_events.add(client, "login" if error_code == "login_required" else "failed", "", client.hget(key, "url") or "")
+    url = client.hget(key, "url") or ""
+    if error_code == "login_required":
+        push_events.add_login(client, "", url, login_profile)
+    else:
+        push_events.add(client, "failed", "", url)
 
 
 def failed_ids(client: Redis) -> list[str]:

@@ -115,6 +115,7 @@ const S = {
   loginAfterSave: false, running: false,
   redo: null,     // もう一度ダウンロードするかを確かめている、完了の記録 { id, title }
   history: null,  // 通知の履歴。読み込む前は null
+  relogin: null,  // サイトごとのセッション更新の通知設定。読み込む前は null
 };
 
 // ---- サイト ----
@@ -141,8 +142,9 @@ function summary(o) {
   const rest = [...QUICK.map(([, v]) => v), ...basics()].reduce((s, v) => (has(s, v) ? flip(s, v) : s), o.options).trim();
   return [...names, rest && t("追加のオプションあり"), o.savedir ? t("保存先 {0}", o.savedir) : t("保存先の直下")].filter(Boolean).join(SEP());
 }
-const loginText = (s) => s.login === "valid" ? `<span class="done">${t("ログイン済み")}</span>`
-  : s.login === "expired" ? `<span class="err">${t("ログイン切れ")}</span>` : t("ログインなし");
+const loginText = (s) => s.relogin_required ? `<span class="err">${t("再ログインが必要")}</span>`
+  : s.login === "valid" ? `<span class="done">${t("ログイン済み")}</span>`
+    : s.login === "expired" ? `<span class="err">${t("ログイン切れ")}</span>` : t("ログインなし");
 /** 欄に出すモジュール。1 つの処理を 1 行にまとめる。無ければ空。 */
 const showModule = (m) => (m ? `{\n  "version": ${m.version},\n  "steps": [${m.steps.map((s) => "\n    " + JSON.stringify(s)).join(",")}${m.steps.length ? "\n  " : ""}]\n}` : "");
 /** 欄のモジュールを、送る形(UTF-8 の JSON を base64 にしたもの)にする。空か標準のままなら空で、サーバは標準のものを使う。 */
@@ -224,19 +226,28 @@ function ago(at) {
   if (days === 0) return t("{0} 時間前", Math.floor(minutes / 60));
   return days === 1 ? t("昨日 {0}", `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`) : time(at);
 }
-const RESULTS = { completed: "ダウンロードが完了しました", failed: "ダウンロードに失敗しました", login: "ログインが必要です" };
+const RESULTS = { completed: "ダウンロードが完了しました", failed: "ダウンロードに失敗しました", login: "ログインが必要です", relogin: "セッションを更新してください" };
 function notifySwitches() {
   const row = (v, on, label, sub = "") => `<button class="row" role="switch" aria-checked="${on}" data-a="notify" data-v="${v}"><span>${t(label)}${sub && `<span class="sub">${t(sub)}</span>`}</span><span class="sw"></span></button>`;
-  const { on, completed, failed } = notify.state;
-  return `<div class="list">${row("on", on, "この端末に通知する", notify.denied() ? "端末の設定で、このアプリの通知を許可してください" : "ダウンロードの結果を知らせます")}${on ? row("completed", completed, "完了したとき") + row("failed", failed, "失敗したとき") : ""}</div>`;
+  const { on, completed, failed, relogin } = notify.state;
+  return `<div class="list">${row("on", on, "この端末に通知する", notify.denied() ? "端末の設定で、このアプリの通知を許可してください" : "ダウンロードの結果を知らせます")}${on ? row("completed", completed, "完了したとき") + row("failed", failed, "失敗したとき") + row("relogin", relogin, "セッション更新の時期") : ""}</div>`;
 }
 function historyList() {
   const items = S.history;
   const body = !items ? `<p class="sub">${t("読み込んでいます…")}</p>`
     : !items.length ? `<p class="sub">${t("お知らせはまだありません。")}</p>`
-      : `<div class="list">${items.map((h) => `<button class="row" data-a="tab" data-v="jobs"><span><b class="${h.kind === "completed" ? "" : "err"}">${t(RESULTS[h.kind] ?? h.kind)}</b><span class="sub">${esc(h.title)}</span><span class="sub">${esc(ago(h.at))}</span></span></button>`).join("")}</div>
+      : `<div class="list">${items.map((h) => `<button class="row" data-a="${h.profile ? "edit" : "tab"}" data-v="${esc(h.profile || "jobs")}"><span><b class="${h.kind === "completed" ? "" : "err"}">${t(RESULTS[h.kind] ?? h.kind)}</b><span class="sub">${esc(h.title)}</span><span class="sub">${esc(ago(h.at))}</span></span></button>`).join("")}</div>
 <p class="sub history-end">${t("履歴は {0} 日で消えます。", 30)}</p>`;
   return `<p class="sub history-head">${t("お知らせの履歴")}</p>${body}`;
+
+/** サイトごとのセッション更新の通知設定。何日前と時刻は、変えたらすぐに保存する。 */
+function reloginList() {
+  const items = S.relogin;
+  if (!items) return "";
+  const days = (v) => [1, 2, 3, 4, 5, 6, 7].map((d) => `<option value="${d}" ${v === d ? "selected" : ""}>${t("{0} 日前", d)}</option>`).join("");
+  const row = (s) => `<div class="row"><span><b>${esc(t(s.label))}</b><span class="sub">${t("セッション更新の通知")}</span></span><button class="swbtn" role="switch" aria-checked="${s.enabled}" aria-label="${esc(t("{0} のセッション更新の通知", t(s.label)))}" data-a="reloginOn" data-v="${esc(s.name)}"><span class="sw"></span></button></div>
+${s.enabled ? `<div class="row relogin-when"><label>${t("知らせる時期")}<select data-r="days_before" data-v="${esc(s.name)}" aria-label="${esc(t("{0} を何日前に知らせるか", t(s.label)))}">${days(s.days_before)}</select></label><label>${t("時刻")}<input type="time" data-r="time" data-v="${esc(s.name)}" value="${esc(s.time)}" aria-label="${esc(t("{0} を知らせる時刻", t(s.label)))}"></label></div>` : ""}`;
+  return `<p class="sub history-head">${t("サイトごとのセッション更新の通知")}</p><div class="list">${items.map(row).join("")}</div>`;
 }
 
 // 3 秒ごとに変わる部分。ここだけを差し替え、入力中の欄とスクロールの位置を保つ
@@ -251,6 +262,7 @@ ${notify.supported ? "" : `<div class="list guide"><a class="row" href="setup.ht
 <p class="sub">${t("記録は {0} 日で消えます。保存した動画は消えません。", Math.max(1, Math.round(S.ttl / 86400)))}</p>`,
   waiting: () => S.later.length ? `<button class="row card" data-a="sheet" data-v="later"><span><b>${t("後で実行 {0} 件", S.later.length)}</b><span class="sub">${t("まとめてダウンロードします")}</span></span>${icon("next", 20)}</button>` : "",
   switches: notifySwitches,
+  relogin: reloginList,
   history: historyList,
 };
 const live = (k) => `<div data-live="${k}">${LIVE[k]()}</div>`;
@@ -285,12 +297,12 @@ ${live("recent")}`,
   jobs: () => `<h1>${t("状況")}</h1>${live("waiting")}${live("status")}`,
   sites: () => `<h1>${t("サイト")}</h1><div class="list">${S.sites.map((s) => `<button class="row" data-a="edit" data-v="${esc(s.name)}"><span><b>${esc(labelOf(s))}</b><span class="sub one">${esc(summary(s))}</span>${s.name === DEFAULT ? "" : `<span class="sub">${loginText(s)}</span>`}</span>${icon("next", 20)}</button>`).join("")}</div>
 <button class="full" data-a="edit" data-v="">${t("＋ サイトを追加")}</button>`,
-  notify: () => `<h1>${t("通知")}</h1>${live("switches")}${live("history")}`,
+  notify: () => `<h1>${t("通知")}</h1>${live("switches")}${live("relogin")}${live("history")}`,
   edit: () => {
     const e = S.edit, isDefault = e.name === DEFAULT;
     const top = isDefault ? `<p class="sub">${t("どのサイトにも合わない URL で使います。")}</p>`
       : e.isNew ? `${cap("name", "名前（英数字・-・_）")}<input id="f-name" data-k="name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example")}" value="${esc(e.name)}">`
-        : `<div class="list"><div class="row"><div><b>${t("ログイン")}</b><span class="sub">${loginText(e)}</span></div><button class="act ${e.login === "expired" ? "go" : ""}" data-a="login" data-v="${esc(e.name)}">${t(e.login === "missing" ? "ログインする" : "ログインし直す")}</button></div></div>`;
+        : `<div class="list"><div class="row"><div><b>${t("ログイン")}</b><span class="sub">${loginText(e)}</span></div><button class="act ${e.login === "expired" || e.relogin_required ? "go" : ""}" data-a="login" data-v="${esc(e.name)}">${t(e.login === "missing" ? "ログインする" : "ログインし直す")}</button></div></div>`;
     return `<div class="head"><button data-a="back" aria-label="${t("サイトの一覧へ戻る")}">${icon("back")}</button><h1>${e.isNew ? t("サイトを追加") : esc(labelOf(e))}</h1></div>
 ${top}${isDefault ? "" : `${cap("domains", "対象のドメイン（複数なら「,」で区切る）")}<input id="f-domains" data-k="domains" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t("例: example.com")}" value="${esc(e.domains)}">`}
 ${fields(e)}${isDefault || e.isNew || e.preset ? "" : `<button class="full err" data-a="sheet" data-v="del">${t("このサイトを削除")}</button>`}`;
@@ -423,6 +435,7 @@ async function loadJobs() {
 }
 const loadLater = async () => { S.later = await api("GET", "/schedule"); };
 const loadHistory = async () => { S.history = (await api("GET", "/push/history")).items; };
+const loadRelogin = async () => { S.relogin = (await api("GET", "/push/relogin-settings")).sites; };
 let polling = false;
 async function poll() {
   if (polling || document.hidden || S.running || !S.sites) return;
@@ -430,7 +443,7 @@ async function poll() {
   try {
     await loadJobs();
     if (S.tab === "jobs" && !S.sheet) await loadLater();
-    if (S.tab === "notify") await loadHistory();
+    if (S.tab === "notify") await Promise.all([loadHistory(), loadRelogin()]);
     drawLive();
   }
   catch (e) { if (e.expired && $("notice").hidden) tell(e); /* ほかは、次の回で取り直す */ }
@@ -715,6 +728,13 @@ const ACTIONS = {
     }
   // 信頼されていない証明書の SSL などでは、登録そのものができない
   }, (e) => (e.expired || e.status ? tell(e) : notice(t("通知を有効にできませんでした。SSL の証明書が信頼されていないと使えません。"), undefined, 8))),
+  reloginOn: (v) => run(async () => {
+    const s = S.relogin.find((x) => x.name === v);
+    if (!s) return;
+    Object.assign(s, await api("PUT", "/push/relogin-settings/" + encodeURIComponent(v),
+      { enabled: !s.enabled, days_before: s.days_before, time: s.time }));
+    drawLive();
+  }),
   retry: (v) => retry(v ? [v] : retryable().map((j) => j.id)),
   redo: askRedo,
   redoNow: () => {
@@ -757,6 +777,14 @@ $("app").addEventListener("click", (e) => {
 });
 // 行を押しても、入力中の欄からカーソルとキーボードを奪わない
 $("help").addEventListener("mousedown", (e) => { if (e.target.closest(".pick")) e.preventDefault(); });
+$("app").addEventListener("change", (e) => {
+  const input = e.target, k = input.dataset.r;
+  if (!k) return;
+  const s = S.relogin?.find((x) => x.name === input.dataset.v);
+  if (!s) return;
+  const next = { enabled: s.enabled, days_before: s.days_before, time: s.time, [k]: k === "days_before" ? Number(input.value) : input.value };
+  run(async () => { Object.assign(s, await api("PUT", "/push/relogin-settings/" + encodeURIComponent(s.name), next)); drawLive(); });
+});
 $("app").addEventListener("input", (e) => {
   const input = e.target, k = input.dataset.k;
   if (input.id === "url") {
@@ -822,8 +850,11 @@ async function begin() {
   draw();
   notify.sync().then(drawLive, () => {});
   navigator.serviceWorker?.addEventListener("message", (e) => {
-    if (e.data?.open !== "jobs" || S.running || S.sheet || S.redo || S.tab === "edit") return;
-    ACTIONS.tab("jobs");
+    if (!e.data?.open || S.running || S.sheet || S.redo) return;
+    const q = new URLSearchParams(String(e.data.open).split("?")[1] || "");
+    const name = q.get("profile") || "";
+    if (name && siteOf(name)) { if (S.tab === "edit") cancel(); openEdit(draftOf(siteOf(name))); }
+    else if (S.tab !== "edit") ACTIONS.tab("jobs");
   });
   navigator.serviceWorker?.startMessages();
   // api の login_url から開いた場合: 該当するサイトを開くだけで、押すまでブラウザは開かない
@@ -842,7 +873,7 @@ async function begin() {
       notice(t("ログインを保存しました（cookie {0} 件）。", r.saved));
       try {
         await Promise.all([loadSettings(), loadJobs()]);
-        if (S.edit && S.edit.name === r.profile) Object.assign(S.edit, { login: siteOf(r.profile).login, start_url: siteOf(r.profile).start_url });
+        if (S.edit && S.edit.name === r.profile) Object.assign(S.edit, { login: siteOf(r.profile).login, relogin_required: siteOf(r.profile).relogin_required, start_url: siteOf(r.profile).start_url });
         // このログインを待っていたものを、もう一度実行する
         const ids = S.jobs.filter((j) => j.status === "failed" && j.error_code === "login_required"
           && (j.auth_profile || match(j.url)?.name) === r.profile).map((j) => j.id);

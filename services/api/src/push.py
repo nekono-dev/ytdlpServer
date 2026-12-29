@@ -27,6 +27,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import files
 import push_events
+import relogin
 
 if TYPE_CHECKING:
     from redis import Redis
@@ -45,10 +46,10 @@ MAX_TEXT = 200
 TIMEOUT = 10
 INTERVAL = 2
 MAX_DELAY = 3600
-CHOICES = ("completed", "failed")   # 端末ごとに選べる通知の種類。login は failed に含める
+CHOICES = ("completed", "failed", "relogin")   # 端末ごとに選べる通知の種類。login は failed に含める
 MESSAGES = {
-    "ja": {"completed": "ダウンロードが完了しました", "failed": "ダウンロードに失敗しました", "login": "ログインが必要です"},
-    "en": {"completed": "Download complete", "failed": "Download failed", "login": "Login required"},
+    "ja": {"completed": "ダウンロードが完了しました", "failed": "ダウンロードに失敗しました", "login": "ログインが必要です", "relogin": "セッションを更新してください"},
+    "en": {"completed": "Download complete", "failed": "Download failed", "login": "Login required", "relogin": "Please refresh the session"},
 }
 
 _key_lock = threading.Lock()
@@ -189,9 +190,14 @@ def post(endpoint: str, body: bytes, headers: dict[str, str]) -> int:
         return e.code
 
 
-def send(subscription: dict[str, str], kind: str, text: str, key: ec.EllipticCurvePrivateKey) -> int:
-    messages = MESSAGES.get(subscription.get("lang"), MESSAGES["en"])
-    payload = json.dumps({"title": messages[kind], "body": text[:MAX_TEXT]}, ensure_ascii=False).encode()
+def send(subscription: dict[str, str], event: dict, key: ec.EllipticCurvePrivateKey) -> int:
+    lang = subscription.get("lang") if subscription.get("lang") in MESSAGES else "en"
+    messages = MESSAGES[lang]
+    text = (event.get("texts") or {}).get(lang) or event["text"]
+    # ログインの通知は、そのサイトの設定を開く。ほかは状況を開く
+    url = f"/?profile={event['profile']}" if event.get("profile") else "/?tab=jobs"
+    payload = json.dumps({"title": messages[event["kind"]], "body": text[:MAX_TEXT], "url": url},
+                         ensure_ascii=False).encode()
     body = encrypt(payload, decode(subscription["p256dh"]), decode(subscription["auth"]))
     return post(subscription["endpoint"], body, {
         "Authorization": authorization(subscription["endpoint"], key),
@@ -212,7 +218,7 @@ def _deliver(client: Redis, event: dict) -> None:
     again = []
     for name, subscription in subscriptions:
         try:
-            status = send(subscription, event["kind"], event["text"], vapid)
+            status = send(subscription, event, vapid)
         except OSError as e:
             print("WARNING: cannot reach the push service:", e)
             again.append(name)
@@ -255,6 +261,7 @@ def deliver_pending(client: Redis) -> None:
 def send_forever(client: Redis) -> None:
     while True:
         try:
+            relogin.check_periodically(client)
             deliver_pending(client)
         except Exception as e:  # noqa: BLE001 (保存先が戻ったら続ける)
             print("WARNING: notification sender:", e)

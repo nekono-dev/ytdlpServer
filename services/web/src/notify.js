@@ -10,7 +10,7 @@ const installed = () => navigator.standalone === true || matchMedia("(display-mo
 export const supported = isSecureContext && "serviceWorker" in navigator && "PushManager" in window
   && "Notification" in window && (!ios || installed());
 
-export const state = { on: false, completed: true, failed: true };
+export const state = { on: false, completed: true, failed: true, relogin: true };
 export const denied = () => supported && Notification.permission === "denied";
 
 let key = null;  // サーバの公開鍵。押してから取りに行くと、許可の確認を出せない端末があるため、先に読む
@@ -19,7 +19,7 @@ const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/
 const current = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
 const sameKey = (sub) => new Uint8Array(sub.options.applicationServerKey ?? []).join() === key.join();
 const register = (sub) => api("POST", "/push/subscriptions",
-  { ...sub.toJSON(), lang, completed: state.completed, failed: state.failed });
+  { ...sub.toJSON(), lang, completed: state.completed, failed: state.failed, relogin: state.relogin });
 async function subscribe() {
   await navigator.serviceWorker.register("sw.js");
   const { pushManager } = await navigator.serviceWorker.ready;
@@ -51,12 +51,12 @@ export async function disable() {
   }
   state.on = false;
 }
-/** 受け取る種類を切り替える。kind は completed か failed。 */
+/** 受け取る種類を切り替える。kind は completed・failed・relogin。 */
 export async function choose(kind) {
   state[kind] = !state[kind];
   try {
     const sub = await current();
     if (sub) await register(sub);
   } catch (e) { state[kind] = !state[kind]; throw e; }
-  try { localStorage.setItem(CHOICES, JSON.stringify({ completed: state.completed, failed: state.failed })); } catch { /* この画面を開いている間だけ効く */ }
+  try { localStorage.setItem(CHOICES, JSON.stringify({ completed: state.completed, failed: state.failed, relogin: state.relogin })); } catch { /* この画面を開いている間だけ効く */ }
 }

@@ -86,6 +86,8 @@ def list_all(client: Redis | None) -> dict:
             "standard_module": site_modules.STANDARD.get(name),
             "preset": entry.get("preset", False),
             "login": cookies.profile_state(client, name),
+            "login_at": cookies.login_record(name).get("login_at") if updated_at else None,
+            "relogin_required": bool(updated_at) and cookies.relogin_required(name),
             "updated_at": updated_at,
             "start_url": entry.get("start_url"),
         })

@@ -39,7 +39,7 @@ def reset() -> None:
         sites={p["name"]: {"name": p["name"], "label": p["label"], "domains": p["domains"], "preset": True,
                            "start_url": p["start_url"], "login": "missing", "updated_at": None, **setting()}
                for p in common},
-        jobs=[], schedule=[], requests=[], history=[], push=[], setup={"platform": "docker"}, login_required=False, slow=False, ttl=30 * 86400)
+        jobs=[], schedule=[], requests=[], history=[], push=[], relogin={}, setup={"platform": "docker"}, login_required=False, slow=False, ttl=30 * 86400)
     STATE["sites"]["youtube"].update(setting("-f bv*+ba/best --merge-output-format mp4", "youtube"))
     STATE["sites"]["niconico"].update(login="expired", savedir="niconico")
 
@@ -122,6 +122,19 @@ async def push_key(_: web.Request) -> web.Response:
 
 async def push_history(_: web.Request) -> web.Response:
     return web.json_response({"items": STATE["history"]})
+
+
+async def relogin_settings(_: web.Request) -> web.Response:
+    return web.json_response({"sites": [
+        {"name": s["name"], "label": s["label"],
+         **STATE["relogin"].get(s["name"], {"enabled": True, "days_before": 3, "time": "09:00"})}
+        for s in STATE["sites"].values()]})
+
+
+async def put_relogin_setting(request: web.Request) -> web.Response:
+    body = await request.json()
+    STATE["relogin"][request.match_info["name"]] = body
+    return web.json_response(body)
 
 
 async def push_subscription(request: web.Request) -> web.Response:
@@ -233,6 +246,8 @@ def main() -> None:
         web.post("/download", download), web.post("/download/retry", retry),
         web.post("/download/scheduled", scheduled), web.get("/schedule", schedule), web.post("/schedule", schedule),
         web.get("/setup/info", setup_info), web.get("/push/key", push_key), web.get("/push/history", push_history),
+        web.get("/push/relogin-settings", relogin_settings),
+        web.put("/push/relogin-settings/{name}", put_relogin_setting),
         web.post("/push/subscriptions", push_subscription), web.delete("/push/subscriptions", push_subscription),
         web.get("/test/state", test_state), web.post("/test/state", test_state),
         web.static("/", ROOT / "services/web/src")])

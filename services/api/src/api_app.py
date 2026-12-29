@@ -19,6 +19,7 @@ import job_status
 import probe
 import push
 import push_events
+import relogin
 import site_modules
 import site_settings
 import thumbnails
@@ -737,6 +738,22 @@ def get_push_history() -> tuple[dict, int]:
     if redis_client is None:
         return jsonify({"message": "Redis not available."}), 500
     return jsonify({"items": push_events.history(redis_client)}), 200
+
+
+@app.route("/push/relogin-settings", methods=["GET"])
+def get_relogin_settings() -> tuple[dict, int]:
+    """サイトごとのセッション更新の通知設定。追加したサイトも含む。"""
+    sites = [s for s in site_settings.list_all(redis_client)["sites"] if s["name"] != "*"]
+    return jsonify({"sites": relogin.list_settings(sites)}), 200
+
+
+@app.route("/push/relogin-settings/<name>", methods=["PUT"])
+def put_relogin_setting(name: str) -> tuple[dict, int]:
+    try:
+        setting = relogin.save_setting(name, request.get_json(silent=True))
+    except ValueError as e:
+        raise ParameterError(str(e)) from None
+    return jsonify(setting), 200
 
 
 @app.route("/push/subscriptions", methods=["POST", "DELETE"])

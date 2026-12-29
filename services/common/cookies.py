@@ -32,6 +32,10 @@ PROFILE_KEY_PREFIX = "ytdlp:auth:profile"
 # プロファイルの定義: プリセット(リポジトリ同梱、このファイルと同じ場所)と、履歴(cookie ストア内)
 PRESETS_FILE = Path(__file__).with_name("presets.json")
 HISTORY_FILE_NAME = "profiles.json"
+# ログインの記録 (ログイン日時、前回もった日数、通知済みの印)。cookie の中身は含めない。
+# ログインを保存する browser は保存先へ接続していないため、cookie の隣に置く
+META_FILE_NAME = "login-meta.json"
+DEFAULT_LIFESPAN = 30 * 24 * 60 * 60   # 実績も期限も無い初回に、セッションの期限とみなす長さ
 PROFILE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 MISSING_PREFIX = "login required: cookie profile not found"
@@ -128,6 +132,133 @@ def cookie_file(profile: str | None) -> Iterator[str | None]:
             Path(tmp).unlink(missing_ok=True)
 
 
+# ---- ログインの記録 ------------------------------------------------------
+
+def _load_meta() -> dict:
+    try:
+        data = json.loads((COOKIE_DIR / META_FILE_NAME).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        print("WARNING: failed to read login records:", e)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_meta(data: dict) -> None:
+    files.write_private(COOKIE_DIR / META_FILE_NAME,
+                        json.dumps(data, ensure_ascii=False, indent=2).encode())
+
+
+def _update_meta(profile: str, **fields: object) -> dict:
+    """記録 1 件を更新して返す。書けなければ、更新した内容だけを返す (通知を止めない)。"""
+    validate_profile(profile)
+    data = _load_meta()
+    entry = {**(data.get(profile) if isinstance(data.get(profile), dict) else {}), **fields}
+    data[profile] = entry
+    try:
+        _save_meta(data)
+    except OSError as e:
+        print("WARNING: Failed to record login state:", e)
+    return entry
+
+
+def login_record(profile: str) -> dict:
+    """ログインの記録。記録が無ければ、cookie ファイルの更新時刻を前回ログイン日時として残す。
+
+    yt-dlp の書き戻しでファイルの更新時刻は新しくなるため、初めて観測した時刻を
+    固定し、以後は動かさない。cookie が無ければ空。
+    """
+    validate_profile(profile)
+    entry = _load_meta().get(profile)
+    entry = entry if isinstance(entry, dict) else {}
+    if not entry.get("login_at"):
+        try:
+            mtime = cookie_path(profile).stat().st_mtime
+        except OSError:
+            return entry
+        entry = _update_meta(profile, login_at=mtime)
+    return entry
+
+
+def record_login(profile: str, at: float | None = None) -> dict:
+    """ログインを保存したことを記録する。通知済みの印は消え、次回分が数え直される。
+
+    前回もった日数 (lifespan) は適応型の推定に使うため残す。
+    """
+    entry = login_record(profile) if at is None else {}
+    return _update_meta(profile, login_at=at or time.time(),
+                        notified_login_at=0, failure_notified_login_at=0,
+                        **({"lifespan": entry["lifespan"]} if entry.get("lifespan") else {}))
+
+
+def cookie_expires_at(profile: str) -> float | None:
+    """期限が最も遅い cookie の期限 (epoch 秒)。セッション cookie (期限 0) は除く。
+
+    cookie の期限はセッションの期限とみなす。読めなければ None。
+    """
+    try:
+        lines = cookie_path(profile).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    latest = 0.0
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) < 7:
+            continue
+        try:
+            expires = float(fields[4])
+        except ValueError:
+            continue
+        latest = max(latest, expires)
+    return latest or None
+
+
+def session_expires_at(profile: str) -> float | None:
+    """セッションの期限の推定。
+
+    期限が最も遅い cookie の期限と、前回もった日数からの推定 (適応型) の両方を見て、
+    早いほうを使う。どちらも無い初回は、ログインから 30 日を期限とみなす。
+    ログインの記録が無ければ None。
+    """
+    entry = login_record(profile)
+    login_at = float(entry.get("login_at") or 0)
+    if not login_at:
+        return None
+    candidates = []
+    if (expires := cookie_expires_at(profile)) is not None:
+        candidates.append(expires)
+    if entry.get("lifespan"):
+        candidates.append(login_at + float(entry["lifespan"]))
+    return min(candidates) if candidates else login_at + DEFAULT_LIFESPAN
+
+
+def relogin_required(profile: str) -> bool:
+    """事前通知を送った後、まだログインし直していないか。"""
+    entry = login_record(profile)
+    return bool(entry.get("login_at")) and entry.get("notified_login_at") == entry.get("login_at")
+
+
+def mark_notified(profile: str) -> None:
+    """事前通知を送ったことを記録する。同じログインでは繰り返さない。"""
+    entry = login_record(profile)
+    if entry.get("login_at"):
+        _update_meta(profile, notified_login_at=entry["login_at"])
+
+
+def claim_failure_notice(profile: str) -> bool:
+    """ログイン失敗の通知を送ってよいか。同じログインでは 1 度だけ True。"""
+    entry = login_record(profile)
+    if not entry.get("login_at"):
+        return True
+    if entry.get("failure_notified_login_at") == entry["login_at"]:
+        return False
+    _update_meta(profile, failure_notified_login_at=entry["login_at"])
+    return True
+
+
 def _profile_key(profile: str) -> str:
     return f"{PROFILE_KEY_PREFIX}:{profile}"
 
@@ -154,6 +285,13 @@ def profile_state(client: Redis | None, profile: str) -> str:
 
 
 def mark_expired(client: Redis | None, profile: str) -> None:
+    # 適応型の推定のため、そのログインが何日もったかを記録する (同じログインで 2 度は記録しない)
+    entry = login_record(profile)
+    if entry.get("login_at") and entry.get("expired_login_at") != entry["login_at"]:
+        lifespan = time.time() - float(entry["login_at"])
+        # ログイン直後の失敗 (設定の誤りなど) で、前回もった日数を上書きしない
+        if lifespan >= 24 * 60 * 60:
+            _update_meta(profile, lifespan=lifespan, expired_login_at=entry["login_at"])
     if client is None:
         return
     now = time.time()
@@ -183,6 +321,9 @@ def list_profiles(client: Redis | None) -> list[dict]:
             "domains": entry["domains"] if entry else [],
             "status": profile_state(client, name),
             "updated_at": path.stat().st_mtime,
+            "login_at": login_record(name).get("login_at"),
+            "session_expires_at": session_expires_at(name),
+            "relogin_required": relogin_required(name),
             "login_url": login_url(name),
         })
     return results
@@ -307,3 +448,7 @@ def remove_history(name: str) -> None:
         raise KeyError(name)
     _write_history([e for e in history if e["name"] != name])
     cookie_path(name).unlink(missing_ok=True)
+    data = _load_meta()
+    if data.pop(name, None) is not None:
+        with contextlib.suppress(OSError):
+            _save_meta(data)
