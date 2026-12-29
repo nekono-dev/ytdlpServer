@@ -119,15 +119,18 @@
   .dl-main code{font-family:ui-monospace,Menlo,monospace;font-size:13px;
     background:var(--soft);padding:2px 7px;border-radius:6px;overflow-wrap:anywhere}
   .dl-others{margin-top:34px}
-  .dl-others h3{margin:0 0 6px;font-size:16px}
-  .dl-row{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;
-    padding:14px 0;border-top:1px solid var(--line)}
-  .dl-row:last-child{border-bottom:1px solid var(--line)}
-  .dl-row b{display:block}
-  .dl-row span{font-size:14px;color:var(--sub)}
-  .dl-row a{color:var(--link);font-weight:700;text-decoration:none;min-height:44px;
-    display:inline-flex;align-items:center}
-  .dl-row .soon{color:var(--sub);font-weight:700}
+  .dl-others h3{margin:0 0 14px;font-size:16px}
+  /* その他の入手方法も、リンクカードと同じ作りのカードで並べる */
+  .dl-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .dl-row{display:flex;flex-direction:column;gap:8px;padding:20px;
+    border:1.5px solid var(--line);border-radius:18px;background:var(--bg)}
+  .dl-row b{display:block;font-size:18px;line-height:1.4;margin-bottom:4px}
+  .dl-row span{font-size:14.5px;color:var(--sub);line-height:1.6}
+  .dl-row span a{color:var(--link);font-weight:700}
+  .dl-row>a{color:var(--link);font-weight:700;text-decoration:none;min-height:44px;
+    display:inline-flex;align-items:center;margin-top:auto}
+  .dl-row .soon{color:var(--sub);font-weight:700;min-height:44px;
+    display:inline-flex;align-items:center;margin-top:auto}
   /* リンクカード: 入手する節の下に置き、フッターの置き換えにする */
   .link-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
   .link-card{display:flex;flex-direction:column;gap:8px;min-height:154px;padding:20px;
@@ -144,6 +147,7 @@
     .diagram{flex-direction:column}
     .arrow{flex-basis:40px;transform:rotate(90deg)}
     section{padding-block:42px}
+    .dl-cards{grid-template-columns:1fr}
     .link-cards{grid-template-columns:1fr}
   }
 </style>
@@ -297,11 +301,12 @@
     <div class="dl-others">
       <h3 lang="ja">その他の入手方法</h3>
       <h3 lang="en">Other ways to get it</h3>
+      <div class="dl-cards">
       <div class="dl-row">
         <div>
           <b>Windows</b>
-          <span lang="ja">Windows 10 以降の64ビット版。Releaseのアーカイブから</span>
-          <span lang="en">64-bit Windows 10 or later, from the Release archive</span>
+          <span lang="ja">Windows 10 以降の64ビット版。<a href="https://github.com/nekono-dev/ytdlpServer/releases">Release</a>のアーカイブから</span>
+          <span lang="en">64-bit Windows 10 or later, from the <a href="https://github.com/nekono-dev/ytdlpServer/releases">Release</a> archive</span>
         </div>
       </div>
       <div class="dl-row">
@@ -321,6 +326,7 @@
         </div>
         <span class="soon" lang="ja">近日対応</span>
         <span class="soon" lang="en">Coming soon</span>
+      </div>
       </div>
     </div>
   </section>
