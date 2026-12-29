@@ -62,8 +62,9 @@ try {
     await page.close()
     console.log(`landing/${shot.file}`)
   }
-  // 共有時のリンクカード (1200×630): 左に見出し、右に操作画面の写真
+  // 共有時のリンクカード (1200×630): 左にアプリのアイコンと見出し、右に操作画面の写真
   const shot = `data:image/png;base64,${(await readFile(`${ROOT}landing/send.png`)).toString("base64")}`
+  const icon = `data:image/svg+xml;base64,${(await readFile(`${ROOT}services/web/src/icons/icon.svg`)).toString("base64")}`
   const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, colorScheme: "light" })
   await card.route("**/fonts/**", (r) => r.fulfill({ path: FONTS + new URL(r.request().url()).pathname.slice("/fonts/".length) }))
   await card.setContent(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>
@@ -71,21 +72,20 @@ try {
     body { width: 1200px; height: 630px; padding: 45px 84px; background: #fff; color: #1a1e24;
       font-family: "Inter Variable", "Noto Sans JP Variable", sans-serif;
       display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 60px; align-items: center; }
-    .mark { width: 84px; height: 84px; border-radius: 24px; background: #b23a34;
-      display: grid; place-items: center; margin-bottom: 36px; }
+    .mark { width: 84px; height: 84px; border-radius: 24px; display: block; margin-bottom: 36px; }
     h1 { font-size: 72px; line-height: 1.18; letter-spacing: -.02em; margin-bottom: 24px; }
     .lead { font-size: 42px; line-height: 1.45; color: #1a1e24; font-weight: 700; margin-bottom: 22px; }
     .desc { font-size: 30px; line-height: 1.55; color: #565f6b; }
-    img { width: 270px; height: 540px; border: 2px solid #d5dae1; border-radius: 48px; }
+    img.shot { width: 270px; height: 540px; border: 2px solid #d5dae1; border-radius: 48px; }
   </style></head><body>
-    <div><div class="mark"><svg viewBox="0 0 24 24" width="48" height="48" fill="#fff"><polygon points="8,5 8,19 20,12"/></svg></div>
+    <div><img class="mark" src="${icon}" alt="">
     <h1>ytdlpServer</h1>
     <p class="lead">スマホで見つけたお気に入り、<br>ずっと自分の手元に</p>
     <p class="desc">Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。</p></div>
-    <img src="${shot}" alt="">
+    <img class="shot" src="${shot}" alt="">
   </body></html>`)
   for (const name of ["inter", "noto-sans-jp"]) await card.addStyleTag({ url: `${URL_BASE}/fonts/${name}/index.css` })
-  await card.evaluate(() => document.fonts.ready)
+  await card.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode())]))
   const loaded = await card.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replaceAll('"', "")))
   for (const f of ["Inter Variable", "Noto Sans JP Variable"]) if (!loaded.includes(f)) throw new Error(`フォントを読み込めません: ${f}`)
   await card.screenshot({ path: `${ROOT}landing/og.png` })
