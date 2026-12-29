@@ -78,8 +78,8 @@ try {
     img { width: 270px; height: 540px; border: 2px solid #d5dae1; border-radius: 48px; }
   </style></head><body>
     <div><div class="mark"><svg viewBox="0 0 24 24" width="48" height="48" fill="#fff"><polygon points="8,5 8,19 20,12"/></svg></div>
-    <h1>yt-dlp on your computer!</h1>
-    <p>スマートフォンから動画のアドレスを送ると、自分のPCが保存します。</p></div>
+    <h1>ytdlpServer</h1>
+    <p>手元PCで動作、プライベート空間で完結。</p></div>
     <img src="${shot}" alt="">
   </body></html>`)
   for (const name of ["inter", "noto-sans-jp"]) await card.addStyleTag({ url: `${URL_BASE}/fonts/${name}/index.css` })

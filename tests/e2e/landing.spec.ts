@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test"
 
 for (const [locale, first, other, link] of [
-  ["ja-JP", "スマートフォンから動画のアドレスを送ると、自分のPCが保存します。", "Send a video address from your phone, and your own computer saves it.", "install.md"],
-  ["en-US", "Send a video address from your phone, and your own computer saves it.", "スマートフォンから動画のアドレスを送ると、自分のPCが保存します。", "install_en.md"],
+  ["ja-JP", "手元PCで動作、プライベート空間で完結。", "Runs on your own PC, complete in your private space.", "install.md"],
+  ["en-US", "Runs on your own PC, complete in your private space.", "手元PCで動作、プライベート空間で完結。", "install_en.md"],
 ] as const) {
   test.describe(locale, () => {
     test.use({ locale, viewport: { width: 360, height: 740 } })
@@ -73,7 +73,12 @@ test.describe("リンクカード", () => {
     await page.goto("/")
     // 共有時のリンクカード (OGP / Twitter)。日英は同じURLのため日本語で置く
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
-      "content", "ytdlp Server — 消えてしまう前に、手元へ")
+      "content", "ytdlpServer")
+    await expect(page).toHaveTitle("ytdlpServer")
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("ytdlpServer")
+    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+      "content", "手元PCで動作、プライベート空間で完結。動画もログイン情報も、自分のPCの中だけに。")
+    await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", "ytdlpServer")
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content", "https://nekono-dev.github.io/ytdlpServer/og.png")
     await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200")
