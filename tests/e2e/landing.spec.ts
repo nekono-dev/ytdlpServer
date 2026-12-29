@@ -13,6 +13,10 @@ for (const [locale, first, other, link] of [
       await expect(page.getByText(other)).toBeHidden()
       await expect(page.locator("img:visible")).toHaveAttribute("src", locale === "ja-JP" ? "send.png" : "send_en.png")
       await expect(page.locator(`a[href$="/docs/manual/${link}"]:visible`).first()).toBeVisible()
+      // その他の入手方法はカード3枚で、Windowsの説明文のReleaseがリンクになっている
+      await expect(page.locator(".dl-cards .dl-row")).toHaveCount(3)
+      await expect(page.locator(".dl-row").first().locator('a[href="https://github.com/nekono-dev/ytdlpServer/releases"]:visible'))
+        .toHaveText("Release")
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 
       await page.getByRole("button", { name: locale === "ja-JP" ? "English" : "日本語" }).click()
