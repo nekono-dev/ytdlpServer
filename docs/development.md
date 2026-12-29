@@ -161,7 +161,9 @@ docker stop redis-test
 | `windows-unit` | Windows での単体テスト。`yt-dlp.exe` の起動と停止も確かめる |
 | `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。アプリは、実行の画面の Artifacts に `ytdlp-server-<実行の番号>` の名前で 14 日残る（タグのときは Release に付くので残さない） |
 | `release` | `v` で始まるタグを付けたときだけ動く。下の「Release」を参照 |
-| `pages` | `release` が成功した後に動く。[ランディングページ](landing.md#公開する)を公開する |
+| `pages` | `release` が成功した後に動く。[ランディングページ](landing.md#公開する)を `gh-pages` のルートへ配置する |
+
+プルリクエストでは、`.github/workflows/landing-preview.yml` も動く。ランディングページのプレビューを `gh-pages` の `pr-preview/pr-<番号>/` へ配置して URL をコメントに書き、閉じたら消す。fork からのプルリクエストは対象外。
 
 ## Windows 用の exe
 

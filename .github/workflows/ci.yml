@@ -4,7 +4,9 @@
 #   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
 #   - windows-unit: Windows での単体テスト。yt-dlp の起動と停止は、偽の yt-dlp.exe で確かめる
 #   - release: v* のタグで、windows が作った zip を付けた Release を公開する
-#   - pages:   v* のタグで、Release を公開した後に、ランディングページ（landing/）を GitHub Pages へ公開する
+#   - pages:   v* のタグで、Release を公開した後に、ランディングページ（landing/）を
+#              gh-pages ブランチのルートへ配置する（GitHub Pages はそのブランチを公開する。
+#              プルリクエストのプレビューは landing-preview.yml が pr-preview/ の下に置く）
 #   - windows: Windows 用の exe を作り、ライセンス文がそろっていることと、本物のブラウザで動くことの確認
 name: ci
 
@@ -198,28 +200,26 @@ jobs:
           gh release upload "$TAG" "$zip" --clobber
           gh release edit "$TAG" --draft=false
 
-  # v* のタグだけで動く。release が成功してから公開するので、main の本線に無いタグの内容は公開しない
+  # v* のタグだけで動く。release が成功してから公開するので、main の本線に無いタグの内容は公開しない。
+  # 配置先は gh-pages ブランチのルート。pr-preview/ の下にあるプレビューは残す。
+  # ルートへ配置するのはこのジョブだけ（landing-preview.yml は pr-preview/ の外に触れない）
   pages:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: read
-      pages: write
-      id-token: write
-    # 公開の途中では止めず、終わってから新しい方を公開する
+      contents: write
+    # gh-pages への push は、プレビューと重ならないよう順番に行う
     concurrency:
-      group: pages
+      group: gh-pages
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://nekono-dev.github.io/ytdlpServer/
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: landing
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: ランディングページを gh-pages のルートへ配置する
+        run: .github/scripts/publish-landing.sh production landing

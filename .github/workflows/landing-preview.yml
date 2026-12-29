@@ -1,0 +1,83 @@
+# 責務: プルリクエストのランディングページ（landing/）を、公開前に見られるようにする。
+# gh-pages ブランチの pr-preview/pr-<番号>/ へ配置し、URL をプルリクエストのコメントに書く。
+# GitHub Pages がそのブランチのルートを公開しているので、URL は本番の下に付く。
+# プルリクエストを閉じたら、配置したものを消す。
+# fork からのプルリクエストは書き込み権限が無いため対象外（検査そのものは ci.yml が行う）。
+name: landing-preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# gh-pages への push は、プレビュー同士と本番公開（ci.yml の pages）で重ならないよう順番に行う
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: プレビューを配置する
+        run: .github/scripts/publish-landing.sh preview "$PR" landing
+      - name: プレビューの URL をコメントに書く
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/pr-preview/pr-${PR}/"
+          cat > "$RUNNER_TEMP/comment.md" <<EOF
+          <!-- landing-preview -->
+          ランディングページのプレビュー: $url
+
+          コミット ${HEAD_SHA:0:7} の \`landing/\` を配置しています。プルリクエストを閉じると消えます。
+          EOF
+          .github/scripts/upsert-pr-comment.sh "$PR" landing-preview "$RUNNER_TEMP/comment.md"
+
+  cleanup:
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: プレビューを消す
+        run: .github/scripts/publish-landing.sh cleanup "$PR"
+      - name: コメントを消えた旨に書き換える
+        run: |
+          cat > "$RUNNER_TEMP/comment.md" <<'EOF'
+          <!-- landing-preview -->
+          ランディングページのプレビューは、プルリクエストを閉じたため消しました。
+          EOF
+          .github/scripts/upsert-pr-comment.sh "$PR" landing-preview "$RUNNER_TEMP/comment.md"
+
+  preview-fork:
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: fork からのプルリクエストは対象外
+        run: |
+          echo "fork からのプルリクエストは、書き込み権限が無いためプレビューを配置しません。" >> "$GITHUB_STEP_SUMMARY"

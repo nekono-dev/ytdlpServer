@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# 責務: ランディングページを gh-pages ブランチへ配置する。GitHub Pages はこのブランチの
+# ルートを公開する。ルートが本番、pr-preview/pr-<番号>/ がプルリクエストごとのプレビュー。
+#
+# 使い方:
+#   publish-landing.sh production <配置元のフォルダ>
+#   publish-landing.sh preview <プルリクエストの番号> <配置元のフォルダ>
+#   publish-landing.sh cleanup <プルリクエストの番号>
+#
+# production は v* タグのときだけ CI から呼ぶ。preview と cleanup は
+# pr-preview/pr-<番号>/ の外に触れないので、本番のルートを書き換えられない。
+set -euo pipefail
+
+mode="${1:-}"
+case "$mode" in
+  production)
+    source_dir="${2:?配置元のフォルダが要ります}"
+    dest="."
+    message="ランディングページを公開する"
+    ;;
+  preview|cleanup)
+    pr="${2:?プルリクエストの番号が要ります}"
+    case "$pr" in
+      *[!0-9]*|"") echo "ERROR: プルリクエストの番号が不正です: $pr" >&2; exit 1 ;;
+    esac
+    dest="pr-preview/pr-$pr"
+    if [ "$mode" = preview ]; then
+      source_dir="${3:?配置元のフォルダが要ります}"
+      message="PR #$pr のランディングページのプレビューを配置する"
+    else
+      message="PR #$pr のランディングページのプレビューを消す"
+    fi
+    ;;
+  *)
+    echo "ERROR: 使い方は production / preview / cleanup のいずれかです" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$mode" != cleanup ]; then
+  source_dir="$(cd "$source_dir" && pwd)"
+  if [ ! -f "$source_dir/index.html" ]; then
+    echo "ERROR: $source_dir に index.html がありません" >&2
+    exit 1
+  fi
+fi
+
+: "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY が要ります}"
+: "${GH_TOKEN:?GH_TOKEN が要ります}"
+remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+pages="$work/gh-pages"
+
+if git ls-remote --exit-code --heads "$remote" gh-pages >/dev/null 2>&1; then
+  git clone --quiet --branch gh-pages --single-branch --depth 1 "$remote" "$pages"
+else
+  # 最初の 1 回だけ、履歴の無い gh-pages を作る
+  git init --quiet "$pages"
+  git -C "$pages" checkout --quiet --orphan gh-pages
+  git -C "$pages" remote add origin "$remote"
+fi
+
+cd "$pages"
+git config user.name "github-actions[bot]"
+git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+case "$mode" in
+  production)
+    # ルートだけを入れ替える。pr-preview/ は残す
+    find . -mindepth 1 -maxdepth 1 ! -name .git ! -name pr-preview -exec rm -rf {} +
+    cp -a "$source_dir/." .
+    ;;
+  preview)
+    rm -rf "$dest"
+    mkdir -p "$dest"
+    cp -a "$source_dir/." "$dest/"
+    ;;
+  cleanup)
+    rm -rf "$dest"
+    ;;
+esac
+# Jekyll の処理を通さず、そのまま公開する
+touch .nojekyll
+
+git add -A
+if git diff --cached --quiet; then
+  echo "変更が無いため、配置しません"
+  exit 0
+fi
+git commit --quiet -m "$message"
+
+# ほかの実行が先に gh-pages へ push していたら、その上に載せ直してやり直す
+for attempt in 1 2 3 4 5; do
+  if git push --quiet origin gh-pages; then
+    echo "gh-pages へ配置しました: $message"
+    exit 0
+  fi
+  echo "push できませんでした。最新の gh-pages の上に載せ直します ($attempt/5)"
+  git fetch --quiet origin gh-pages
+  git rebase --quiet origin/gh-pages
+done
+echo "ERROR: gh-pages へ push できませんでした" >&2
+exit 1
