@@ -1,10 +1,11 @@
 // ランディングページに載せる、操作画面の写真 (landing/send.png・send_en.png) と、
 // 共有時のリンクカードの絵 (landing/og.png、1200×630) を作る: npm run landing:shots
 // カードの絵は日本語の写真から作る。写真を撮り直したら、カードも一緒に作り直される。
+// 見出しの横とfaviconのアイコン (landing/icon.svg) も、元の絵から複写して揃える。
 // 画面は端末のフォントで表示するため、そのまま撮ると、撮る環境のフォントになる。
 // iPhone に近い見た目にするため、英数字を Inter、日本語を Noto Sans JP に差し替えて撮る。
 import { spawn } from "node:child_process"
-import { readFile } from "node:fs/promises"
+import { copyFile, readFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { chromium } from "@playwright/test"
 import { pythonCommand } from "./python-command.mjs"
@@ -65,6 +66,8 @@ try {
   // 共有時のリンクカード (1200×630): 左にアプリのアイコンと見出し、右に操作画面の写真
   const shot = `data:image/png;base64,${(await readFile(`${ROOT}landing/send.png`)).toString("base64")}`
   const icon = `data:image/svg+xml;base64,${(await readFile(`${ROOT}services/web/src/icons/icon.svg`)).toString("base64")}`
+  await copyFile(`${ROOT}services/web/src/icons/icon.svg`, `${ROOT}landing/icon.svg`)
+  console.log("landing/icon.svg")
   const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, colorScheme: "light" })
   await card.route("**/fonts/**", (r) => r.fulfill({ path: FONTS + new URL(r.request().url()).pathname.slice("/fonts/".length) }))
   await card.setContent(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>

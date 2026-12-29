@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ytdlpServer</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
 <!-- 共有時のリンクカード。日英は同じURLのため、既定言語の日本語で置く。
      og:url / og:image / twitter:image は本番の絶対URLで書き、プレビューへの
@@ -52,7 +53,9 @@
   section{padding-block:56px}
   section+section{border-top:1px solid var(--line)}
   h1{margin:0 0 16px;font-size:clamp(32px,4.6vw,44px);line-height:1.3;
-    text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+    text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;
+    display:flex;align-items:center;gap:14px}
+  h1 .app-icon{width:1.15em;height:1.15em;border-radius:.32em;flex:none}
   h2{margin:0 0 20px;font-size:clamp(24px,3.2vw,30px);line-height:1.4;text-wrap:balance}
   p{margin:0 0 14px;max-width:42em;text-wrap:pretty}
   :root[lang=en] h1,:root[lang=en] h2,:root[lang=en] h3{word-break:normal;overflow-wrap:normal;hyphens:none}
@@ -163,7 +166,7 @@
 <!-- 1. できること -->
   <section class="hero">
     <div>
-      <h1>ytdlpServer</h1>
+      <h1><img class="app-icon" src="icon.svg" alt="">ytdlpServer</h1>
       <p class="lead" lang="ja"><span class="chunk">スマホで見つけた</span><span class="chunk">お気に入り、</span><span class="chunk">ずっと自分の手元に</span></p>
       <p class="lead" lang="en">Your favorites, found on your phone, kept close for good</p>
       <ul class="features" lang="ja">
@@ -217,10 +220,10 @@
       <p>Keep the works you care about on your own computer or storage. Even if they disappear from where they were, you can still watch them at home. Saved videos are ordinary video files, playable without any special tools.</p>
     </div>
     <div class="rights" lang="ja">
-      <p>ダウンロードは自己責任で行なってください。本ソフトウェアは0BSDライセンスで提供され、ダウンロードした動画に対して一切の責任を持ちません。</p>
+      <p>ダウンロードは自己責任で行なってください。本ソフトウェアはダウンロード行為およびダウンロードした動画に対し一切の責任を持ちません。</p>
     </div>
     <div class="rights" lang="en">
-      <p>Please download at your own risk. This software is provided under the 0BSD license, and no responsibility is accepted for any downloaded videos.</p>
+      <p>Please download at your own risk. This software accepts no responsibility for any downloading or for any downloaded videos.</p>
     </div>
     </div>
     </div>

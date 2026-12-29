@@ -11,7 +11,7 @@ for (const [locale, first, other, link] of [
       await page.goto("/")
       await expect(page.getByText(first)).toBeVisible()
       await expect(page.getByText(other)).toBeHidden()
-      await expect(page.locator("img:visible")).toHaveAttribute("src", locale === "ja-JP" ? "send.png" : "send_en.png")
+      await expect(page.locator("img.shot:visible")).toHaveAttribute("src", locale === "ja-JP" ? "send.png" : "send_en.png")
       await expect(page.locator(`a[href$="/docs/manual/${link}"]:visible`).first()).toBeVisible()
       // その他の入手方法はカード3枚で、Windowsの説明文のReleaseがリンクになっている
       await expect(page.locator(".dl-cards .dl-row")).toHaveCount(3)
@@ -88,6 +88,12 @@ test.describe("リンクカード", () => {
     await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200")
     await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute("content", "630")
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image")
+    // 見出しの横とfaviconは、アプリと同じアイコン
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "icon.svg")
+    await expect(page.locator("h1 img.app-icon")).toHaveAttribute("src", "icon.svg")
+    const icon = await request.get("/icon.svg")
+    expect(icon.ok()).toBe(true)
+    expect(icon.headers()["content-type"]).toContain("image/svg+xml")
     // カードの絵そのものは、このページと同じ場所から取得できる
     const image = await request.get("/og.png")
     expect(image.ok()).toBe(true)
