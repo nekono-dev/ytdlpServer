@@ -434,7 +434,7 @@ test.describe("通知のタブ", () => {
     await expect(page.locator("#main h1")).toHaveText("状況")
   })
 
-  test("サイトごとにセッション更新の通知を設定でき、履歴からサイトの設定を開く", async ({ page, request }) => {
+  test("サイトごとにセッション更新の通知を設定でき、履歴から開く", async ({ page, request }) => {
     await fakePush(page)
     await page.goto("/")
     await tab(page, "notify")
@@ -452,7 +452,7 @@ test.describe("通知のタブ", () => {
     const row = page.locator("#main [data-live=history] .row").first()
     await expect(row).toContainText("セッションを更新してください")
     await row.click()
-    await expect(page.locator("#main h1")).toHaveText("YouTube の設定")
+    await expect(page.locator("#main h1")).toHaveText("YouTube")
   })
 
   test("通知を押して開いた場合は、一覧の画面から始まる", async ({ page }) => {

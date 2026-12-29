@@ -239,6 +239,7 @@ function historyList() {
       : `<div class="list">${items.map((h) => `<button class="row" data-a="${h.profile ? "edit" : "tab"}" data-v="${esc(h.profile || "jobs")}"><span><b class="${h.kind === "completed" ? "" : "err"}">${t(RESULTS[h.kind] ?? h.kind)}</b><span class="sub">${esc(h.title)}</span><span class="sub">${esc(ago(h.at))}</span></span></button>`).join("")}</div>
 <p class="sub history-end">${t("履歴は {0} 日で消えます。", 30)}</p>`;
   return `<p class="sub history-head">${t("お知らせの履歴")}</p>${body}`;
+}
 
 /** サイトごとのセッション更新の通知設定。何日前と時刻は、変えたらすぐに保存する。 */
 function reloginList() {
@@ -728,13 +729,13 @@ const ACTIONS = {
     }
   // 信頼されていない証明書の SSL などでは、登録そのものができない
   }, (e) => (e.expired || e.status ? tell(e) : notice(t("通知を有効にできませんでした。SSL の証明書が信頼されていないと使えません。"), undefined, 8))),
-  reloginOn: (v) => run(async () => {
+  reloginOn: (v) => {
     const s = S.relogin.find((x) => x.name === v);
     if (!s) return;
-    Object.assign(s, await api("PUT", "/push/relogin-settings/" + encodeURIComponent(v),
-      { enabled: !s.enabled, days_before: s.days_before, time: s.time }));
-    drawLive();
-  }),
+    api("PUT", "/push/relogin-settings/" + encodeURIComponent(v),
+      { enabled: !s.enabled, days_before: s.days_before, time: s.time })
+      .then((saved) => { Object.assign(s, saved); drawLive(); }).catch(tell);
+  },
   retry: (v) => retry(v ? [v] : retryable().map((j) => j.id)),
   redo: askRedo,
   redoNow: () => {
@@ -783,7 +784,8 @@ $("app").addEventListener("change", (e) => {
   const s = S.relogin?.find((x) => x.name === input.dataset.v);
   if (!s) return;
   const next = { enabled: s.enabled, days_before: s.days_before, time: s.time, [k]: k === "days_before" ? Number(input.value) : input.value };
-  run(async () => { Object.assign(s, await api("PUT", "/push/relogin-settings/" + encodeURIComponent(s.name), next)); drawLive(); });
+  api("PUT", "/push/relogin-settings/" + encodeURIComponent(s.name), next)
+    .then((saved) => { Object.assign(s, saved); drawLive(); }).catch(tell);
 });
 $("app").addEventListener("input", (e) => {
   const input = e.target, k = input.dataset.k;
