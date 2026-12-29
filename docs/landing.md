@@ -34,7 +34,7 @@ GitHub Pages は `gh-pages` ブランチのルートを公開する。そのル�
 
 プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストの `landing/` を `pr-preview/pr-<番号>/` へ配置し、URL（`https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-<番号>/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。fork からのプルリクエストは、書き込み権限が無いため対象外。
 
-共有時のリンクカード（`og:url`・`og:image`・`twitter:image`）は、`landing/index.html` には本番の絶対URLで書いてある。共有先のクローラは相対URLを解決しないことがあるためである。プレビューへ配置するときは、配置スクリプト（`.github/scripts/publish-landing.sh`）がこの3つをプレビューのURLへ書き換える。そのまま置くと `og:image` が本番にまだ無い絵を指し、カードの絵が出ない。本番への配置では書き換えは働かず、メタタグの欠落や書き間違いがあると配置が失敗する。
+共有時のリンクカード（`og:url`・`og:image`・`twitter:image`）は、`landing/index.html` には本番の絶対URLで書いてある。共有先のクローラは相対URLを解決しないことがあるためである。プレビューへ配置するときは、配置スクリプト（`.github/scripts/publish-landing.sh`）がこの3つをプレビューのURLへ書き換える。そのまま置くと `og:image` が本番にまだ無い絵を指し、カードの絵が出ない。あわせて、絵のURLには内容ハッシュを版として付ける（`og.png?v=<ハッシュ>`）。共有先は同じURLのカードをキャッシュするため、絵を直しても旧いカードが出続けることがあるためである。メタタグの欠落や書き間違いがあると配置が失敗する。
 
 リポジトリの Settings で、次の 2 つを設定しておく必要がある（最初の 1 回だけ）。
 

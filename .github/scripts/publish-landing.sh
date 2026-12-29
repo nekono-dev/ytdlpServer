@@ -89,8 +89,8 @@ case "$mode" in
 esac
 
 if [ "$mode" != cleanup ]; then
-  # リンクカードのURLを配置先に合わせる。本番では同じURL同士になるため
-  # 内容は変わらず、メタタグの欠落や書き間違いの検査だけが働く
+  # リンクカードのURLを配置先に合わせ、絵のURLに内容ハッシュの版を付ける。
+  # メタタグの欠落や書き間違いがあると失敗して止まる
   owner="${GITHUB_REPOSITORY%%/*}"
   repo="${GITHUB_REPOSITORY##*/}"
   production_base="https://${owner}.github.io/${repo}/"

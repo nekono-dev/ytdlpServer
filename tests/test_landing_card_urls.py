@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,7 @@ class LandingCardUrlsTest(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         page = Path(tmp) / "index.html"
+        shutil.copy(ROOT / "landing/og.png", Path(tmp) / "og.png")
         if html is None:
             shutil.copy(ROOT / "landing/index.html", page)
         else:
@@ -33,20 +35,28 @@ class LandingCardUrlsTest(unittest.TestCase):
         result.page = page.read_text(encoding="utf-8")  # type: ignore[attr-defined]
         return result
 
+    def image_version(self) -> str:
+        return hashlib.sha256((ROOT / "landing/og.png").read_bytes()).hexdigest()[:12]
+
     def test_preview_points_at_preview_image(self) -> None:
         result = self.rewrite(PREVIEW)
         self.assertEqual(result.returncode, 0, result.stderr)
+        version = self.image_version()
         self.assertIn(f'<meta property="og:url" content="{PREVIEW}">', result.page)
-        self.assertIn(f'<meta property="og:image" content="{PREVIEW}og.png">', result.page)
-        self.assertIn(f'<meta name="twitter:image" content="{PREVIEW}og.png">', result.page)
+        self.assertIn(
+            f'<meta property="og:image" content="{PREVIEW}og.png?v={version}">', result.page)
+        self.assertIn(
+            f'<meta name="twitter:image" content="{PREVIEW}og.png?v={version}">', result.page)
         # 本番のURLそのものが残っていないこと
         self.assertNotIn(f'content="{PRODUCTION}"', result.page)
         self.assertNotIn(f'content="{PRODUCTION}og.png"', result.page)
 
-    def test_production_is_unchanged(self) -> None:
+    def test_production_only_adds_image_version(self) -> None:
         result = self.rewrite(PRODUCTION)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.page, (ROOT / "landing/index.html").read_text(encoding="utf-8"))
+        expected = (ROOT / "landing/index.html").read_text(encoding="utf-8").replace(
+            PRODUCTION + "og.png", PRODUCTION + f"og.png?v={self.image_version()}")
+        self.assertEqual(result.page, expected)
 
     def test_missing_meta_fails(self) -> None:
         result = self.rewrite(PREVIEW, "<html><head></head></html>")

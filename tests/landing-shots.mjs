@@ -80,7 +80,7 @@ try {
   </style></head><body>
     <div><div class="mark"><svg viewBox="0 0 24 24" width="48" height="48" fill="#fff"><polygon points="8,5 8,19 20,12"/></svg></div>
     <h1>ytdlpServer</h1>
-    <p class="lead">スマホで見つけたお気に入り、<br>ずっと自分のお手元に</p>
+    <p class="lead">スマホで見つけたお気に入り、<br>ずっと自分の手元に</p>
     <p class="desc">Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。</p></div>
     <img src="${shot}" alt="">
   </body></html>`)

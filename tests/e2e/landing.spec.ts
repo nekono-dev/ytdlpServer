@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test"
 
 for (const [locale, first, other, link] of [
-  ["ja-JP", "スマホで見つけたお気に入り、ずっと自分のお手元に", "Your favorites, found on your phone, kept close for good", "install.md"],
-  ["en-US", "Your favorites, found on your phone, kept close for good", "スマホで見つけたお気に入り、ずっと自分のお手元に", "install_en.md"],
+  ["ja-JP", "スマホで見つけたお気に入り、ずっと自分の手元に", "Your favorites, found on your phone, kept close for good", "install.md"],
+  ["en-US", "Your favorites, found on your phone, kept close for good", "スマホで見つけたお気に入り、ずっと自分の手元に", "install_en.md"],
 ] as const) {
   test.describe(locale, () => {
     test.use({ locale, viewport: { width: 360, height: 740 } })
