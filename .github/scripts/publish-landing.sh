@@ -9,7 +9,13 @@
 #
 # production は v* タグのときだけ CI から呼ぶ。preview と cleanup は
 # pr-preview/pr-<番号>/ の外に触れないので、本番のルートを書き換えられない。
+#
+# リンクカード (og:url / og:image / twitter:image) の絶対URLは、配置先に
+# 合わせて書き換える。index.html には本番のURLが書いてあるため、そのまま
+# プレビューへ置くと og:image が本番にまだ無い絵を指してカードの絵が出ない。
 set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 mode="${1:-}"
 case "$mode" in
@@ -81,6 +87,23 @@ case "$mode" in
     rm -rf "$dest"
     ;;
 esac
+
+if [ "$mode" != cleanup ]; then
+  # リンクカードのURLを配置先に合わせ、絵のURLに内容ハッシュの版を付ける。
+  # メタタグの欠落や書き間違いがあると失敗して止まる
+  owner="${GITHUB_REPOSITORY%%/*}"
+  repo="${GITHUB_REPOSITORY##*/}"
+  production_base="https://${owner}.github.io/${repo}/"
+  if [ "$mode" = production ]; then
+    destination_base="$production_base"
+    placed_index="index.html"
+  else
+    destination_base="${production_base}${dest}/"
+    placed_index="$dest/index.html"
+  fi
+  python3 "$script_dir/rewrite-landing-card-urls.py" \
+    "$placed_index" "$production_base" "$destination_base"
+fi
 # Jekyll の処理を通さず、そのまま公開する
 touch .nojekyll
 
