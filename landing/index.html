@@ -17,6 +17,10 @@
     --soft:#20252d;--red:#b5443d;--link:#e58b83}}
   :root[data-theme=dark]{--bg:#14171c;--ink:#f1f4f8;--sub:#aab4c1;--line:#39414d;
     --soft:#20252d;--red:#b5443d;--link:#e58b83}
+  html{scroll-behavior:smooth}
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  section[id]{scroll-margin-top:24px}
+  section[id]:focus{outline:none}
   body{margin:0;background:var(--bg);color:var(--ink);
     font:16px/1.75 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
   [lang=ja]>body [lang=en],[lang=en]>body [lang=ja]{display:none}
@@ -256,7 +260,7 @@
   </section>
 
   <!-- 4. ダウンロード -->
-  <section id="download">
+  <section id="download" tabindex="-1">
     <h2 lang="ja">入手する</h2>
     <h2 lang="en">Get it</h2>
     <div class="dl-main" id="dl-main">
@@ -385,6 +389,25 @@ const show = (l) => { lang = l; root.lang = l;
 buttons.forEach((b) => b.onclick = () => { show(b.dataset.l);
   try { localStorage.setItem("lang", b.dataset.l); } catch {} });
 show(root.lang);
+
+/* ページ内の移動はスクロールの動きで見せ、着いたら移動先へフォーカスを移す。
+   動きを減らす設定では、モーションなしで移動する */
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+document.querySelectorAll('a[href^="#"]').forEach((a) => {
+  a.addEventListener("click", (e) => {
+    const target = document.getElementById(a.hash.slice(1));
+    if (!target) return;
+    e.preventDefault();
+    history.pushState(null, "", a.hash);
+    target.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth" });
+    const focus = () => target.focus({ preventScroll: true });
+    if (reducedMotion.matches) { focus(); return; }
+    let done = false;
+    const finish = () => { if (!done) { done = true; focus(); } };
+    addEventListener("scrollend", finish, { once: true });
+    setTimeout(finish, 1200);
+  });
+});
 </script>
 </body>
 </html>
