@@ -65,3 +65,37 @@ test.describe("動きを減らす設定", () => {
     expect(top).toBeLessThan(80)
   })
 })
+
+test.describe("リンクカード", () => {
+  test.use({ locale: "ja-JP", viewport: { width: 360, height: 740 } })
+
+  test("共有時のカードと、GitHub・Releaseへのカードがある", async ({ page, request }) => {
+    await page.goto("/")
+    // 共有時のリンクカード (OGP / Twitter)。日英は同じURLのため日本語で置く
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+      "content", "ytdlp Server — 消えてしまう前に、手元へ")
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content", "https://nekono-dev.github.io/ytdlpServer/og.png")
+    await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200")
+    await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute("content", "630")
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image")
+    // カードの絵そのものは、このページと同じ場所から取得できる
+    const image = await request.get("/og.png")
+    expect(image.ok()).toBe(true)
+    expect(image.headers()["content-type"]).toContain("image/png")
+
+    // ページ内のカードはGitHubとReleaseの2枚。フッターは無い
+    const cards = page.locator("a.link-card:visible")
+    await expect(cards).toHaveCount(2)
+    await expect(cards.nth(0)).toHaveAttribute("href", "https://github.com/nekono-dev/ytdlpServer")
+    await expect(cards.nth(1)).toHaveAttribute("href", "https://github.com/nekono-dev/ytdlpServer/releases")
+    await expect(page.locator("footer")).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+    // 英語に切り替えると、カードの文言も英語になる
+    await page.getByRole("button", { name: "English" }).click()
+    await expect(page.locator("a.link-card:visible")).toHaveCount(2)
+    await expect(page.getByText("Source code and issue reports")).toBeVisible()
+    await expect(page.getByText("Windows archives and change history")).toBeVisible()
+  })
+})
