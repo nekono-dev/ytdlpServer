@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ytdlpServer</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
 <!-- 共有時のリンクカード。日英は同じURLのため、既定言語の日本語で置く。
      og:url / og:image / twitter:image は本番の絶対URLで書き、プレビューへの
@@ -12,7 +13,7 @@
 <meta property="og:description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nekono-dev.github.io/ytdlpServer/">
-<meta property="og:image" content="https://nekono-dev.github.io/ytdlpServer/og.png?v=47a65257d048">
+<meta property="og:image" content="https://nekono-dev.github.io/ytdlpServer/og.png?v=79e049abb884">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="ytdlpServer スマホで見つけたお気に入り、ずっと自分の手元に。操作画面の写真付き">
@@ -21,7 +22,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ytdlpServer">
 <meta name="twitter:description" content="Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。">
-<meta name="twitter:image" content="https://nekono-dev.github.io/ytdlpServer/og.png?v=47a65257d048">
+<meta name="twitter:image" content="https://nekono-dev.github.io/ytdlpServer/og.png?v=79e049abb884">
 <meta name="twitter:image:alt" content="ytdlpServer スマホで見つけたお気に入り、ずっと自分の手元に。操作画面の写真付き">
 <script>
 /* 選んだ言語を覚える。初めてのときはブラウザの言語に合わせる */
@@ -52,7 +53,9 @@
   section{padding-block:56px}
   section+section{border-top:1px solid var(--line)}
   h1{margin:0 0 16px;font-size:clamp(32px,4.6vw,44px);line-height:1.3;
-    text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+    text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;
+    display:flex;align-items:center;gap:14px}
+  h1 .app-icon{width:1.15em;height:1.15em;border-radius:.32em;flex:none}
   h2{margin:0 0 20px;font-size:clamp(24px,3.2vw,30px);line-height:1.4;text-wrap:balance}
   p{margin:0 0 14px;max-width:42em;text-wrap:pretty}
   :root[lang=en] h1,:root[lang=en] h2,:root[lang=en] h3{word-break:normal;overflow-wrap:normal;hyphens:none}
@@ -119,15 +122,18 @@
   .dl-main code{font-family:ui-monospace,Menlo,monospace;font-size:13px;
     background:var(--soft);padding:2px 7px;border-radius:6px;overflow-wrap:anywhere}
   .dl-others{margin-top:34px}
-  .dl-others h3{margin:0 0 6px;font-size:16px}
-  .dl-row{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;
-    padding:14px 0;border-top:1px solid var(--line)}
-  .dl-row:last-child{border-bottom:1px solid var(--line)}
-  .dl-row b{display:block}
-  .dl-row span{font-size:14px;color:var(--sub)}
-  .dl-row a{color:var(--link);font-weight:700;text-decoration:none;min-height:44px;
-    display:inline-flex;align-items:center}
-  .dl-row .soon{color:var(--sub);font-weight:700}
+  .dl-others h3{margin:0 0 14px;font-size:16px}
+  /* その他の入手方法も、リンクカードと同じ作りのカードで並べる */
+  .dl-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .dl-row{display:flex;flex-direction:column;gap:8px;padding:20px;
+    border:1.5px solid var(--line);border-radius:18px;background:var(--bg)}
+  .dl-row b{display:block;font-size:18px;line-height:1.4;margin-bottom:4px}
+  .dl-row span{font-size:14.5px;color:var(--sub);line-height:1.6}
+  .dl-row span a{color:var(--link);font-weight:700}
+  .dl-row>a{color:var(--link);font-weight:700;text-decoration:none;min-height:44px;
+    display:inline-flex;align-items:center;margin-top:auto}
+  .dl-row .soon{color:var(--sub);font-weight:700;min-height:44px;
+    display:inline-flex;align-items:center;margin-top:auto}
   /* リンクカード: 入手する節の下に置き、フッターの置き換えにする */
   .link-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
   .link-card{display:flex;flex-direction:column;gap:8px;min-height:154px;padding:20px;
@@ -144,6 +150,7 @@
     .diagram{flex-direction:column}
     .arrow{flex-basis:40px;transform:rotate(90deg)}
     section{padding-block:42px}
+    .dl-cards{grid-template-columns:1fr}
     .link-cards{grid-template-columns:1fr}
   }
 </style>
@@ -159,7 +166,7 @@
 <!-- 1. できること -->
   <section class="hero">
     <div>
-      <h1>ytdlpServer</h1>
+      <h1><img class="app-icon" src="icon.svg" alt="">ytdlpServer</h1>
       <p class="lead" lang="ja"><span class="chunk">スマホで見つけた</span><span class="chunk">お気に入り、</span><span class="chunk">ずっと自分の手元に</span></p>
       <p class="lead" lang="en">Your favorites, found on your phone, kept close for good</p>
       <ul class="features" lang="ja">
@@ -213,10 +220,10 @@
       <p>Keep the works you care about on your own computer or storage. Even if they disappear from where they were, you can still watch them at home. Saved videos are ordinary video files, playable without any special tools.</p>
     </div>
     <div class="rights" lang="ja">
-      <p>ダウンロードは自己責任で行なってください。本ソフトウェアは0BSDライセンスで提供され、ダウンロードした動画に対して一切の責任を持ちません。</p>
+      <p>ダウンロードは自己責任で行なってください。本ソフトウェアはダウンロード行為およびダウンロードした動画に対し一切の責任を持ちません。</p>
     </div>
     <div class="rights" lang="en">
-      <p>Please download at your own risk. This software is provided under the 0BSD license, and no responsibility is accepted for any downloaded videos.</p>
+      <p>Please download at your own risk. This software accepts no responsibility for any downloading or for any downloaded videos.</p>
     </div>
     </div>
     </div>
@@ -297,11 +304,12 @@
     <div class="dl-others">
       <h3 lang="ja">その他の入手方法</h3>
       <h3 lang="en">Other ways to get it</h3>
+      <div class="dl-cards">
       <div class="dl-row">
         <div>
           <b>Windows</b>
-          <span lang="ja">Windows 10 以降の64ビット版。Releaseのアーカイブから</span>
-          <span lang="en">64-bit Windows 10 or later, from the Release archive</span>
+          <span lang="ja">Windows 10 以降の64ビット版。<a href="https://github.com/nekono-dev/ytdlpServer/releases">Release</a>のアーカイブから</span>
+          <span lang="en">64-bit Windows 10 or later, from the <a href="https://github.com/nekono-dev/ytdlpServer/releases">Release</a> archive</span>
         </div>
       </div>
       <div class="dl-row">
@@ -321,6 +329,7 @@
         </div>
         <span class="soon" lang="ja">近日対応</span>
         <span class="soon" lang="en">Coming soon</span>
+      </div>
       </div>
     </div>
   </section>
