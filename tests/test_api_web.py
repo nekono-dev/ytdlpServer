@@ -76,7 +76,7 @@ class SettingsTest(Base):
         self.assertEqual([s["name"] for s in r.json["sites"]], ["youtube", "niconico", "instagram", "x", "bilibili"])
         self.assertEqual(self.site("niconico"), {
             "name": "niconico", "label": "ニコニコ", "domains": ["nicovideo.jp", "nico.ms"], **initial, "module": None, "standard_module": None,
-            "preset": True, "login": "missing", "updated_at": None,
+            "preset": True, "login": "missing", "login_at": None, "relogin_required": False, "updated_at": None,
             "start_url": "https://account.nicovideo.jp/login"})
 
     def test_saved_settings_survive_restart(self) -> None:

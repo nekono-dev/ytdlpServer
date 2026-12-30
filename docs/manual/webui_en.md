@@ -74,10 +74,11 @@ Notifications require opening the web UI over SSL (`https://`) with a trusted ce
 
 1. Open the “Alerts” tab.
 2. Turn on “Notify this device” and allow notifications when your device asks.
-3. Turn off “When a download completes” or “When a download fails” if you do not need it. This is set per device. The “Login required” notification counts as a failure.
+3. Turn off “When a download completes”, “When a download fails” or “When a session is about to expire” if you do not need it. This is set per device. The “Login required” notification counts as a failure.
 
 - You get one notification per video. A failure is reported after the automatic retries are used up.
-- Requests sent from anywhere are reported to every device that has notifications on. Tapping a notification opens the Status tab.
+- Requests sent from anywhere are reported to every device that has notifications on. Tapping a notification opens the Status tab. Tapping a login notification opens that site's settings.
+- For sites where you saved a login, you get one notice before the session expires: “It has been a while since your last login. Please refresh the session.” The expiry is estimated from the cookie expiry and from how long the previous login lasted. In the Alerts tab you can set, for each site, whether to notify and how many days before (1–7) at what time (default: 3 days before at 09:00). After the notice it is not repeated; the Sites tab just shows “Login again needed” until you log in again.
 - Notifications use the language of the web UI. After you switch languages, the next ones use the new language.
 - “Notification history” is the same on all devices. It is kept even when notifications are off and is removed after 30 days. It is separate from the records on the Status tab, so removing records does not change it.
 - There is no authentication, so anyone who can open the web UI can register for notifications and see the titles.

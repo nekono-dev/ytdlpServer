@@ -114,7 +114,7 @@ class SendTest(Base):
         secret = self.push._hkdf(self.push.decode(auth), shared, b"WebPush: info\0" + self.push.decode(public) + sent, 32)
         plain = AESGCM(self.push._hkdf(salt, secret, b"Content-Encoding: aes128gcm\0", 16)).decrypt(
             self.push._hkdf(salt, secret, b"Content-Encoding: nonce\0", 12), cipher, None)
-        self.assertEqual(json.loads(plain[:-1]), {"title": "Download complete", "body": "題名"})
+        self.assertEqual(json.loads(plain[:-1]), {"title": "Download complete", "body": "題名", "url": "/?tab=jobs"})
         self.assertEqual(self.queued(), [])
 
     def test_gone_devices_are_removed_and_redirects_are_not_followed(self) -> None:

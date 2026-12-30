@@ -127,6 +127,7 @@ class SessionManager:
                         "対象サイトの cookie がありません。"
                         "ログインが完了してから保存してください")
                 cookies.save_profile(profile, netscape.to_netscape(kept).encode())
+                cookies.record_login(profile)
                 if is_new:
                     try:
                         cookies.add_history(profile, start_url, domains)

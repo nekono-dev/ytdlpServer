@@ -94,6 +94,8 @@ main.swipe { touch-action:pan-y; box-shadow:-6px 0 20px var(--shade); }
 .sw { flex:none; position:relative; width:50px; height:30px; border-radius:15px; background:var(--line); }
 .sw::after { content:""; position:absolute; left:3px; top:3px; width:24px; height:24px; border-radius:12px; background:#fff; }
 [aria-checked=true] .sw { background:var(--go); } [aria-checked=true] .sw::after { left:23px; background:var(--goink); }
+#app .swbtn { flex:none; min-height:44px; padding:7px 0; border:0; background:none; } #app .swbtn .sw { display:block; }
+#app .relogin-when { gap:16px; } #app .relogin-when label { flex:1; display:grid; gap:6px; color:var(--sub); font-size:14px; }
 .head { display:flex; align-items:center; gap:4px; margin:-6px 0 10px -10px; } #app .head h1 { margin:0; font-size:21px; }
 .head button { width:48px; padding:0; border:0; display:grid; place-items:center; }
 

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 _NAMES = (
     "main", "api_app", "probe", "worker_run", "download", "login_app", "cookies", "session", "browser", "netscape",
     "jobs", "updater", "dispatcher", "dispatch", "backends", "ytdlp_options", "site_modules", "ytdlp_process", "store", "file_names", "files",
-    "intakes", "job_status", "progress", "push", "push_events", "site_settings", "thumbnails")
+    "intakes", "job_status", "progress", "push", "push_events", "relogin", "site_settings", "thumbnails")
 
 
 _COMMON = str(ROOT / "services" / "common")

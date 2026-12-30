@@ -8,6 +8,8 @@ import json
 import time
 from typing import TYPE_CHECKING
 
+import cookies
+
 if TYPE_CHECKING:
     from redis import Redis
 
@@ -17,10 +19,17 @@ HISTORY_KEY = "ytdlp:push:history"   # 通知の履歴。状況の記録とは�
 HISTORY_AGE = 30 * 24 * 60 * 60
 
 
-def add(client: Redis, kind: str, title: str, url: str) -> None:
-    """kind は completed・failed・login。title が無ければ URL を示す。"""
+def add(client: Redis, kind: str, title: str, url: str, *,
+        profile: str | None = None, texts: dict[str, str] | None = None) -> None:
+    """kind は completed・failed・login・relogin。title が無ければ URL を示す。
+
+    profile があれば、通知と履歴を押すとそのサイトの設定を開く。
+    texts は言語ごとの本文 (ja・en)。無ければ title を使う。
+    """
     try:
-        event = json.dumps({"kind": kind, "text": title or url, "at": time.time()}, ensure_ascii=False)
+        event = json.dumps({"kind": kind, "text": title or url, "at": time.time(),
+                            **({"profile": profile} if profile else {}),
+                            **({"texts": texts} if texts else {})}, ensure_ascii=False)
         client.rpush(HISTORY_KEY, event)
         client.expire(HISTORY_KEY, HISTORY_AGE)
         _trim(client)
@@ -42,7 +51,23 @@ def history(client: Redis) -> list[dict]:
     """通知の履歴。新しい順。"""
     oldest = time.time() - HISTORY_AGE
     events = [json.loads(raw) for raw in client.lrange(HISTORY_KEY, 0, -1)]
-    return [{"kind": e["kind"], "title": e["text"], "at": int(e["at"])} for e in reversed(events) if e["at"] >= oldest]
+    return [{"kind": e["kind"], "title": e["text"], "at": int(e["at"]),
+             **({"profile": e["profile"]} if e.get("profile") else {})}
+            for e in reversed(events) if e["at"] >= oldest]
+
+
+def site_label(profile: str | None) -> str:
+    entry = cookies.find_entry(profile) if profile else None
+    return entry["label"] if entry else (profile or "")
+
+
+def add_login(client: Redis, title: str, url: str, profile: str | None) -> None:
+    """ログインが必要な失敗を知らせる。サイト名を入れ、同じログインでは 1 度だけにする。"""
+    if profile and not cookies.claim_failure_notice(profile):
+        return
+    label = site_label(profile)
+    text = f"{label}: {title or url}" if label else (title or url)
+    add(client, "login", text, url, profile=profile)
 
 
 def add_for_job(client: Redis, kind: str, key: str) -> None:
@@ -54,4 +79,9 @@ def add_for_job(client: Redis, kind: str, key: str) -> None:
         return
     job_id = key.split(":")[-1]
     title = data.get("output_name") or data.get("filename") or ""
-    add(client, kind, "" if title == job_id else title, data.get("url") or job_id)
+    title = "" if title == job_id else title
+    if kind == "login":
+        profile = data.get("auth_profile") or cookies.resolve_profile(data.get("url"))
+        add_login(client, title, data.get("url") or job_id, profile)
+        return
+    add(client, kind, title, data.get("url") or job_id)

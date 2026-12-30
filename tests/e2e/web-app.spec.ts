@@ -434,6 +434,27 @@ test.describe("通知のタブ", () => {
     await expect(page.locator("#main h1")).toHaveText("状況")
   })
 
+  test("サイトごとにセッション更新の通知を設定でき、履歴から開く", async ({ page, request }) => {
+    await fakePush(page)
+    await page.goto("/")
+    await tab(page, "notify")
+    const area = page.locator("#main [data-live=relogin]")
+    await expect(area).toContainText("サイトごとのセッション更新の通知")
+    const days = area.locator('select[data-v="youtube"]')
+    await expect(days).toHaveValue("3")
+    await days.selectOption("5")
+    await expect.poll(async () => ((await state(request)) as any).relogin.youtube).toMatchObject({ days_before: 5, time: "09:00" })
+    await area.locator('[data-a=reloginOn][data-v="youtube"]').click()
+    await expect.poll(async () => ((await state(request)) as any).relogin.youtube.enabled).toBe(false)
+    await expect(area.locator('select[data-v="youtube"]')).toHaveCount(0)
+    const now = Date.now() / 1000
+    await setState(request, { history: [{ kind: "relogin", title: "YouTube: 前回のログインから時間が経っています", at: now - 30, profile: "youtube" }] })
+    const row = page.locator("#main [data-live=history] .row").first()
+    await expect(row).toContainText("セッションを更新してください")
+    await row.click()
+    await expect(page.locator("#main h1")).toHaveText("YouTube")
+  })
+
   test("通知を押して開いた場合は、一覧の画面から始まる", async ({ page }) => {
     await page.goto("/?tab=jobs")
     await expect(page.locator("#main h1")).toHaveText("状況")
