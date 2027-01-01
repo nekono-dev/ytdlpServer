@@ -202,7 +202,7 @@ jobs:
 
   # v* のタグだけで動く。release が成功してから公開するので、main の本線に無いタグの内容は公開しない。
   # 配置先は gh-pages ブランチのルート。pr-preview/ の下にあるプレビューは残す。
-  # ルートへ配置するのはこのジョブだけ（landing-preview.yml は pr-preview/ の外に触れない）
+  # ルートへ配置するのは、このジョブと手動の landing-deploy.yml だけ（landing-preview.yml は pr-preview/ の外に触れない）
   pages:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: release

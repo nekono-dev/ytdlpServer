@@ -53,8 +53,24 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build/landing
 
 GitHub Pages は `gh-pages` ブランチのルートを公開する。そのルートが本番で、`pr-preview/pr-<番号>/` の下がプルリクエストごとのプレビューになる。
 
-`v` で始まるタグを付けたときだけ、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が、組み立てたものを `gh-pages` のルートへ配置する。`main` に入っただけでは公開されない。ルートへ配置するのはこのジョブだけで、プレビューは残る。
+本番への公開は、次のどちらかで行う。`main` に入っただけでは公開されない。どちらも、プレビューは残る。
+
+### タグを付けたとき
+
+`v` で始まるタグを付けると、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が、組み立てたものを `gh-pages` のルートへ配置する。
 やり直すときは、GitHub の Actions の画面で、そのタグの実行の `pages` だけをやり直す。
+
+### ページだけを手動で公開する
+
+版を上げずにページだけを公開するときは、GitHub の Actions の画面で `landing-deploy` を選び、「Run workflow」を押す（Branch は `main` のまま）。コマンドでもよい。
+
+```sh
+gh workflow run landing-deploy.yml --ref main
+```
+
+`main` の内容を組み立てて `gh-pages` のルートへ配置する。Release は作らず、タグも動かさない。`main` 以外を選ぶと失敗し、公開しない。検査は動かさないので、`main` の `ci` が成功していることを先に確かめる。お試しページの操作画面も `main` のものになるため、まだ Release に無い変更が含まれることがある。
+
+### プルリクエストのプレビュー
 
 プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストのものを組み立てて `pr-preview/pr-<番号>/` へ配置し、URL（`https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-<番号>/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。fork からのプルリクエストは、書き込み権限が無いため対象外。
 
@@ -63,4 +79,4 @@ GitHub Pages は `gh-pages` ブランチのルートを公開する。そのル�
 リポジトリの Settings で、次の 2 つを設定しておく必要がある（最初の 1 回だけ）。
 
 - Pages: 公開元（Source）を「ブランチ」にし、`gh-pages` のルート（`/`）を選ぶ。
-- Environments → `github-pages`: 公開を許すもの（Deployment branches and tags）に `v*` タグと `gh-pages` ブランチを加える。無いと、`pages` が拒否されて失敗する。
+- Environments → `github-pages`: 公開を許すもの（Deployment branches and tags）に `v*` タグと、`main`・`gh-pages` ブランチを加える。無いと、`pages` や `landing-deploy` が拒否されて失敗する。
