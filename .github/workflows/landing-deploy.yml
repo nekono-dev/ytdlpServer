@@ -1,0 +1,37 @@
+# 責務: 手動の実行で、main のランディングページ（お試しページを含む）だけを本番へ公開する。
+# 版を上げずにページを直したいときに使う。Release は作らず、タグも動かさない。
+# 検査は動かさない（main に入る前に ci.yml が済ませている）。
+# タグを付けたときの公開は ci.yml の pages が行う。
+name: landing-deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# gh-pages への push は、プレビュー（landing-preview.yml）やタグでの公開（ci.yml の pages）と重ならないよう順番に行う
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: https://nekono-dev.github.io/ytdlpServer/
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: main から実行したことを確かめる
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::本番へ公開できるのは main だけです。Branch に main を選んで実行してください。"
+          exit 1
+      - uses: actions/checkout@v4
+      - name: ランディングページを gh-pages のルートへ配置する
+        run: |
+          python3 .github/scripts/build-landing.py "$RUNNER_TEMP/landing"
+          .github/scripts/publish-landing.sh production "$RUNNER_TEMP/landing"

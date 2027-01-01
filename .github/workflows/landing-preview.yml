@@ -13,7 +13,7 @@ permissions:
   contents: write
   pull-requests: write
 
-# gh-pages への push は、プレビュー同士と本番公開（ci.yml の pages）で重ならないよう順番に行う
+# gh-pages への push は、プレビュー同士と本番公開（ci.yml の pages と landing-deploy.yml）で重ならないよう順番に行う
 concurrency:
   group: gh-pages
   cancel-in-progress: false

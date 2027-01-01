@@ -7,7 +7,7 @@
 #   publish-landing.sh preview <プルリクエストの番号> <配置元のフォルダ>
 #   publish-landing.sh cleanup <プルリクエストの番号>
 #
-# production は v* タグのときだけ CI から呼ぶ。preview と cleanup は
+# production は v* タグのとき (ci.yml) と、手動の実行 (landing-deploy.yml) で呼ぶ。preview と cleanup は
 # pr-preview/pr-<番号>/ の外に触れないので、本番のルートを書き換えられない。
 #
 # リンクカード (og:url / og:image / twitter:image) の絶対URLは、配置先に

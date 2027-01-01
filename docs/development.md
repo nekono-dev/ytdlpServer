@@ -167,6 +167,8 @@ docker stop redis-test
 
 プルリクエストでは、`.github/workflows/landing-preview.yml` も動く。ランディングページのプレビューを `gh-pages` の `pr-preview/pr-<番号>/` へ配置して URL をコメントに書き、閉じたら消す。fork からのプルリクエストは対象外。
 
+ランディングページだけを本番へ公開するときは、`.github/workflows/landing-deploy.yml` を[手動で動かす](landing.md#ページだけを手動で公開する)。
+
 ## Windows 用の exe
 
 exe と zip は GitHub Actions の `windows` で作る。手元で作ったものは配布しない。Windows の手元で試すときは、Python 3.12.10 で次を実行すると、`build/windows/dist/` にフォルダ、`build/windows/` に zip ができる。
