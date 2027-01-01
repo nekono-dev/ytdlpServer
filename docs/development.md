@@ -18,7 +18,7 @@
 │   ├── updater/                   自動更新
 │   ├── windows/                   Windows 版のアプリと、ログインの確認用の exe
 │   └── common/                    api・worker・browser で共有するコード
-├── landing/                       ランディングページ（[説明](landing.md)）
+├── landing/                       ランディングページとお試しページ（[説明](landing.md)）
 ├── tests/                         単体テスト。e2e/ は操作画面のテスト
 ├── docs/                          文書
 ├── openspec/                      変更の計画（作業用。恒久的な説明は docs/ に置く）
@@ -135,6 +135,8 @@ npm run test:e2e
 | `test_docs.py`                                   | 文書のリンク切れ                                  |
 | `e2e/web-app.spec.ts`・`e2e/web-login.spec.ts`   | 操作画面（`services/web`）。api の応答は `e2e/fake_web.py` が返す。主なものは、Windows 版の入口と本物の API（`e2e/fake_windows.py`）に対しても実行する |
 | `e2e/landing.spec.ts`                            | ランディングページの言語の切り替えと、画面の幅    |
+| `e2e/landing-demo.spec.ts`                       | お試しページの操作。ダミーの値でのログインから完了まで |
+| `test_landing.py`                                | 公開するランディングページの組み立て              |
 
 ほかのテストは、Redis の代わりにメモリ上の `LocalStore` を使う。本物の Redis と動作が同じことは `test_store.py` で確かめる。Redis の分は、空の Redis を `REDIS_TEST_URL` で示したときだけ動く（CI では必ず動く）。`local_store.py` に操作を足すときは、このテストにも足す。
 

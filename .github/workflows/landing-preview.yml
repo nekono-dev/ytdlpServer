@@ -1,4 +1,4 @@
-# 責務: プルリクエストのランディングページ（landing/）を、公開前に見られるようにする。
+# 責務: プルリクエストのランディングページと、その中のお試しページを、公開前に見られるようにする。
 # gh-pages ブランチの pr-preview/pr-<番号>/ へ配置し、URL をプルリクエストのコメントに書く。
 # GitHub Pages がそのブランチのルートを公開しているので、URL は本番の下に付く。
 # プルリクエストを閉じたら、配置したものを消す。
@@ -34,15 +34,18 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
       - name: プレビューを配置する
-        run: .github/scripts/publish-landing.sh preview "$PR" landing
+        run: |
+          python3 .github/scripts/build-landing.py "$RUNNER_TEMP/landing"
+          .github/scripts/publish-landing.sh preview "$PR" "$RUNNER_TEMP/landing"
       - name: プレビューの URL をコメントに書く
         run: |
           url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/pr-preview/pr-${PR}/"
           cat > "$RUNNER_TEMP/comment.md" <<EOF
           <!-- landing-preview -->
           ランディングページのプレビュー: $url
+          お試しページのプレビュー: ${url}demo/
 
-          コミット ${HEAD_SHA:0:7} の \`landing/\` を配置しています。プルリクエストを閉じると消えます。
+          コミット ${HEAD_SHA:0:7} のものを配置しています。プルリクエストを閉じると消えます。
           EOF
           .github/scripts/upsert-pr-comment.sh "$PR" landing-preview "$RUNNER_TEMP/comment.md"
 
