@@ -1,0 +1,16 @@
+/* お試しページだけの帯。操作画面の上に置き、残りの高さを操作画面に渡す */
+:root { --demo:100px; }
+body { display:flex; flex-direction:column; }
+body > #app { flex:1; height:auto; min-height:0; width:100%; }
+#run { top:calc(var(--top) + var(--demo)); }
+#demo { position:relative; z-index:20; flex:none; height:var(--demo); padding:0 8px 0 16px; background:var(--ink); color:var(--panel); font-size:14px; line-height:1.4; }
+#demo div { display:flex; align-items:center; gap:8px; height:56px; } #demo div:first-child { height:40px; font-size:13px; }
+#demo p { flex:1; margin:0; } #demo a { padding:10px 8px; color:inherit; font-weight:700; text-decoration:none; }
+#demo button { flex:none; min-height:44px; padding:0 12px; border:1px solid currentColor; background:none; font-size:14px; font-weight:700; }
+#demo .step { font-weight:700; }
+/* 次に押すところ */
+.next { outline:3px solid #2f7fd0 !important; outline-offset:3px; animation:next 1.2s infinite alternate; } @keyframes next { to { outline-color:#8cc4ff; } }
+@media (prefers-reduced-motion:reduce) { .next { animation:none; } }
+/* 端末やパスワード管理アプリに、本物のパスワードの欄と思わせない */
+#c2.mask { -webkit-text-security:disc; }
+@media (min-width:800px) { #demo > * { max-width:920px; margin:0 auto; } }
