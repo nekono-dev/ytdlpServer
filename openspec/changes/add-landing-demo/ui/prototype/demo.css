@@ -1,0 +1,7 @@
+/* お試しページだけの帯。操作画面の上に置き、残りの高さを操作画面に渡す */
+body { display:flex; flex-direction:column; }
+body > #app { flex:1; height:auto; min-height:0; width:100%; }
+#demo { flex:none; display:flex; align-items:center; gap:8px; padding:6px 8px 6px 16px; border-bottom:1px solid var(--line); font-size:13px; line-height:1.4; }
+#demo p { flex:1; margin:0; } #demo b { display:block; }
+#demo button, #demo a { display:inline-flex; align-items:center; min-height:44px; padding:0 12px; border-radius:10px; font:inherit; font-weight:700; text-decoration:none; white-space:nowrap; color:inherit; }
+#demo button { border:1px solid var(--sub); background:none; cursor:pointer; } #demo a { padding:0 8px; }
