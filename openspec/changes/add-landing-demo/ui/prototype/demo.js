@@ -53,7 +53,7 @@ const ROUTES = [
   ["POST", /^\/push\/subscriptions$/, () => { notifying = true; return {}; }],
   ["DELETE", /^\/push\/subscriptions$/, () => { notifying = false; return {}; }],
   ["GET", /^\/login\/session$/, () => ({ state: "idle" })],
-  ["POST", /^\/login\/session$/, () => [501, ja() ? "お試しではログインできません。本物では、ここにサイトのログイン画面が出ます。" : "Login is not available in this demo. In the real app, the site's login page opens here."]],
+  ["POST", /^\/login\/session$/, () => { window.openTour(); return { state: "idle" }; }],
 ];
 window.fetch = async (path, o = {}) => {
   await ready;
