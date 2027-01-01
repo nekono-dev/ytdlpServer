@@ -1,17 +1,23 @@
 # ランディングページ
 
-ytdlp Server を紹介する 1 ページ。`landing/` に置き、GitHub Pages で <https://nekono-dev.github.io/ytdlpServer/> に公開する。
+ytdlp Server を紹介するページと、操作画面のお試しページ。`landing/` に置き、GitHub Pages で <https://nekono-dev.github.io/ytdlpServer/> に公開する。
 
 | ファイル     | 内容                                             |
 | ------------ | ------------------------------------------------ |
-| `index.html` | ページのすべて（文章・見た目・言語の切り替え）   |
+| `index.html` | 紹介するページのすべて（文章・見た目・言語の切り替え）   |
 | `send.png`・`send_en.png` | 日本語と英語の操作画面の写真（390×780 の画面を 2 倍で撮影） |
 | `icon.svg` | アプリのアイコン（見出しの横とfavicon。元の絵 `services/web/src/icons/icon.svg` の複写） |
 | `og.png` | 共有時のリンクカードの絵（1200×630。日本語の写真とアプリのアイコンから作る） |
+| `demo/` | お試しページのうち、操作画面に加えるもの（[説明](#お試しページ)） |
 
 ## 直す
 
-`landing/index.html` をブラウザで直接開いて確かめる。
+公開するものを組み立て、<http://127.0.0.1:8000/> を開いて確かめる。お試しページは組み立てないと動かないため、`landing/index.html` を直接開いても進めない。直したら、組み立て直す。
+
+```sh
+python3 .github/scripts/build-landing.py build/landing
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/landing
+```
 
 - 日本語と英語の文章は同じファイルにあり、`lang` 属性で表示を切り替える。片方を直したら、もう片方も直す。
 - 最初はブラウザの言語に合わせ、選んだ言語をそのブラウザに記録する。
@@ -24,16 +30,33 @@ ytdlp Server を紹介する 1 ページ。`landing/` に置き、GitHub Pages �
 
   操作画面は端末のフォントで表示するため、そのまま撮ると、撮る環境のフォントになる。写真だけは、iPhone のフォントに近い Inter（英数字）と Noto Sans JP（日本語）に差し替えて撮る。どちらも SIL Open Font License で、`npm ci` で入る。
 
-言語の切り替えと画面の幅は `tests/e2e/landing.spec.ts`、リンク先は `tests/test_docs.py` で確かめている。
+言語の切り替え、画面の幅、お試しページへのリンクは `tests/e2e/landing.spec.ts`、リンク先は `tests/test_docs.py` で確かめている。
+
+## お試しページ
+
+導入する前の人が、操作画面を模擬的に触れるページ（`demo/`）。ダウンロードの進み具合のほか、ログインが必要な見本では、架空のサイトへのログインから保存までを自分で操作できる。実際には何も保存せず、入力された内容も外へ送らない。
+
+操作画面は `services/web/src` をそのまま使い、通信の相手だけを替える。そのため、操作画面を直せば、お試しページにも反映される。組み立て（`.github/scripts/build-landing.py`）が、操作画面のファイルと、サイトの定義（`services/common/` の `presets.json`・`site_modules.json`）を `demo/` に加える。通知の受け取りやホーム画面への追加に使うファイルは含めない。
+
+| ファイル | 内容 |
+| --- | --- |
+| `server.js` | 模擬サーバ。操作画面の通信に、ページの中で答える。通知も、端末の許可を求めない偽物に替える |
+| `site.js` | ログイン中の画面に映す架空のサイト（SAMPLE TV） |
+| `guide.js` | 上の帯。お試しであることと、次に押すところを示す |
+| `demo.css` | 帯の見た目 |
+
+- 操作画面に新しい通信を足したら、`server.js` の `ROUTES` にも足す。足し忘れると、`tests/e2e/landing-demo.spec.ts` がその通信を見つけて失敗する（テストが通る操作の範囲に限る）。
+- 操作画面の `index.html` を大きく変えると、差し込む場所が見つからず、組み立てが失敗する。`build-landing.py` の `EDITS` を合わせる。
+- 架空のサイトは、実在のサイトに似せない。本物の ID やパスワードを入れないよう示す文と、ブラウザに資格情報の欄と思わせない処理（`guide.js` の最後）は外さない。
 
 ## 公開する
 
 GitHub Pages は `gh-pages` ブランチのルートを公開する。そのルートが本番で、`pr-preview/pr-<番号>/` の下がプルリクエストごとのプレビューになる。
 
-`v` で始まるタグを付けたときだけ、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が `landing/` を `gh-pages` のルートへ配置する。`main` に入っただけでは公開されない。ルートへ配置するのはこのジョブだけで、プレビューは残る。
+`v` で始まるタグを付けたときだけ、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が、組み立てたものを `gh-pages` のルートへ配置する。`main` に入っただけでは公開されない。ルートへ配置するのはこのジョブだけで、プレビューは残る。
 やり直すときは、GitHub の Actions の画面で、そのタグの実行の `pages` だけをやり直す。
 
-プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストの `landing/` を `pr-preview/pr-<番号>/` へ配置し、URL（`https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-<番号>/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。fork からのプルリクエストは、書き込み権限が無いため対象外。
+プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストのものを組み立てて `pr-preview/pr-<番号>/` へ配置し、URL（`https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-<番号>/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。fork からのプルリクエストは、書き込み権限が無いため対象外。
 
 共有時のリンクカード（`og:url`・`og:image`・`twitter:image`）は、`landing/index.html` には本番の絶対URLで書いてある。共有先のクローラは相対URLを解決しないことがあるためである。プレビューへ配置するときは、配置スクリプト（`.github/scripts/publish-landing.sh`）がこの3つをプレビューのURLへ書き換える。そのまま置くと `og:image` が本番にまだ無い絵を指し、カードの絵が出ない。あわせて、絵のURLには内容ハッシュを版として付ける（`og.png?v=<ハッシュ>`）。共有先は同じURLのカードをキャッシュするため、絵を直しても旧いカードが出続けることがあるためである。メタタグの欠落や書き間違いがあると配置が失敗する。
 

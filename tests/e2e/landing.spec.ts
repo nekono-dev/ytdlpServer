@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { devices, expect, test } from "@playwright/test"
+
+const { defaultBrowserType: _, ...phone } = devices["Pixel 5"]
 
 for (const [locale, first, other, link] of [
   ["ja-JP", "スマホで見つけたお気に入り、ずっと自分の手元に", "Your favorites, found on your phone, kept close for good", "install.md"],
@@ -48,6 +50,28 @@ for (const [locale, first, other, link] of [
       await expect(page.locator("#download")).toBeFocused()
     })
   })
+}
+
+for (const [name, use] of [
+  ["スマートフォン", { ...phone, viewport: { width: 360, height: 740 } }],
+  ["Windows", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0", viewport: { width: 1280, height: 800 } }],
+  ["PC", { viewport: { width: 1280, height: 800 } }],
+] as const) {
+  for (const [locale, label] of [["ja-JP", "操作画面を試す"], ["en-US", "Try the app screen"]] as const) {
+    test.describe(`お試しページへのリンク: ${name} ${locale}`, () => {
+      test.use({ ...use, locale })
+      test("最初の節と入手の節の 2 か所にあり、押すと開く", async ({ page }) => {
+        await page.goto("/")
+        await expect(page.locator(".hero").getByRole("link", { name: label })).toBeVisible()
+        const link = page.locator("#dl-main").getByRole("link", { name: label })
+        await expect(link).toBeVisible()
+        await expect(page.locator('a[href="demo/"]:visible')).toHaveCount(2)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+        await link.click()
+        await expect(page.locator("#url")).toBeVisible()
+      })
+    })
+  }
 }
 
 test.describe("動きを減らす設定", () => {

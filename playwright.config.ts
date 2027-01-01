@@ -12,7 +12,7 @@ const servers = [
     grepInvert: /切り替えと文字の欄が連動し/ },
   { name: "windows-login", port: 18085, spec: "web-login", server: "fake_windows" },
 ]
-// ランディングページは、公開時と同じく HTTP で開く。ファイルを直接開くと、覚えた言語 (localStorage) が再読み込みで消えることがある
+// ランディングページは、公開するときと同じものを組み立て、HTTP で開く。ファイルを直接開くと、覚えた言語 (localStorage) が再読み込みで消えることがある
 const LANDING_PORT = 18083
 
 export default defineConfig({
@@ -23,7 +23,7 @@ export default defineConfig({
     url: `http://127.0.0.1:${s.port}/settings`,
     reuseExistingServer: false,
   })), {
-    command: `${pythonCommand()} -m http.server ${LANDING_PORT} --bind 127.0.0.1 --directory landing`,
+    command: `${pythonCommand()} .github/scripts/build-landing.py build/landing && ${pythonCommand()} -m http.server ${LANDING_PORT} --bind 127.0.0.1 --directory build/landing`,
     url: `http://127.0.0.1:${LANDING_PORT}/`,
     reuseExistingServer: false,
   }],
@@ -35,6 +35,6 @@ export default defineConfig({
       grepInvert: s.grepInvert,
       use: { baseURL: `http://127.0.0.1:${s.port}`, locale: "ja-JP" },
     })),
-    { name: "landing", testMatch: "landing.spec.ts", use: { baseURL: `http://127.0.0.1:${LANDING_PORT}` } },
+    { name: "landing", testMatch: "landing*.spec.ts", use: { baseURL: `http://127.0.0.1:${LANDING_PORT}` } },
   ],
 })

@@ -222,4 +222,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: ランディングページを gh-pages のルートへ配置する
-        run: .github/scripts/publish-landing.sh production landing
+        run: |
+          python3 .github/scripts/build-landing.py "$RUNNER_TEMP/landing"
+          .github/scripts/publish-landing.sh production "$RUNNER_TEMP/landing"
