@@ -22,8 +22,10 @@ test.beforeEach(async ({ page, request }) => {
 })
 
 /** 指の動きを、通信の遅れに左右されない速さで起こす。払った速さは時刻から測られるため、処理が遅れても step どおりの時刻を付ける。 */
-const swipe = (page: Page, selector: string, dx: number, dy: number, step = 40) =>
-  page.locator(selector).first().evaluate(async (e, [dx, dy, step]) => {
+const swipe = async (page: Page, selector: string, dx: number, dy: number, step = 40) => {
+  // 見つけてから触れるまでに描き直されると、画面から消えた要素に触れ、何も起こらない。そのときは見つけ直す
+  while (!await page.locator(selector).first().evaluate(async (e, [dx, dy, step]) => {
+    if (!e.isConnected) return false
     const r = e.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 60), y = r.top + Math.min(r.height / 2, 60)
     const began = performance.now()
     const fire = (type: string, i: number) => {
@@ -36,7 +38,9 @@ const swipe = (page: Page, selector: string, dx: number, dy: number, step = 40) 
     for (let i = 1; i <= 8; i++) { await new Promise((f) => setTimeout(f, step)); fire("touchmove", i) }
     await new Promise((f) => setTimeout(f, step)); fire("touchend", 8)
     await new Promise((f) => setTimeout(f, 350))
-  }, [dx, dy, step])
+    return true
+  }, [dx, dy, step]));
+}
 
 const wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
 /** タブを開く。開いた直後の描き直しで、触れている行が消えないよう、読み終わるのを待つ。 */
