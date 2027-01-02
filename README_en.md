@@ -2,6 +2,10 @@
 
 [日本語](README.md) | English
 
+> [!IMPORTANT]
+> This repository has moved to [nlabo-org/ytdlpServer](https://github.com/nlabo-org/ytdlpServer). It is no longer updated here.
+> If you use the Docker version, [switch the source](docs/manual/operation.md#取得元を-nlabo-org-に切り替える最初の-1-回だけ) (Japanese). If you use the Windows app, update it to v2.1.0; it will then check the new repository for updates.
+
 [ytdlp Server](https://ytdlpserver.nlabo.org/) runs yt-dlp on your own server and saves videos there.
 
 ## Overview

@@ -2,6 +2,10 @@
 
 日本語 | [English](README_en.md)
 
+> [!IMPORTANT]
+> このリポジトリは [nlabo-org/ytdlpServer](https://github.com/nlabo-org/ytdlpServer) へ移りました。ここは更新されません。
+> Docker 版を使っている場合は、[取得元を切り替えてください](docs/manual/operation.md#取得元を-nlabo-org-に切り替える最初の-1-回だけ)。Windows 版は、v2.1.0 に更新すると、以後の新しい版を移転先で確認します。
+
 [ytdlp Server](https://ytdlpserver.nlabo.org/) は、自分のサーバで yt-dlp を動かし、動画を保存するソフトウェアです。
 
 ## 概要
