@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<!-- 責務: 前の公開先 (GitHub Pages) から今の URL へ移動させる。置き方は docs/landing.md の「前の公開先からの転送」 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ytdlpServer</title>
+<link rel="canonical" href="https://ytdlpserver.nlabo.org/">
+<meta property="og:title" content="ytdlpServer">
+<meta property="og:url" content="https://ytdlpserver.nlabo.org/">
+<meta property="og:image" content="https://ytdlpserver.nlabo.org/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+  // お試しページ (demo/) を開いた人は、移動先でもお試しページへ。前のプレビューなど、ほかの URL はトップへ
+  const demo = location.pathname.startsWith("/ytdlpServer/demo") ? "demo/" : "";
+  location.replace("https://ytdlpserver.nlabo.org/" + demo + location.search + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://ytdlpserver.nlabo.org/"></noscript>
+</head>
+<body>
+<p>ページは <a href="https://ytdlpserver.nlabo.org/">https://ytdlpserver.nlabo.org/</a> へ移りました。</p>
+<p lang="en">This page has moved to <a href="https://ytdlpserver.nlabo.org/">https://ytdlpserver.nlabo.org/</a>.</p>
+</body>
+</html>

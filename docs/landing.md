@@ -1,6 +1,6 @@
 # ランディングページ
 
-ytdlp Server を紹介するページと、操作画面のお試しページ。`landing/` に置き、GitHub Pages で <https://nekono-dev.github.io/ytdlpServer/> に公開する。
+ytdlp Server を紹介するページと、操作画面のお試しページ。`landing/` に置き、Cloudflare Workers で <https://ytdlpserver.nlabo.org/> に公開する。
 
 | ファイル     | 内容                                             |
 | ------------ | ------------------------------------------------ |
@@ -51,14 +51,14 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build/landing
 
 ## 公開する
 
-GitHub Pages は `gh-pages` ブランチのルートを公開する。そのルートが本番で、`pr-preview/pr-<番号>/` の下がプルリクエストごとのプレビューになる。
+Cloudflare Workers の、静的ファイルだけを配信する機能で公開する。設定は `wrangler.jsonc`、配置の手順は `.github/scripts/deploy-landing.sh` にある。
 
-本番への公開は、次のどちらかで行う。`main` に入っただけでは公開されない。どちらも、プレビューは残る。
+本番への公開は、次のどちらかで行う。`main` に入っただけでは公開されない。どちらも、プレビューには影響しない。
 
 ### タグを付けたとき
 
-`v` で始まるタグを付けると、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `pages`）が、組み立てたものを `gh-pages` のルートへ配置する。
-やり直すときは、GitHub の Actions の画面で、そのタグの実行の `pages` だけをやり直す。
+`v` で始まるタグを付けると、[Release](development.md#release) が公開された後に、GitHub Actions（`.github/workflows/ci.yml` の `landing`）が、組み立てたものを本番へ配置する。
+やり直すときは、GitHub の Actions の画面で、そのタグの実行の `landing` だけをやり直す。
 
 ### ページだけを手動で公開する
 
@@ -68,15 +68,29 @@ GitHub Pages は `gh-pages` ブランチのルートを公開する。そのル�
 gh workflow run landing-deploy.yml --ref main
 ```
 
-`main` の内容を組み立てて `gh-pages` のルートへ配置する。Release は作らず、タグも動かさない。`main` 以外を選ぶと失敗し、公開しない。検査は動かさないので、`main` の `ci` が成功していることを先に確かめる。お試しページの操作画面も `main` のものになるため、まだ Release に無い変更が含まれることがある。
+`main` の内容を組み立てて本番へ配置する。Release は作らず、タグも動かさない。`main` 以外を選ぶと失敗し、公開しない。検査は動かさないので、`main` の `ci` が成功していることを先に確かめる。お試しページの操作画面も `main` のものになるため、まだ Release に無い変更が含まれることがある。
 
 ### プルリクエストのプレビュー
 
-プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストのものを組み立てて `pr-preview/pr-<番号>/` へ配置し、URL（`https://nekono-dev.github.io/ytdlpServer/pr-preview/pr-<番号>/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。fork からのプルリクエストは、書き込み権限が無いため対象外。
+プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストのものを組み立てて Cloudflare のプレビューへ配置し、URL（`https://pr-<番号>-ytdlpserver-landing.<アカウントのサブドメイン>.workers.dev/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。プレビューは URL を知っていれば誰でも開けるが、検索には載らない。fork からのプルリクエストは、Cloudflare の鍵を渡せないため対象外。
 
-共有時のリンクカード（`og:url`・`og:image`・`twitter:image`）は、`landing/index.html` には本番の絶対URLで書いてある。共有先のクローラは相対URLを解決しないことがあるためである。プレビューへ配置するときは、配置スクリプト（`.github/scripts/publish-landing.sh`）がこの3つをプレビューのURLへ書き換える。そのまま置くと `og:image` が本番にまだ無い絵を指し、カードの絵が出ない。あわせて、絵のURLには内容ハッシュを版として付ける（`og.png?v=<ハッシュ>`）。共有先は同じURLのカードをキャッシュするため、絵を直しても旧いカードが出続けることがあるためである。メタタグの欠落や書き間違いがあると配置が失敗する。
+共有時のリンクカード（`og:url`・`og:image`・`twitter:image`）は、`landing/index.html` には本番の絶対URLで書いてある。共有先のクローラは相対URLを解決しないことがあるためである。プレビューへ配置するときは、配置スクリプト（`.github/scripts/deploy-landing.sh`）がこの3つをプレビューのURLへ書き換える。そのまま置くと `og:image` が本番にまだ無い絵を指し、カードの絵が出ない。あわせて、絵のURLには内容ハッシュを版として付ける（`og.png?v=<ハッシュ>`）。共有先は同じURLのカードをキャッシュするため、絵を直しても旧いカードが出続けることがあるためである。メタタグの欠落や書き間違いがあると配置が失敗する。
 
-リポジトリの Settings で、次の 2 つを設定しておく必要がある（最初の 1 回だけ）。
+### 最初の 1 回だけの設定
 
-- Pages: 公開元（Source）を「ブランチ」にし、`gh-pages` のルート（`/`）を選ぶ。
-- Environments → `github-pages`: 公開を許すもの（Deployment branches and tags）に `v*` タグと、`main`・`gh-pages` ブランチを加える。無いと、`pages` や `landing-deploy` が拒否されて失敗する。
+1. Cloudflare の管理画面で「Workers & Pages」を開き、`workers.dev` のサブドメインが決まっていなければ決める（プレビューの URL に使う）。
+2. Cloudflare の API トークンを、テンプレート「Edit Cloudflare Workers」から作る。対象は、使うアカウントと `nlabo.org` だけに絞る。
+3. GitHub のリポジトリの Settings → Secrets and variables → Actions に、次の 2 つを登録する。
+
+   | 名前 | 値 |
+   | --- | --- |
+   | `CLOUDFLARE_API_TOKEN` | 2 で作ったトークン |
+   | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
+
+`ytdlpserver.nlabo.org` の DNS の記録と証明書は、最初に本番へ配置したときに Cloudflare が作る。手では作らない。
+
+### 前の公開先からの転送
+
+前の公開先 <https://nekono-dev.github.io/ytdlpServer/> は、共有済みのリンクが切れないよう、今の URL へ移動させるページだけを残す。GitHub Pages は有効のままにし、`gh-pages` ブランチは消さない。
+
+転送するページの元は `.github/gh-pages-redirect.html`。`gh-pages` へは一度置けばよく、自動では配置しない。同じ内容を `index.html`・`demo/index.html`・`404.html` の 3 か所に置く（`404.html` は、ほかの URL を開かれたときに使われる）。

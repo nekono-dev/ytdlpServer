@@ -153,7 +153,7 @@ docker stop redis-test
 
 ### 自動で動く検査
 
-プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 5 つ（下の表の `release` と `pages` 以外）を同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
+プルリクエストを作るか更新したときと、`main` に入ったときに、GitHub Actions（`.github/workflows/ci.yml`）が次の 5 つ（下の表の `release` と `landing` 以外）を同時に動かす。GitHub の Actions の画面から、手で動かすこともできる。
 
 | 名前      | 内容                                                     |
 | --------- | -------------------------------------------------------- |
@@ -163,9 +163,9 @@ docker stop redis-test
 | `windows-unit` | Windows での単体テスト。`yt-dlp.exe` の起動と停止も確かめる |
 | `windows` | exe の作成、ライセンス文の検査、本物のブラウザでの確認。アプリは、実行の画面の Artifacts に `ytdlp-server-<実行の番号>` の名前で 14 日残る（タグのときは Release に付くので残さない） |
 | `release` | `v` で始まるタグを付けたときだけ動く。下の「Release」を参照 |
-| `pages` | `release` が成功した後に動く。[ランディングページ](landing.md#公開する)を `gh-pages` のルートへ配置する |
+| `landing` | `release` が成功した後に動く。[ランディングページ](landing.md#公開する)を Cloudflare の本番へ配置する |
 
-プルリクエストでは、`.github/workflows/landing-preview.yml` も動く。ランディングページのプレビューを `gh-pages` の `pr-preview/pr-<番号>/` へ配置して URL をコメントに書き、閉じたら消す。fork からのプルリクエストは対象外。
+プルリクエストでは、`.github/workflows/landing-preview.yml` も動く。ランディングページのプレビューを Cloudflare へ配置して URL をコメントに書き、閉じたら消す。fork からのプルリクエストは対象外。
 
 ランディングページだけを本番へ公開するときは、`.github/workflows/landing-deploy.yml` を[手動で動かす](landing.md#ページだけを手動で公開する)。
 

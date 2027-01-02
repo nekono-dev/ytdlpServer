@@ -109,7 +109,7 @@ test.describe("リンクカード", () => {
       "content", "Web 上の動画を、スマホやタブレットから簡単にPCへ保存。サイトから動画が消えても、手元に動画が残ります。")
     await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", "ytdlpServer")
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
-      "content", "https://nekono-dev.github.io/ytdlpServer/og.png")
+      "content", "https://ytdlpserver.nlabo.org/og.png")
     await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200")
     await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute("content", "630")
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image")

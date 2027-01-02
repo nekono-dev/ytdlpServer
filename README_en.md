@@ -2,7 +2,7 @@
 
 [日本語](README.md) | English
 
-[ytdlp Server](https://nekono-dev.github.io/ytdlpServer/) runs yt-dlp on your own server and saves videos there.
+[ytdlp Server](https://ytdlpserver.nlabo.org/) runs yt-dlp on your own server and saves videos there.
 
 ## Overview
 

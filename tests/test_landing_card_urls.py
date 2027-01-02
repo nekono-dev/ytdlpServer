@@ -1,6 +1,6 @@
 """ランディングページのリンクカードのURL書き換えの検査。
 
-プレビュー (pr-preview/pr-<番号>/) へ配置したとき、og:image が本番に
+プルリクエストのプレビューへ配置したとき、og:image が本番に
 まだ無い絵を指してカードの絵が出なくなる誤りを防ぐ。
 """
 from __future__ import annotations
@@ -15,8 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HELPER = ROOT / ".github/scripts/rewrite-landing-card-urls.py"
-PRODUCTION = "https://nekono-dev.github.io/ytdlpServer/"
-PREVIEW = PRODUCTION + "pr-preview/pr-22/"
+PRODUCTION = "https://ytdlpserver.nlabo.org/"
+PREVIEW = "https://pr-22-ytdlpserver-landing.example.workers.dev/"
 
 
 class LandingCardUrlsTest(unittest.TestCase):
