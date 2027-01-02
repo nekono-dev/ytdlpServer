@@ -26,6 +26,8 @@ sys.path.remove(COMMON)
 class Contract:
     """どちらの保存先でも成り立つこと。"""
 
+    elapse = staticmethod(time.sleep)  # 時間を進める
+
     def test_hash(self) -> None:
         self.assertEqual(self.r.hset("h", mapping={"a": "1", "b": 2, "c": 0.5}), 3)
         self.assertEqual(self.r.hset("h", mapping={"a": "9", "d": "題名"}), 1, "新しく作った項目の数を返す")
@@ -122,7 +124,7 @@ class Contract:
         r.rpush("list", "b")
         self.assertFalse(r.expire("none", 100))
         self.assertEqual(r.exists("lease", "hash", "moved2", "dst", "list"), 5)
-        time.sleep(1.2)
+        self.elapse(1.2)
         self.assertEqual(r.exists("lease", "hash", "moved2", "dst", "list"), 0)
         self.assertEqual((r.get("lease"), r.hgetall("hash"), r.lrange("list", 0, -1)), (None, {}, []))
         self.assertEqual(sorted(r.scan_iter()), ["cleared", "renewed"])
@@ -213,6 +215,16 @@ class LocalStoreTest(Contract, unittest.TestCase):
         self.r = connect(f"sqlite:{self.path}")
         self.assertIsInstance(self.r, LocalStore)
         self.addCleanup(lambda: self.r.close())
+
+    def test_expiry(self) -> None:
+        # 書き込みの遅いディスクでは、確かめる前に 1 秒の期限が過ぎる。時計を止め、待つ代わりに進める
+        now = time.time()
+
+        def elapse(seconds: float) -> None:
+            nonlocal now
+            now += seconds
+        with mock.patch("time.time", side_effect=lambda: now), mock.patch.object(self, "elapse", elapse):
+            super().test_expiry()
 
     def test_kept_after_reopen(self) -> None:
         self.r.rpush("queue", "題名")
