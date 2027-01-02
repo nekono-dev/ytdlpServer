@@ -10,6 +10,7 @@
 ├── docker-compose.nginx.yml       HTTPS の構成
 ├── docker-compose.cloudflare.yml  Cloudflare Tunnel の構成
 ├── .env.template                  環境ごとの設定の見本（写して .env を作る）
+├── .env.landing.template          ランディングページを手元から配置するときの鍵の見本（[説明](landing.md#手元から配置する)）
 ├── services/
 │   ├── api/                       API サーバ
 │   ├── worker/                    dispatcher・worker・yt-dlp の更新

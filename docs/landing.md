@@ -89,6 +89,19 @@ gh workflow run landing-deploy.yml --ref main
 
 `ytdlpserver.nlabo.org` の DNS の記録と証明書は、最初に本番へ配置したときに Cloudflare が作る。手では作らない。
 
+### 手元から配置する
+
+ふだんは GitHub Actions が配置するので要らない。プレビューの不具合を調べるときなどに、手元から同じスクリプトを動かせる。
+
+鍵は `.env.landing` に書く。サーバの設定の `.env` とは分ける（`.env` はサーバに置き、バックアップにも入るため）。Git には入らない。
+
+```sh
+cp .env.landing.template .env.landing
+chmod 600 .env.landing
+npm ci
+.github/scripts/deploy-landing.sh preview <プルリクエストの番号>
+```
+
 ### 前の公開先からの転送
 
 前の公開先 <https://nekono-dev.github.io/ytdlpServer/> は、共有済みのリンクが切れないよう、今の URL へ移動させるページだけを残す。GitHub Pages は有効のままにし、`gh-pages` ブランチは消さない。

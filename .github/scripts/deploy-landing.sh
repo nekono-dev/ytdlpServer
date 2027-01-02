@@ -6,7 +6,8 @@
 #   deploy-landing.sh preview <プルリクエストの番号>     プレビューを配置し、URL を標準出力に書く
 #   deploy-landing.sh cleanup <プルリクエストの番号>     プレビューを消す
 #
-# CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID が要る。先に npm ci で wrangler を入れておく。
+# CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID が要る。手元では .env.landing（見本は .env.landing.template）に書く。
+# 先に npm ci で wrangler を入れておく。
 # production は v* タグのとき (ci.yml) と、手動の実行 (landing-deploy.yml) だけで呼ぶ。
 set -euo pipefail
 
@@ -27,6 +28,11 @@ case "$mode" in
   *) echo "ERROR: 使い方は production / preview / cleanup のいずれかです" >&2; exit 1 ;;
 esac
 
+if [ -f .env.landing ]; then
+  set -a
+  . ./.env.landing
+  set +a
+fi
 : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN が要ります}"
 : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID が要ります}"
 
@@ -36,9 +42,11 @@ rewrite_card() {
   python3 .github/scripts/rewrite-landing-card-urls.py "$out/index.html" "$production_base" "$1"
 }
 
-# プレビューを作るか更新し、その URL を返す
+# プレビューを作るか更新し、その URL を返す。wrangler は --json を付けても、JSON の前に
+# 進み具合を標準出力へ書く。すべてを記録（標準エラー出力）に残し、「{」だけの行から後を読む
 deploy_preview() {
-  npx --no-install wrangler preview --name "pr-$pr" --json | jq -er '.preview.urls[0]'
+  npx --no-install wrangler preview --name "pr-$pr" --json | tee /dev/stderr |
+    sed -n '/^{$/,$p' | jq -er '.preview.urls[0]'
 }
 
 case "$mode" in
