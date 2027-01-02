@@ -23,7 +23,7 @@ Docker is ready if `docker compose version` prints a version.
 ## 2. Choose where to save videos
 
 ```sh
-git clone https://github.com/nekono-dev/ytdlpServer.git
+git clone https://github.com/nlabo-org/ytdlpServer.git
 cd ytdlpServer
 ```
 

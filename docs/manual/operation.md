@@ -176,6 +176,26 @@ docker compose -f <ファイル> up -d --build --remove-orphans
 - この自動更新の仕組みが無かった版からの更新では、先に[記録を引き継ぐ](#実行待ちと記録を引き継ぐ最初の-1-回だけ)準備をする。
 - `git stash pop` で衝突（CONFLICT）と出たら、compose ファイルを開き、自分の変更が残るように直す。
 
+### 取得元を nlabo-org に切り替える（最初の 1 回だけ）
+
+配布元が `nekono-dev/ytdlpServer` から [`nlabo-org/ytdlpServer`](https://github.com/nlabo-org/ytdlpServer) に移った。前の配布元は更新されない。2 つは Git の履歴がつながっていないため、`git pull` と自動の更新では移れない。次のように手で切り替える。
+
+取得元が前のままかは、`git remote get-url origin` で分かる。
+
+```sh
+docker compose -f <ファイル> stop updater   # 自動の更新を使っているときだけ
+git stash                                   # compose ファイルに書いた変更（保存先など）をよけておく
+git remote set-url origin https://github.com/nlabo-org/ytdlpServer.git
+git fetch --no-tags origin
+git reset --hard origin/main                # 新しい配布元の内容に合わせる
+git stash pop                               # 変更を戻す
+docker compose -f <ファイル> up -d --build --remove-orphans
+```
+
+- compose ファイルに書いた変更と、`.env`・`cookies/`・`settings/`・記録は残る。自分で作ったコミットは `main` から外れるため、先に別のブランチに残す。
+- `git stash` で `No local changes to save` と出たら、`git stash pop` は実行しない。
+- 自動の更新は、切り替えた後の取得元を見る。
+
 ### 実行待ちと記録を引き継ぐ（最初の 1 回だけ）
 
 Redis のデータの置き場を、コンテナを作り直しても残る `redis-data` に変えた。それより前の版からの更新では、何もしないと**実行待ちと記録が消える**（動画・ログイン・サイトの設定は残る）。残すときは、`git pull` の前に写しを取る。

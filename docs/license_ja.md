@@ -2,7 +2,7 @@
 
 正式な文は、直下の [LICENSE](../LICENSE)（英語）。
 
-Copyright (c) 2024-2026 nekono-dev
+Copyright (c) 2024-2026 nlabo.org
 
 いかなる目的においても、有償・無償を問わず、本ソフトウェアを使用、複製、修正、及び/または頒布することを許可します。
 

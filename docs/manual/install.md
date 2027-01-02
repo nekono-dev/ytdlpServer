@@ -24,7 +24,7 @@ newgrp docker
 ## 2. 保存先を決める
 
 ```sh
-git clone https://github.com/nekono-dev/ytdlpServer.git
+git clone https://github.com/nlabo-org/ytdlpServer.git
 cd ytdlpServer
 ```
 

@@ -31,7 +31,7 @@ class DocsTest(unittest.TestCase):
                     if anchor:
                         self.assertIn(anchor, anchors(target))
         page = (ROOT / "landing/index.html").read_text(encoding="utf-8")
-        links = re.findall(r'href="https://github\.com/nekono-dev/ytdlpServer/blob/main/([^"#]+)', page)
+        links = re.findall(r'href="https://github\.com/nlabo-org/ytdlpServer/blob/main/([^"#]+)', page)
         self.assertTrue(links)
         for link in links:
             with self.subTest(file="landing/index.html", link=link):

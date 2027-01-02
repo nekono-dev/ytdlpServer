@@ -72,7 +72,7 @@ gh workflow run landing-deploy.yml --ref main
 
 ### プルリクエストのプレビュー
 
-プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストのものを組み立てて Cloudflare のプレビューへ配置し、URL（`https://pr-<番号>-ytdlpserver-landing.<アカウントのサブドメイン>.workers.dev/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。プレビューは URL を知っていれば誰でも開けるが、検索には載らない。fork からのプルリクエストは、Cloudflare の鍵を渡せないため対象外。
+プルリクエストを作るか更新すると、GitHub Actions（`.github/workflows/landing-preview.yml`）が、そのプルリクエストのものを組み立てて Cloudflare のプレビューへ配置し、URL（`https://pr-<番号>-ytdlpserver-landing.nlabo.workers.dev/`）をプルリクエストのコメントに書く。プルリクエストを閉じると消える。プレビューを開くには、Cloudflare Access のログインが要る（`nlabo.workers.dev` はプレビュー専用で、許可した人だけが開ける）。本番の URL には制限をかけない。fork からのプルリクエストは、Cloudflare の鍵を渡せないため対象外。
 
 共有時のリンクカード（`og:url`・`og:image`・`twitter:image`）は、`landing/index.html` には本番の絶対URLで書いてある。共有先のクローラは相対URLを解決しないことがあるためである。プレビューへ配置するときは、配置スクリプト（`.github/scripts/deploy-landing.sh`）がこの3つをプレビューのURLへ書き換える。そのまま置くと `og:image` が本番にまだ無い絵を指し、カードの絵が出ない。あわせて、絵のURLには内容ハッシュを版として付ける（`og.png?v=<ハッシュ>`）。共有先は同じURLのカードをキャッシュするため、絵を直しても旧いカードが出続けることがあるためである。メタタグの欠落や書き間違いがあると配置が失敗する。
 
@@ -86,6 +86,8 @@ gh workflow run landing-deploy.yml --ref main
    | --- | --- |
    | `CLOUDFLARE_API_TOKEN` | 2 で作ったトークン |
    | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
+
+4. Cloudflare の Zero Trust の Access で、`nlabo.workers.dev` の URL を開ける人を制限する。公開前の内容を、ほかの人に見られないようにするため。
 
 `ytdlpserver.nlabo.org` の DNS の記録と証明書は、最初に本番へ配置したときに Cloudflare が作る。手では作らない。
 
@@ -104,6 +106,6 @@ npm ci
 
 ### 前の公開先からの転送
 
-前の公開先 <https://nekono-dev.github.io/ytdlpServer/> は、共有済みのリンクが切れないよう、今の URL へ移動させるページだけを残す。GitHub Pages は有効のままにし、`gh-pages` ブランチは消さない。
+前の公開先 <https://nekono-dev.github.io/ytdlpServer/>（移転前のリポジトリ `nekono-dev/ytdlpServer` の GitHub Pages）は、共有済みのリンクが切れないよう、今の URL へ移動させるページだけを残す。GitHub Pages は有効のままにし、`gh-pages` ブランチは消さない。
 
 転送するページの元は `.github/gh-pages-redirect.html`。`gh-pages` へは一度置けばよく、自動では配置しない。同じ内容を `index.html`・`demo/index.html`・`404.html` の 3 か所に置く（`404.html` は、ほかの URL を開かれたときに使われる）。

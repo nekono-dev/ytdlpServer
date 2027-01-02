@@ -8,7 +8,7 @@ Windows の PC で、Docker を使わずに ytdlp Server を動かすアプリ�
 
 ## 1. アプリを置く
 
-1. [Releases](https://github.com/nekono-dev/ytdlpServer/releases) から `ytdlp-server-windows-x64-<版>.zip` を取得する。
+1. [Releases](https://github.com/nlabo-org/ytdlpServer/releases) から `ytdlp-server-windows-x64-<版>.zip` を取得する。
 2. zip を右クリックして「すべて展開」し、できたフォルダを、消さない場所（例: `C:\Tools\ytdlp-server`）に置く。設定ファイルを同じフォルダに作るので、`C:\Program Files` のような、書き込みに管理者の権限が要る場所は避ける。
 3. `ytdlp-server.exe` を実行する。管理者の権限は要らない。
 
