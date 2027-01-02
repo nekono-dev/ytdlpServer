@@ -1,8 +1,7 @@
 # 責務: プルリクエストのランディングページと、その中のお試しページを、公開前に見られるようにする。
-# gh-pages ブランチの pr-preview/pr-<番号>/ へ配置し、URL をプルリクエストのコメントに書く。
-# GitHub Pages がそのブランチのルートを公開しているので、URL は本番の下に付く。
+# Cloudflare Workers のプレビュー（pr-<番号>）へ配置し、URL をプルリクエストのコメントに書く。
 # プルリクエストを閉じたら、配置したものを消す。
-# fork からのプルリクエストは書き込み権限が無いため対象外（検査そのものは ci.yml が行う）。
+# fork からのプルリクエストは Cloudflare の鍵を渡せないため対象外（検査そのものは ci.yml が行う）。
 name: landing-preview
 
 on:
@@ -10,12 +9,12 @@ on:
     types: [opened, synchronize, reopened, closed]
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
 
-# gh-pages への push は、プレビュー同士と本番公開（ci.yml の pages と landing-deploy.yml）で重ならないよう順番に行う
+# 同じプルリクエストの配置と削除が重ならないよう順番に行う
 concurrency:
-  group: gh-pages
+  group: landing-preview-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
@@ -33,13 +32,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: プレビューを配置する
+        id: preview
         run: |
-          python3 .github/scripts/build-landing.py "$RUNNER_TEMP/landing"
-          .github/scripts/publish-landing.sh preview "$PR" "$RUNNER_TEMP/landing"
+          url="$(.github/scripts/deploy-landing.sh preview "$PR")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: プレビューの URL をコメントに書く
+        env:
+          url: ${{ steps.preview.outputs.url }}
         run: |
-          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/pr-preview/pr-${PR}/"
           cat > "$RUNNER_TEMP/comment.md" <<EOF
           <!-- landing-preview -->
           ランディングページのプレビュー: $url
@@ -62,8 +71,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: プレビューを消す
-        run: .github/scripts/publish-landing.sh cleanup "$PR"
+        run: .github/scripts/deploy-landing.sh cleanup "$PR"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: コメントを消えた旨に書き換える
         run: |
           cat > "$RUNNER_TEMP/comment.md" <<'EOF'
@@ -83,4 +100,4 @@ jobs:
     steps:
       - name: fork からのプルリクエストは対象外
         run: |
-          echo "fork からのプルリクエストは、書き込み権限が無いためプレビューを配置しません。" >> "$GITHUB_STEP_SUMMARY"
+          echo "fork からのプルリクエストは、Cloudflare の鍵を渡せないためプレビューを配置しません。" >> "$GITHUB_STEP_SUMMARY"

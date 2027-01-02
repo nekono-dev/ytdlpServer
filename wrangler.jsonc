@@ -1,0 +1,15 @@
+// 責務: ランディングページ（お試しページを含む）を、Cloudflare Workers の静的ファイルの配信で公開する設定。
+// 配置は .github/scripts/deploy-landing.sh が行う。説明: docs/landing.md の「公開する」
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ytdlpserver-landing",
+  "compatibility_date": "2026-12-01",
+  // build-landing.py の出力先
+  "assets": { "directory": "./build/landing" },
+  // 本番の URL。DNS の記録と証明書は、配置したときに Cloudflare が作る
+  "routes": [{ "pattern": "ytdlpserver.nlabo.org", "custom_domain": true }],
+  // 本番は上の URL だけで公開し、workers.dev の URL はプルリクエストのプレビューだけに使う
+  "workers_dev": false,
+  "preview_urls": true,
+  "previews": {}
+}

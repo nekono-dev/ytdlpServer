@@ -2,7 +2,7 @@
 
 日本語 | [English](README_en.md)
 
-[ytdlp Server](https://nekono-dev.github.io/ytdlpServer/) は、自分のサーバで yt-dlp を動かし、動画を保存するソフトウェアです。
+[ytdlp Server](https://ytdlpserver.nlabo.org/) は、自分のサーバで yt-dlp を動かし、動画を保存するソフトウェアです。
 
 ## 概要
 

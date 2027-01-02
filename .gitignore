@@ -123,6 +123,7 @@ celerybeat.pid
 
 # Environments
 .env
+.env.landing
 .venv
 env/
 venv/
@@ -192,3 +193,4 @@ playwright-report/
 !/.openspec-bootstrap/install.mjs
 !/.openspec-bootstrap/require-openspec-agent.mjs
 .worktree/
+/.wrangler/

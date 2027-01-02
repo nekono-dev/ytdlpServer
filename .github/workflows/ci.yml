@@ -4,9 +4,8 @@
 #   - compose: コンテナを組み立てて起動し、入口から各サービスへ届くことの確認
 #   - windows-unit: Windows での単体テスト。yt-dlp の起動と停止は、偽の yt-dlp.exe で確かめる
 #   - release: v* のタグで、windows が作った zip を付けた Release を公開する
-#   - pages:   v* のタグで、Release を公開した後に、ランディングページ（landing/）を
-#              gh-pages ブランチのルートへ配置する（GitHub Pages はそのブランチを公開する。
-#              プルリクエストのプレビューは landing-preview.yml が pr-preview/ の下に置く）
+#   - landing: v* のタグで、Release を公開した後に、ランディングページ（landing/）を
+#              Cloudflare Workers の本番へ配置する（プルリクエストのプレビューは landing-preview.yml）
 #   - windows: Windows 用の exe を作り、ライセンス文がそろっていることと、本物のブラウザで動くことの確認
 name: ci
 
@@ -201,27 +200,28 @@ jobs:
           gh release edit "$TAG" --draft=false
 
   # v* のタグだけで動く。release が成功してから公開するので、main の本線に無いタグの内容は公開しない。
-  # 配置先は gh-pages ブランチのルート。pr-preview/ の下にあるプレビューは残す。
-  # ルートへ配置するのは、このジョブと手動の landing-deploy.yml だけ（landing-preview.yml は pr-preview/ の外に触れない）
-  pages:
+  # 本番へ配置するのは、このジョブと手動の landing-deploy.yml だけ
+  landing:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
-    # gh-pages への push は、プレビューと重ならないよう順番に行う
+    # 手動での公開（landing-deploy.yml）と重ならないよう順番に行う
     concurrency:
-      group: gh-pages
+      group: landing-production
       cancel-in-progress: false
     environment:
-      name: github-pages
-      url: https://nekono-dev.github.io/ytdlpServer/
-    env:
-      GH_TOKEN: ${{ github.token }}
+      name: landing
+      url: https://ytdlpserver.nlabo.org/
     steps:
       - uses: actions/checkout@v4
-      - name: ランディングページを gh-pages のルートへ配置する
-        run: |
-          python3 .github/scripts/build-landing.py "$RUNNER_TEMP/landing"
-          .github/scripts/publish-landing.sh production "$RUNNER_TEMP/landing"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: ランディングページを本番へ配置する
+        run: .github/scripts/deploy-landing.sh production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
