@@ -23,7 +23,7 @@ FILE_NAME = "updates.json"
 VERSION_FILE = "version.txt"   # exe を作ったときのタグ。タグから作っていなければ空
 APP = "app"
 NAMES = {**app_config.TOOLS, APP: "ytdlp Server"}
-REPO = "nekono-dev/ytdlpServer"
+REPO = "nlabo-org/ytdlpServer"
 FIRST_DELAY, INTERVAL, RETRY, BUSY_RETRY = 60, 24 * 60 * 60, 60 * 60, 10 * 60
 VERSION_TIMEOUT = 60
 # 番号だけの正式な版を読む。開発版などは読めず、比べない

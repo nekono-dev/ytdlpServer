@@ -18,7 +18,7 @@ for (const [locale, first, other, link] of [
       // その他の入手方法は一覧3行で、Windowsの説明文のReleaseがリンクになっている
       await expect(page.locator(".dl-cards")).toHaveCount(0)
       await expect(page.locator(".dl-others .dl-row")).toHaveCount(3)
-      await expect(page.locator(".dl-row").first().locator('a[href="https://github.com/nekono-dev/ytdlpServer/releases"]:visible'))
+      await expect(page.locator(".dl-row").first().locator('a[href="https://github.com/nlabo-org/ytdlpServer/releases"]:visible'))
         .toHaveText("Release")
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 
@@ -127,8 +127,8 @@ test.describe("リンクカード", () => {
     // ページ内のカードはGitHubとReleaseの2枚。フッターは無い
     const cards = page.locator("a.link-card:visible")
     await expect(cards).toHaveCount(2)
-    await expect(cards.nth(0)).toHaveAttribute("href", "https://github.com/nekono-dev/ytdlpServer")
-    await expect(cards.nth(1)).toHaveAttribute("href", "https://github.com/nekono-dev/ytdlpServer/releases")
+    await expect(cards.nth(0)).toHaveAttribute("href", "https://github.com/nlabo-org/ytdlpServer")
+    await expect(cards.nth(1)).toHaveAttribute("href", "https://github.com/nlabo-org/ytdlpServer/releases")
     await expect(page.locator("footer")).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 

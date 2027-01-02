@@ -109,7 +109,7 @@ class Resolver:
             return self._python()
         if cid == APP:
             return Component(APP, "ytdlp Server", "", "0BSD",
-                             "https://github.com/nekono-dev/ytdlpServer",
+                             "https://github.com/nlabo-org/ytdlpServer",
                              {"LICENSE": _read(ROOT / "LICENSE")})
         if cid == PSL:
             return self._suffix_list(snapshot)

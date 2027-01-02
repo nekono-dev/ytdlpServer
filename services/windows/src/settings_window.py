@@ -43,8 +43,8 @@ TOOLS = (
     Tool("ffmpeg", "ffmpeg", "映像と音声を 1 つにまとめる"),
     Tool("deno", "deno", "YouTube の取得に使う"),
 )
-RELEASES = "https://github.com/nekono-dev/ytdlpServer/releases/latest"
-MANUAL = "https://github.com/nekono-dev/ytdlpServer/blob/main/docs/manual/windows.md"   # 自分で入手する方法
+RELEASES = "https://github.com/nlabo-org/ytdlpServer/releases/latest"
+MANUAL = "https://github.com/nlabo-org/ytdlpServer/blob/main/docs/manual/windows.md"   # 自分で入手する方法
 MISSING, OWN, OLD, CURRENT = "missing", "own", "old", "current"   # 無い、winget 以外で入れた、winget 版で古い、winget 版
 
 

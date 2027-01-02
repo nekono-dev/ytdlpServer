@@ -22,5 +22,5 @@
 
 ## Workflow follow-up
 
-- プルリクエストのプレビューを、利用者が実機のスマートフォンで確かめる。
-- 確認の後に archive し、`openspec/specs/landing-demo/` へ同期する。
+- [x] 利用者が iPhone の実機で確かめた（2027-01-02 に確認済みの連絡）。
+- [x] archive し、`openspec/specs/landing-demo/` へ同期した。

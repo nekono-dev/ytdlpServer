@@ -46,7 +46,7 @@ class VersionTest(Case):
         with mock.patch.object(self.u.updater, "latest_tag", side_effect=["v1.4", "login"]) as tag, \
                 mock.patch.object(self.u.winget, "latest", return_value="9.1") as shown:
             self.assertEqual([self.u.fetch_latest(), self.u.fetch_latest("Gyan.FFmpeg")], ["1.4", "9.1"])
-            tag.assert_called_once_with("nekono-dev/ytdlpServer")
+            tag.assert_called_once_with("nlabo-org/ytdlpServer")
             shown.assert_called_once_with("Gyan.FFmpeg")
             with self.assertRaises(ValueError):
                 self.u.fetch_latest()
